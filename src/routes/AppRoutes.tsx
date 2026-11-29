@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import CalendarPage from '@/pages/calendar/CalendarPage';
+import ClosetAddPage from '@/pages/closet/ClosetAddPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
 import FeedPage from '@/pages/feed/FeedPage';
 import HomePage from '@/pages/home/HomePage';
@@ -16,6 +17,7 @@ export function AppRoutes() {
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/home" element={<HomePage />} />
       <Route path="/closet" element={<ClosetPage />} />
+      <Route path="/closet/add" element={<ClosetAddPage />} />
       <Route path="/calendar" element={<CalendarPage />} />
       <Route path="/feed" element={<FeedPage />} />
       <Route path="/mypage" element={<MyPage />} />
