@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import analyzingImage from '@/assets/images/closet/analyzing.png';
 import cameraImage from '@/assets/images/closet/camera.svg';
 import chevronImage from '@/assets/images/closet/chevron.svg';
@@ -10,15 +10,9 @@ import loadingDot from '@/assets/images/closet/loading-dot.svg';
 import activeLoadingDot from '@/assets/images/closet/loading-dot-active.svg';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
-import {
-  createMockDetectedItems,
-  type ClosetMockOutcome,
-  type DetectedItem,
-} from '@/mocks/closetPhotoAnalysis';
+import { createMockDetectedItems, type ClosetMockOutcome } from '@/mocks/closetPhotoAnalysis';
 
-type AnalysisState =
-  | { status: 'preview' | 'analyzing' | 'empty' | 'error' }
-  | { status: 'success'; detectedItems: DetectedItem[] };
+type AnalysisState = { status: 'preview' | 'analyzing' | 'empty' | 'error' };
 
 const ANALYSIS_DELAY_MS = 1500;
 const ANALYSIS_MESSAGES = {
@@ -39,6 +33,7 @@ const PHOTO_SOURCES = [
 ] as const;
 
 export default function ClosetAddPage() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -98,11 +93,6 @@ export default function ClosetAddPage() {
     setAnalysis({ status: 'preview' });
   }
 
-  function handleAnalysisSuccess(detectedItems: DetectedItem[]) {
-    // Review can use navigate('/closet/review', { state: { detectedItems } }) here once available.
-    setAnalysis({ status: 'success', detectedItems });
-  }
-
   function handleAnalyze() {
     if (!photoUrl || !canPreviewPhoto || analysisTimer.current !== null) return;
 
@@ -116,7 +106,13 @@ export default function ClosetAddPage() {
     analysisTimer.current = window.setTimeout(() => {
       analysisTimer.current = null;
       if (outcome === 'success') {
-        handleAnalysisSuccess(createMockDetectedItems());
+        navigate(
+          {
+            pathname: '/closet/review',
+            search: mock === 'save-error' ? '?mock=save-error' : '',
+          },
+          { state: { detectedItems: createMockDetectedItems() } },
+        );
         return;
       }
       if (outcome === 'error') hasShownMockError.current = true;
@@ -280,42 +276,20 @@ export default function ClosetAddPage() {
               <p className="mt-5 text-body2-ko text-[#636673]">{message.description}</p>
             </section>
           )}
-          {analysis.status === 'success' && (
-            <section className="mt-[53px]">
-              <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
-                의류 {analysis.detectedItems.length}벌을 찾았어요
-              </h1>
-              <p className="mt-[17px] text-caption-ko text-[#70737d]">시연용 Mock 분석 결과예요</p>
-              <ul className="mt-5 grid grid-cols-2 gap-3">
-                {analysis.detectedItems.map(({ id, name, imageUrl }) => (
-                  <li
-                    key={id}
-                    className="rounded-codi bg-[#faf7f3] p-3 text-body2-ko text-[#27272c]"
-                  >
-                    <img src={imageUrl} alt="" className="aspect-square w-full object-contain" />
-                    <p className="mt-2">{name}</p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
           {photoError && (
             <p role="alert" className="mt-3 text-body2-ko text-[#8b3440]">
               {photoError}
             </p>
           )}
           <div className="mt-auto grid gap-[13px] pt-8">
-            {analysis.status !== 'success' && (
-              <Button
-                state="selected"
-                aria-pressed={undefined}
-                disabled={!canPreviewPhoto}
-                onClick={handleAnalyze}
-              >
-                {analysis.status === 'preview' ? '이 사진 분석하기' : '다시 분석하기'}
-              </Button>
-            )}
+            <Button
+              state="selected"
+              aria-pressed={undefined}
+              disabled={!canPreviewPhoto}
+              onClick={handleAnalyze}
+            >
+              {analysis.status === 'preview' ? '이 사진 분석하기' : '다시 분석하기'}
+            </Button>
             <Button onClick={handleChooseAnotherPhoto}>다른 사진 선택</Button>
           </div>
         </>

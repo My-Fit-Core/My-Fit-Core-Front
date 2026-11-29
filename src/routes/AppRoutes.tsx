@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import CalendarPage from '@/pages/calendar/CalendarPage';
 import ClosetAddPage from '@/pages/closet/ClosetAddPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
+import ClosetReviewPage from '@/pages/closet/ClosetReviewPage';
 import FeedPage from '@/pages/feed/FeedPage';
 import HomePage from '@/pages/home/HomePage';
 import LoginPage from '@/pages/login/LoginPage';
@@ -33,6 +34,7 @@ export function AppRoutes() {
         />
       )}
       <Route path="/closet/add" element={<ClosetAddPage />} />
+      <Route path="/closet/review" element={<ClosetReviewPage />} />
       <Route path="/calendar" element={<CalendarPage />} />
       <Route path="/feed" element={<FeedPage />} />
       <Route path="/mypage" element={<MyPage />} />
