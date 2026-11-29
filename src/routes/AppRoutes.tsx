@@ -7,6 +7,8 @@ import LoginPage from '@/pages/login/LoginPage';
 import MyPage from '@/pages/mypage/MyPage';
 import ArchivePage from '@/pages/mypage/ArchivePage';
 import NotificationsPage from '@/pages/mypage/NotificationsPage';
+import ProfileEditPage from '@/pages/mypage/ProfileEditPage';
+import SocialLinksPage from '@/pages/mypage/SocialLinksPage';
 import ProfilePage from '@/pages/mypage/ProfilePage';
 import MyStylesPage from '@/pages/mypage/MyStylesPage';
 import OnboardingPage from '@/pages/onboarding/OnboardingPage';
@@ -25,6 +27,8 @@ export function AppRoutes() {
       <Route path="/mypage" element={<MyPage />} />
       <Route path="/mypage/notifications" element={<NotificationsPage />} />
       <Route path="/mypage/profile" element={<ProfilePage />} />
+      <Route path="/mypage/profile/edit" element={<ProfileEditPage />} />
+      <Route path="/mypage/social-links" element={<SocialLinksPage />} />
       <Route path="/mypage/likes" element={<ArchivePage kind="likes" />} />
       <Route path="/mypage/posts" element={<ArchivePage kind="posts" />} />
       <Route path="/mypage/styles" element={<MyStylesPage />} />

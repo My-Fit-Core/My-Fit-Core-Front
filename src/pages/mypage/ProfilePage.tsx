@@ -37,9 +37,8 @@ export default function ProfilePage() {
           variant="primary"
           size="long"
           state="selected"
-          disabled
+          onClick={() => navigate('/mypage/profile/edit')}
           aria-pressed={undefined}
-          title="프로필 수정은 추후 구현 예정"
         >
           프로필 수정
         </Button>
@@ -48,8 +47,8 @@ export default function ProfilePage() {
             외부 SNS
           </h2>
           <dl className="mt-[10px] space-y-[10px]">
-            {profile.socialLinks.map(({ label, url }) => (
-              <div key={label} className="min-w-0">
+            {profile.socialLinks.map(({ label, url }, index) => (
+              <div key={`${label}-${index}`} className="min-w-0">
                 <dt className="text-caption-ko text-[#63636b]">{label}</dt>
                 <dd className="m-0 truncate text-body2-ko text-[#1f1f24]">
                   {url.replace(/^https?:\/\//, '')}
@@ -62,17 +61,13 @@ export default function ProfilePage() {
               variant="primary"
               size="long"
               state="selected"
-              disabled
+              onClick={() => navigate('/mypage/social-links')}
               aria-pressed={undefined}
-              title="SNS 링크 관리는 추후 구현 예정"
             >
               SNS 링크 관리
             </Button>
           </div>
         </section>
-        <p className="mt-3 text-caption-ko text-[#85858a]">
-          프로필 수정과 SNS 링크 관리는 추후 제공됩니다.
-        </p>
       </main>
     </div>
   );
