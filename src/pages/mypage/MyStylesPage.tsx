@@ -59,14 +59,14 @@ export default function MyStylesPage() {
   }
 
   return (
-    <div className="flex min-h-dvh min-w-0 flex-col bg-white text-black">
+    <div className="flex min-h-dvh min-w-0 flex-col bg-white">
       <MyPageHeader title="내 추구미 관리" onBack={() => navigate('/mypage')} />
       <main className="mx-5 min-w-0 flex-1 pt-[30px]">
         <section aria-labelledby="primary-style-title" className="min-h-[202px] pt-[13px]">
-          <h2 id="primary-style-title" className="text-body1-ko font-bold text-[#1f1f24]">
+          <h2 id="primary-style-title" className="text-body1-ko font-bold text-black">
             대표 추구미
           </h2>
-          <p className="text-body2-ko mt-[10px] break-keep text-[#63636b]">
+          <p className="text-body2-ko mt-[10px] break-keep text-black">
             가장 좋아하는 스타일을 1개 선택하세요
           </p>
           <div className="mt-[10px] flex flex-wrap gap-2" aria-label="대표 추구미 선택">
@@ -83,10 +83,10 @@ export default function MyStylesPage() {
           </div>
         </section>
         <section aria-labelledby="secondary-style-title">
-          <h2 id="secondary-style-title" className="text-body1-ko font-bold text-[#1f1f24]">
+          <h2 id="secondary-style-title" className="text-body1-ko font-bold text-black">
             보조 추구미
           </h2>
-          <p className="text-body2-ko mt-[10px] break-keep text-[#63636b]">
+          <p className="text-body2-ko mt-[10px] break-keep text-black">
             추가로 좋아하는 스타일을 최대 2개 선택하세요
           </p>
           <div className="mt-[10px] flex flex-wrap gap-2" aria-label="보조 추구미 선택">

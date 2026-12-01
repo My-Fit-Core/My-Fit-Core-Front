@@ -1,3 +1,5 @@
+import Icon from '@/components/common/Icon';
+
 type NotificationTimeFieldProps = {
   value: string;
   disabled: boolean;
@@ -20,14 +22,10 @@ export default function NotificationTimeField({
       disabled={disabled}
       onClick={onOpen}
       aria-label={`알림 수신 시간 ${formatNotificationTime(value)} 선택`}
-      className={`flex h-[52px] w-full items-center justify-between rounded-[12px] border px-[15px] text-left text-body2-ko ${disabled ? 'border-[#e0e0e3] bg-[#f5f6f7] text-[#85858a]' : 'border-[#d1e8cf] bg-[#f9faf8] text-[#1f1f24]'}`}
+      className="flex h-[52px] w-full items-center justify-between gap-2 rounded-[12px] border border-green bg-green/10 px-[15px] text-left text-body2-ko text-black disabled:cursor-not-allowed disabled:border-gray/45 disabled:bg-gray/15 disabled:text-black/60"
     >
       <span>{disabled ? '비활성화' : formatNotificationTime(value)}</span>
-      {!disabled && (
-        <span aria-hidden="true" className="text-[25px] leading-none text-[#85858a]">
-          ⌄
-        </span>
-      )}
+      {!disabled && <Icon name="prev" size={24} className="shrink-0 -rotate-90 text-black/60" />}
     </button>
   );
 }

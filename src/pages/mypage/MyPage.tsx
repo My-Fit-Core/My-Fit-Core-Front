@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import notificationBell from '@/assets/images/mypage/notification-bell.svg';
+import Icon from '@/components/common/Icon';
 import AccountConfirmationDialog, {
   type AccountIntent,
 } from '@/components/mypage/AccountConfirmationDialog';
@@ -34,22 +35,29 @@ export default function MyPage() {
         >
           <ProfileAvatar src={profile.avatarUrl} size={60} />
           <span className="flex min-w-0 flex-1 flex-col gap-[5px]">
-            <strong className="truncate text-subheading1-ko font-bold text-[#1c1c1f]">
+            <strong className="truncate text-subheading1-ko font-bold text-black">
               {profile.nickname}
             </strong>
-            <span className="truncate text-caption-ko text-[#66666e]">
+            <span className="truncate text-caption-ko text-black">
               대표 추구미 · {PURSUIT_STYLES[preferences.primaryStyle]}
             </span>
-            <span className="text-body2-ko text-[#1c1c1f]">내 프로필 보기&nbsp; ›</span>
+            <span className="flex items-center gap-1 text-body2-ko text-black">
+              내 프로필 보기
+              <Icon name="prev" size={12} className="shrink-0 rotate-180" />
+            </span>
           </span>
         </Link>
         <section aria-labelledby="my-styles-title" className="mt-4">
           <div className="flex min-h-11 items-center justify-between gap-2">
-            <h2 id="my-styles-title" className="text-body1-ko font-bold text-[#1c1c1f]">
+            <h2 id="my-styles-title" className="text-body1-ko font-bold text-black">
               나의 추구미
             </h2>
-            <Link to="/mypage/styles" className="shrink-0 text-body2-ko text-[#66666e]">
-              관리하기&nbsp; ›
+            <Link
+              to="/mypage/styles"
+              className="inline-flex shrink-0 items-center gap-1 text-body2-ko text-black"
+            >
+              관리하기
+              <Icon name="prev" size={12} className="shrink-0 rotate-180" />
             </Link>
           </div>
           <div className="flex flex-wrap gap-2 py-1">
@@ -59,17 +67,17 @@ export default function MyPage() {
             {preferences.secondaryStyles.map((style) => (
               <span
                 key={style}
-                className="rounded-full border border-gray/30 px-[10px] py-1 text-body1-ko"
+                className="rounded-full border border-gray/30 px-[10px] py-1 text-body1-ko text-black"
               >
                 {PURSUIT_STYLES[style]}
               </span>
             ))}
           </div>
-          <p className="mt-2 text-caption-ko text-[#63636e]">대표 1개 · 보조 최대 2개</p>
+          <p className="mt-2 text-caption-ko text-black">대표 1개 · 보조 최대 2개</p>
         </section>
-        <div className="my-4 h-px bg-[#e7e8ea]" />
+        <div className="my-4 h-px bg-gray/40" />
         <section aria-labelledby="archive-title">
-          <h2 id="archive-title" className="text-body1-ko font-bold text-[#1c1c1f]">
+          <h2 id="archive-title" className="text-body1-ko font-bold text-black">
             아카이브
           </h2>
           <div className="mt-[6px]">
@@ -77,9 +85,9 @@ export default function MyPage() {
             <MyPageMenuRow icon="archive" label="내가 올린 게시물" to="/mypage/posts" />
           </div>
         </section>
-        <div className="my-4 h-px bg-[#e7e8ea]" />
+        <div className="my-4 h-px bg-gray/40" />
         <section aria-labelledby="settings-title">
-          <h2 id="settings-title" className="text-body1-ko font-bold text-[#1c1c1f]">
+          <h2 id="settings-title" className="text-body1-ko font-bold text-black">
             설정
           </h2>
           <div className="mt-[6px]">

@@ -20,14 +20,14 @@ export default function ProfilePage() {
           className="flex min-h-[196px] flex-col items-center justify-center gap-[11px]"
         >
           <ProfileAvatar src={profile.avatarUrl} size={84} />
-          <h2 className="max-w-full truncate text-body1-ko font-bold text-[#1f1f24]">
+          <h2 className="max-w-full truncate text-body1-ko font-bold text-black">
             {profile.nickname}
           </h2>
           <span className="rounded-full bg-black px-[10px] py-1 text-body1-ko text-white">
             {PURSUIT_STYLES[preferences.primaryStyle]}
           </span>
           {preferences.secondaryStyles.length > 0 && (
-            <p className="text-caption-ko text-[#63636b]">
+            <p className="text-caption-ko text-black">
               보조 추구미 ·{' '}
               {preferences.secondaryStyles.map((style) => PURSUIT_STYLES[style]).join(' · ')}
             </p>
@@ -44,14 +44,14 @@ export default function ProfilePage() {
           프로필 수정
         </Button>
         <section aria-labelledby="social-links-title" className="mt-[37px]">
-          <h2 id="social-links-title" className="text-body1-ko font-bold text-[#1f1f24]">
+          <h2 id="social-links-title" className="text-body1-ko font-bold text-black">
             외부 SNS
           </h2>
           <dl className="mt-[10px] space-y-[10px]">
             {profile.socialLinks.map(({ label, url }) => (
               <div key={label} className="min-w-0">
-                <dt className="text-caption-ko text-[#63636b]">{label}</dt>
-                <dd className="m-0 truncate text-body2-ko text-[#1f1f24]">
+                <dt className="text-caption-ko text-black">{label}</dt>
+                <dd className="m-0 truncate text-body2-ko text-black">
                   {url.replace(/^https?:\/\//, '')}
                 </dd>
               </div>
@@ -70,7 +70,7 @@ export default function ProfilePage() {
             </Button>
           </div>
         </section>
-        <p className="mt-3 text-caption-ko text-[#85858a]">
+        <p className="mt-3 text-caption-ko text-black">
           프로필 수정과 SNS 링크 관리는 추후 제공됩니다.
         </p>
       </main>

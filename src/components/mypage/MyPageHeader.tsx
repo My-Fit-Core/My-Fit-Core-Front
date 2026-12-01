@@ -16,7 +16,7 @@ export default function MyPageHeader({ title, onBack }: MyPageHeaderProps) {
       >
         <Icon name="prev" />
       </button>
-      <h1 className="text-subheading1-ko min-w-0 text-[#1f1f24]">{title}</h1>
+      <h1 className="text-subheading1-ko min-w-0 text-black">{title}</h1>
     </header>
   );
 }

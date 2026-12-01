@@ -23,7 +23,7 @@ export default function NotificationsPage() {
       <main className="mx-5 min-w-0 flex-1 pt-[86px]">
         <section aria-labelledby="recommendation-notification-title">
           <div className="flex min-h-[34px] items-center justify-between gap-2">
-            <h2 id="recommendation-notification-title" className="text-body1-ko text-[#1f1f24]">
+            <h2 id="recommendation-notification-title" className="text-body1-ko text-black">
               오늘의 코디 추천 알림
             </h2>
             <NotificationToggle
@@ -31,14 +31,14 @@ export default function NotificationsPage() {
               onChange={(enabled) => setDraft((current) => ({ ...current, enabled }))}
             />
           </div>
-          <p className="mt-2 text-caption-ko text-[#85858a]">매일 나에게 맞는 코디를 알려드려요</p>
+          <p className="mt-2 text-caption-ko text-black">매일 나에게 맞는 코디를 알려드려요</p>
         </section>
-        <div className="mt-[54px] h-px bg-[#e0e0e3]" />
+        <div className="mt-[54px] h-px bg-gray/45" />
         <section aria-labelledby="notification-time-title" className="mt-[25px]">
-          <h2 id="notification-time-title" className="text-body1-ko text-[#1f1f24]">
+          <h2 id="notification-time-title" className="text-body1-ko text-black">
             알림 수신 시간
           </h2>
-          <p className="mt-[9px] text-caption-ko text-[#85858a]">
+          <p className="mt-[9px] text-caption-ko text-black">
             코디 추천 알림을 받을 시간을 선택해 주세요.
           </p>
           <div className="mt-[9px]">
@@ -49,7 +49,7 @@ export default function NotificationsPage() {
             />
           </div>
           {!draft.enabled && (
-            <p className="mt-[9px] text-caption-ko text-[#85858a]">
+            <p className="mt-[9px] text-caption-ko text-black">
               알림이 꺼져 있어 수신 시간을 변경할 수 없어요.
             </p>
           )}

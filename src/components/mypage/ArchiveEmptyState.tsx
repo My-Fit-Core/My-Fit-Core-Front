@@ -12,7 +12,7 @@ export default function ArchiveEmptyState({ kind }: ArchiveEmptyStateProps) {
     <div className="flex flex-1 flex-col items-center justify-center px-5 text-center">
       <div className="aspect-square w-full max-w-[214px] overflow-hidden rounded-[54px]">
         {failedImage === image ? (
-          <div className="flex h-full items-center justify-center bg-[#f5f6f7] text-caption-ko text-[#85858a]">
+          <div className="flex h-full items-center justify-center bg-gray/15 text-caption-ko text-black">
             이미지 준비 중
           </div>
         ) : (
