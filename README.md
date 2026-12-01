@@ -9,7 +9,7 @@ MAPIKO(마피코)는 AI 기반 패션 스타일링 및 디지털 옷장 서비�
 
 ## 실행 환경과 기술 스택
 
-Node.js 22.12 이상, npm 10 이상을 사용합니다. React, TypeScript strict mode, Vite, React Router, Tailwind CSS v4, ESLint flat config, Prettier를 사용합니다. 정확한 설치 버전은 `package.json`과 `package-lock.json`을 기준으로 합니다.
+Node.js 22.12 이상, npm 10 이상을 사용합니다. 초기 세팅 검증 환경은 Node.js 22.19.0, npm 10.9.3입니다. React, TypeScript strict mode, Vite, React Router, ESLint flat config, Prettier, npm을 사용합니다. 스타일링에는 Tailwind CSS v4를 사용합니다. 정확한 설치 버전은 `package.json`과 `package-lock.json`을 기준으로 합니다.
 
 ```bash
 npm ci
@@ -24,9 +24,30 @@ npm run dev
 - Issue #16에서 의류 카테고리 8개 대분류·36개 소분류와 공통 TypeScript 타입, `ClosetItemCard`, `CategoryFilterTrigger`, `CategoryRow`, `CategoryBottomSheet`, `ClosetEmptyState`를 구현했습니다.
 - 개발 서버의 `/dev/closet-components`에서 Mock 데이터로 컴포넌트 상태를 확인할 수 있습니다. 디지털 옷장 메인 `/closet`은 경로 확인용 화면이며 실제 목록과 API·AI 연동은 후속 작업입니다. [옷장 컴포넌트 사용법](docs/analysis/08-closet-components.md)
 
+## 스플래시 및 로그인 검수 (Login-001)
+
+- `/` 및 `/splash`에서는 [확정 스플래시](https://www.figma.com/design/XhhPLJSwkdCMAJgzqFLELf/?node-id=1183-6828)가 1.5초간 표시된 뒤 현재 기록을 `/login`으로 교체합니다. 워드마크는 375×812px 기준으로 일러스트 하단에 24px 겹칩니다.
+- 개발 서버에서 카카오 로그인 버튼으로 아래 Mock 시나리오를 재현할 수 있습니다. 프로덕션 빌드에서는 실제 인증 연동 전까지 버튼을 비활성화합니다.
+  - `/login`: 기존 사용자 성공 → `/home`
+  - `/login?mock=new-user`: 신규 사용자 성공 → `/onboarding`
+  - `/login?mock=failure`: [최신 실패 안내](https://www.figma.com/design/XhhPLJSwkdCMAJgzqFLELf/?node-id=1173-6817) 표시. 재시도하면 같은 실패 시나리오를 재현합니다.
+  - `/login?mock=cancel`: 로그인 화면 유지. 다시 시도할 수 있습니다.
+  - `/login?mock=invalid`: 기본 시나리오인 기존 사용자 성공 → `/home`
+- `KakaoLoginButton` 사용 예시는 `<KakaoLoginButton onClick={handleLogin} isLoading={isLoading} disabled={isDisabled} />`입니다. `onClick`은 페이지 콜백이며 `isLoading`과 `disabled`의 기본값은 `false`입니다.
+- 아래 에셋은 `src/assets/images/`에서 관리합니다. 기본 버튼은 카카오 ZIP의 한글 Medium SVG를 사용하며, 로딩 버튼에는 같은 파일의 말풍선 경로를 변경 없이 사용합니다. [카카오 공식 가이드](https://developers.kakao.com/docs/ko/kakaologin/design-guide) · [공식 리소스](https://developers.kakao.com/tool/resource/login)
+
+| 대상              | 파일명                                          | 출처                                           |
+| ----------------- | ----------------------------------------------- | ---------------------------------------------- |
+| 스플래시 워드마크 | `splash-wordmark.png`                           | 확정 Figma `1183:6834` (144×47)                |
+| 스플래시 일러스트 | `splash-artwork.svg`                            | 첨부 `image 2.svg`, Figma `440:1689` (214×225) |
+| 로그인 일러스트   | `login-artwork.svg`                             | 첨부 `image 3.svg`, Figma `397:1583` (328×246) |
+| 카카오 버튼·심볼  | `kakao_login_kr_medium.svg`, `kakao-symbol.svg` | 첨부 `Kakao Login.zip`                         |
+
+OS 상태바와 홈 인디케이터는 브라우저 및 OS에 맡깁니다. 홈과 온보딩 연결은 기존 경로를 사용하는 임시 Mock 정책입니다. 실제 카카오 OAuth, 백엔드 API, 기존·신규 사용자 및 온보딩 완료 판정은 담당자와 별도 확정 후 연동합니다.
+
 ## 폴더 역할
 
-- `src/pages/`: 경로별 페이지와 개발 전용 미리보기.
+- `src/pages/`: 스플래시·로그인 UI, 다른 경로의 초기 화면, 개발 전용 미리보기.
 - `src/components/common/`: 공통 UI와 담당 팀원의 컴포넌트 구현.
 - `src/components/{splash,login,closet,mypage}/`: 사용자 담당 페이지의 도메인별 컴포넌트 영역. Issue #16 구현은 `src/components/closet/`에 있습니다.
 - `src/components/layout/`의 공통 레이아웃과 디자인 시스템 원본 컴포넌트는 다른 프론트엔드 팀원 담당입니다.
@@ -57,7 +78,7 @@ npm run dev
 
 ## 개발 규칙
 
-TypeScript strict 모드를 유지합니다. 저장 시 Prettier와 ESLint를 적용하며, 2칸 들여쓰기·세미콜론·작은따옴표·100자 줄 길이 등의 규칙은 `.prettierrc`를 따릅니다. `@/`는 `src/`를 가리킵니다. 새 페이지는 해당 `src/pages/` 디렉터리에 작성하고 `src/routes/AppRoutes.tsx`에 경로를 추가합니다. 현재 `/`는 `/home`으로 이동합니다. `/home`, `/closet`, `/calendar`, `/stylemixer`, `/feed`에는 공통 헤더와 하단 NavBar를 적용하고, `/mypage`에는 공통 헤더를 적용합니다. `/login`과 `/onboarding`은 독립 경로입니다. 개발 서버에서만 `/dev/closet-components`를 사용할 수 있으며, 프로덕션에서는 미등록 경로와 같이 Not Found로 처리합니다.
+TypeScript strict 모드를 유지합니다. 저장 시 Prettier와 ESLint를 적용하며, 2칸 들여쓰기·세미콜론·작은따옴표·100자 줄 길이 등의 규칙은 `.prettierrc`를 따릅니다. `@/`는 `src/`를 가리킵니다. 새 페이지는 해당 `src/pages/` 디렉터리에 작성하고 `src/routes/AppRoutes.tsx`에 경로를 추가합니다. 현재 `/`와 `/splash`는 스플래시를 표시한 뒤 `/login`으로 이동합니다. `/home`, `/closet`, `/calendar`, `/stylemixer`, `/feed`에는 공통 헤더와 하단 NavBar를 적용하고, `/mypage`에는 공통 헤더를 적용합니다. `/login`과 `/onboarding`은 독립 경로입니다. 개발 서버에서만 `/dev/closet-components`를 사용할 수 있으며, 프로덕션에서는 미등록 경로와 같이 Not Found로 처리합니다.
 
 공통 UI(Button, Input, Modal, Chip, AppBar, BottomNavigation, Typography 등)는 별도 담당자가 구현합니다. 페이지 개발자는 기존 공통 컴포넌트의 Props와 토큰을 먼저 확인하고 재사용합니다. 담당자와 합의 없이 공통 Props나 디자인 토큰을 변경하거나 유사 컴포넌트를 중복 구현하지 않습니다.
 
