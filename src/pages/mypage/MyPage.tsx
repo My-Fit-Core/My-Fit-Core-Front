@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useHeader } from '@/components/layout/HeaderContext';
 import notificationBell from '@/assets/images/mypage/notification-bell.svg';
 import Icon from '@/components/common/Icon';
 import AccountConfirmationDialog, {
   type AccountIntent,
 } from '@/components/mypage/AccountConfirmationDialog';
-import MyPageHeader from '@/components/mypage/MyPageHeader';
 import MyPageMenuRow from '@/components/mypage/MyPageMenuRow';
 import ProfileAvatar from '@/components/mypage/ProfileAvatar';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
@@ -13,6 +13,8 @@ import { getProfile } from '@/mocks/profile';
 import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
 
 export default function MyPage() {
+  useHeader({ type: 'title', title: '마이페이지', backTo: '/home' });
+
   const navigate = useNavigate();
   const [profile] = useState(getProfile);
   const [preferences] = useState(getPursuitPreferences);
@@ -26,9 +28,8 @@ export default function MyPage() {
     navigate('/login');
   }
   return (
-    <div className="flex min-h-dvh min-w-0 flex-col bg-white">
-      <MyPageHeader title="마이페이지" onBack={() => navigate('/home')} />
-      <main className="mx-5 min-w-0 flex-1 pb-[max(24px,env(safe-area-inset-bottom,0px))] pt-2">
+    <>
+      <main className="min-w-0 flex-1 pb-[max(24px,env(safe-area-inset-bottom,0px))] pt-2">
         <Link
           to="/mypage/profile"
           className="flex h-[126px] items-center gap-[14px] rounded-[18px] bg-pink/20 p-4"
@@ -118,6 +119,6 @@ export default function MyPage() {
         onCancel={() => setAccountIntent(null)}
         onConfirm={handleAccountConfirm}
       />
-    </div>
+    </>
   );
 }

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useHeader } from '@/components/layout/HeaderContext';
 import Button from '@/components/common/Button';
 import StyleTag from '@/components/common/StyleTag';
-import MyPageHeader from '@/components/mypage/MyPageHeader';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getPursuitPreferences, savePursuitPreferences } from '@/mocks/pursuitPreferences';
 import type { PursuitPreferences } from '@/types/pursuit';
@@ -18,6 +18,8 @@ function arePreferencesEqual(first: PursuitPreferences, second: PursuitPreferenc
 }
 
 export default function MyStylesPage() {
+  useHeader({ type: 'title', title: '내 추구미 관리', backTo: '/mypage' });
+
   const navigate = useNavigate();
   const [savedPreferences] = useState(getPursuitPreferences);
   const [draft, setDraft] = useState<PursuitPreferences>(() => getPursuitPreferences());
@@ -59,9 +61,8 @@ export default function MyStylesPage() {
   }
 
   return (
-    <div className="flex min-h-dvh min-w-0 flex-col bg-white">
-      <MyPageHeader title="내 추구미 관리" onBack={() => navigate('/mypage')} />
-      <main className="mx-5 min-w-0 flex-1 pt-[30px]">
+    <div className="flex min-h-[calc(100dvh-100px)] min-w-0 flex-col">
+      <main className="min-w-0 flex-1 pt-[30px]">
         <section aria-labelledby="primary-style-title" className="min-h-[202px] pt-[13px]">
           <h2 id="primary-style-title" className="text-body1-ko font-bold text-black">
             대표 추구미
@@ -109,7 +110,7 @@ export default function MyStylesPage() {
           </div>
         </section>
       </main>
-      <div className="mx-5 mb-8 mt-8 shrink-0 pb-[env(safe-area-inset-bottom,0px)]">
+      <div className="mb-8 mt-8 shrink-0 pb-[env(safe-area-inset-bottom,0px)]">
         <Button
           variant="primary"
           size="long"
