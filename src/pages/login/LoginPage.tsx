@@ -59,7 +59,7 @@ export default function LoginPage() {
             {state === 'failure' && (
               <p
                 role="alert"
-                className="mx-auto max-w-[254px] text-center text-caption-ko font-[250] break-words text-[#616161]"
+                className="mx-auto max-w-[254px] text-center text-caption-ko break-words text-[#616161]"
               >
                 로그인하지 못했어요 잠시 후 다시 시도해주세요
               </p>
