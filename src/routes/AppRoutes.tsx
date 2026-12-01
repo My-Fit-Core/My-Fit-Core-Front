@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
 import MainLayout from '@/components/layout/MainLayout';
@@ -14,6 +15,10 @@ import StyleMixerPage from '@/pages/stylemixer/StyleMixerPage';
 
 import '@/styles/entry.css';
 
+const ClosetComponentsPreviewPage = import.meta.env.DEV
+  ? lazy(() => import('@/pages/closet/ClosetComponentsPreviewPage'))
+  : null;
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -22,6 +27,17 @@ export function AppRoutes() {
       <Route path="/splash" element={<SplashPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
+
+      {ClosetComponentsPreviewPage && (
+        <Route
+          path="/dev/closet-components"
+          element={
+            <Suspense fallback={null}>
+              <ClosetComponentsPreviewPage />
+            </Suspense>
+          }
+        />
+      )}
 
       {/* 헤더 있음 (AppLayout: 헤더 + 좌우 여백 20) */}
       <Route element={<AppLayout />}>
