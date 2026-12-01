@@ -85,7 +85,11 @@ export default function ClosetPage() {
             <ul aria-label="내 옷 목록" className="mt-[14px] grid grid-cols-2 gap-x-3 gap-y-[14px]">
               {filteredItems.map((item) => (
                 <li key={item.id} className="min-w-0">
-                  <ClosetItemCard item={item} mode="display" />
+                  <ClosetItemCard
+                    item={item}
+                    mode="browse"
+                    onOpen={(id) => navigate(`/closet/${encodeURIComponent(id)}`)}
+                  />
                 </li>
               ))}
             </ul>

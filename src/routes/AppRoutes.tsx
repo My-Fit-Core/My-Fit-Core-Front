@@ -2,7 +2,10 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import CalendarPage from '@/pages/calendar/CalendarPage';
 import ClosetAddPage from '@/pages/closet/ClosetAddPage';
+import ClosetDetailPage from '@/pages/closet/ClosetDetailPage';
+import ClosetEditPage from '@/pages/closet/ClosetEditPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
+import ClosetRegistrationLayout from '@/pages/closet/ClosetRegistrationLayout';
 import ClosetReviewPage from '@/pages/closet/ClosetReviewPage';
 import FeedPage from '@/pages/feed/FeedPage';
 import HomePage from '@/pages/home/HomePage';
@@ -33,8 +36,12 @@ export function AppRoutes() {
           }
         />
       )}
-      <Route path="/closet/add" element={<ClosetAddPage />} />
-      <Route path="/closet/review" element={<ClosetReviewPage />} />
+      <Route element={<ClosetRegistrationLayout />}>
+        <Route path="/closet/add" element={<ClosetAddPage />} />
+        <Route path="/closet/review" element={<ClosetReviewPage />} />
+      </Route>
+      <Route path="/closet/:itemId" element={<ClosetDetailPage />} />
+      <Route path="/closet/:itemId/edit" element={<ClosetEditPage />} />
       <Route path="/calendar" element={<CalendarPage />} />
       <Route path="/feed" element={<FeedPage />} />
       <Route path="/mypage" element={<MyPage />} />

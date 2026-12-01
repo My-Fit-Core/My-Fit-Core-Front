@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useOutletContext,
+} from 'react-router-dom';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import ClothingReviewCard from '@/components/closet/ClothingReviewCard';
 import SaveFailureDialog from '@/components/closet/SaveFailureDialog';
@@ -14,6 +20,7 @@ import {
 import { addClosetItems } from '@/mocks/closetItems';
 import type { DetectedItem } from '@/mocks/closetPhotoAnalysis';
 import type { ClothingClassification, ClothingItem, ClothingThickness } from '@/types/clothing';
+import type { ClosetRegistrationContext } from './ClosetRegistrationLayout';
 
 type ReviewItem = Omit<DetectedItem, 'classification'> & {
   classification: ClothingClassification | null;
@@ -70,9 +77,11 @@ function readReviewItems(state: unknown): ReviewItem[] {
 function ReviewForm({
   initialItems,
   failFirstSave,
+  originalPhoto,
 }: {
   initialItems: ReviewItem[];
   failFirstSave: boolean;
+  originalPhoto: File;
 }) {
   const navigate = useNavigate();
   const [items, setItems] = useState(initialItems);
@@ -108,6 +117,7 @@ function ReviewForm({
         id,
         name,
         imageUrl,
+        originalPhoto,
         classification,
         ...(CLOTHING_CATEGORIES[classification.category].supportsThickness && { thickness }),
       });
@@ -229,14 +239,16 @@ function ReviewForm({
 export default function ClosetReviewPage() {
   const location = useLocation();
   const navigationType = useNavigationType();
+  const [originalPhoto] = useOutletContext<ClosetRegistrationContext>();
   const initialItems = readReviewItems(location.state);
   // 브라우저가 새로고침 후 복원한 history.state로 지난 분석을 다시 저장하지 않는다.
-  if (navigationType === 'POP' || !initialItems.length)
+  if (navigationType === 'POP' || !originalPhoto || !initialItems.length)
     return <Navigate to="/closet/add" replace />;
   return (
     <ReviewForm
       key={location.key}
       initialItems={initialItems}
+      originalPhoto={originalPhoto}
       failFirstSave={new URLSearchParams(location.search).get('mock') === 'save-error'}
     />
   );

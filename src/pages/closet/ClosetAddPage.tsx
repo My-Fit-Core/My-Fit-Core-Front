@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import analyzingImage from '@/assets/images/closet/analyzing.png';
 import cameraImage from '@/assets/images/closet/camera.svg';
 import chevronImage from '@/assets/images/closet/chevron.svg';
@@ -11,8 +11,10 @@ import activeLoadingDot from '@/assets/images/closet/loading-dot-active.svg';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
 import { createMockDetectedItems, type ClosetMockOutcome } from '@/mocks/closetPhotoAnalysis';
+import type { ClosetRegistrationContext } from './ClosetRegistrationLayout';
 
 type AnalysisState = { status: 'preview' | 'analyzing' | 'empty' | 'error' };
+type SelectedPhoto = { file: File; previewUrl: string };
 
 const ANALYSIS_DELAY_MS = 1500;
 const ANALYSIS_MESSAGES = {
@@ -35,7 +37,9 @@ const PHOTO_SOURCES = [
 export default function ClosetAddPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [photoUrl, setPhotoUrl] = useState('');
+  const [, setOriginalPhoto] = useOutletContext<ClosetRegistrationContext>();
+  const [photo, setPhoto] = useState<SelectedPhoto | null>(null);
+  const photoUrl = photo?.previewUrl;
   const [photoError, setPhotoError] = useState('');
   const [canPreviewPhoto, setCanPreviewPhoto] = useState(true);
   const [isChoosing, setIsChoosing] = useState(false);
@@ -47,6 +51,11 @@ export default function ClosetAddPage() {
   const screenHeading = useRef<HTMLHeadingElement>(null);
   const showSources = !photoUrl || isChoosing;
   const screen = showSources ? 'sources' : analysis.status;
+
+  // 검수에서 사진 선택 화면으로 돌아오면 이전 분석 원본을 놓는다.
+  useEffect(() => {
+    setOriginalPhoto(null);
+  }, [setOriginalPhoto]);
 
   useEffect(() => {
     return () => {
@@ -86,7 +95,7 @@ export default function ClosetAddPage() {
       return;
     }
 
-    setPhotoUrl(URL.createObjectURL(file));
+    setPhoto({ file, previewUrl: URL.createObjectURL(file) });
     setPhotoError('');
     setCanPreviewPhoto(true);
     hasShownMockError.current = false;
@@ -94,7 +103,7 @@ export default function ClosetAddPage() {
   }
 
   function handleAnalyze() {
-    if (!photoUrl || !canPreviewPhoto || analysisTimer.current !== null) return;
+    if (!photo || !canPreviewPhoto || analysisTimer.current !== null) return;
 
     const mock = searchParams.get('mock');
     let outcome: ClosetMockOutcome = 'success';
@@ -106,6 +115,7 @@ export default function ClosetAddPage() {
     analysisTimer.current = window.setTimeout(() => {
       analysisTimer.current = null;
       if (outcome === 'success') {
+        setOriginalPhoto(photo.file);
         navigate(
           {
             pathname: '/closet/review',
@@ -131,7 +141,7 @@ export default function ClosetAddPage() {
       analysisTimer.current = null;
     }
     if (analysis.status === 'preview') {
-      setPhotoUrl('');
+      setPhoto(null);
       return;
     }
     setAnalysis({ status: 'preview' });

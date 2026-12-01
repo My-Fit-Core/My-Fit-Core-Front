@@ -18,6 +18,8 @@ export type ClothingItem = {
   id: string;
   name: string;
   imageUrl?: string | null;
+  originalPhoto?: Blob;
   classification: ClothingClassification;
   thickness?: ClothingThickness;
+  memo?: string;
 };
