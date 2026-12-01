@@ -10,7 +10,7 @@ export default function MyPageHeader({ title, onBack }: MyPageHeaderProps) {
     <header className="mx-5 mt-2 flex h-12 items-center gap-[7px]">
       <button
         type="button"
-        aria-label="마이페이지로 돌아가기"
+        aria-label="뒤로 가기"
         onClick={onBack}
         className="flex size-11 shrink-0 items-center justify-center"
       >

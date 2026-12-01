@@ -6,6 +6,7 @@ import ProfileAvatar from '@/components/mypage/ProfileAvatar';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { getProfile } from '@/mocks/profile';
 import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
+import { getHttpUrl } from '@/utils/socialLinks';
 
 export default function ProfilePage() {
   const navigate = useNavigate();
@@ -14,13 +15,13 @@ export default function ProfilePage() {
   return (
     <div className="min-h-dvh min-w-0 bg-white">
       <MyPageHeader title="내 프로필" onBack={() => navigate('/mypage')} />
-      <main className="mx-5 min-w-0 pt-4 pb-8">
+      <main className="mx-5 min-w-0 pt-[14px] pb-[max(32px,env(safe-area-inset-bottom,0px))]">
         <section
           aria-label="프로필 요약"
           className="flex min-h-[196px] flex-col items-center justify-center gap-[11px]"
         >
           <ProfileAvatar src={profile.avatarUrl} size={84} />
-          <h2 className="max-w-full truncate text-body1-ko font-bold text-[#1f1f24]">
+          <h2 className="max-w-full text-center text-body1-ko font-bold wrap-anywhere text-[#1f1f24]">
             {profile.nickname}
           </h2>
           <span className="rounded-full bg-black px-[10px] py-1 text-body1-ko text-white">
@@ -37,26 +38,43 @@ export default function ProfilePage() {
           variant="primary"
           size="long"
           state="selected"
+          className="mt-[15px]"
           onClick={() => navigate('/mypage/profile/edit')}
           aria-pressed={undefined}
         >
           프로필 수정
         </Button>
-        <section aria-labelledby="social-links-title" className="mt-[37px]">
+        <section aria-labelledby="social-links-title" className="mt-[52px]">
           <h2 id="social-links-title" className="text-body1-ko font-bold text-[#1f1f24]">
             외부 SNS
           </h2>
           <dl className="mt-[10px] space-y-[10px]">
-            {profile.socialLinks.map(({ label, url }, index) => (
-              <div key={`${label}-${index}`} className="min-w-0">
-                <dt className="text-caption-ko text-[#63636b]">{label}</dt>
-                <dd className="m-0 truncate text-body2-ko text-[#1f1f24]">
-                  {url.replace(/^https?:\/\//, '')}
-                </dd>
-              </div>
-            ))}
+            {profile.socialLinks.map(({ label, url }, index) => {
+              const destination = getHttpUrl(url);
+              const text = url.replace(/^https?:\/\//i, '');
+              return (
+                <div key={`${label}-${index}`} className="min-h-[50px] min-w-0">
+                  <dt className="text-caption-ko text-[#63636b]">{label}</dt>
+                  <dd className="m-0 text-body2-ko text-[#1f1f24]">
+                    {destination ? (
+                      <a
+                        href={destination.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block truncate underline"
+                        aria-label={`${label} · ${text}`}
+                      >
+                        {text}
+                      </a>
+                    ) : (
+                      <span className="block truncate">{text}</span>
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
-          <div className="mt-[15px]">
+          <div className="mt-5">
             <Button
               variant="primary"
               size="long"

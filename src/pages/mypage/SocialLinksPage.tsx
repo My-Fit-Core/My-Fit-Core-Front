@@ -5,6 +5,7 @@ import Icon from '@/components/common/Icon';
 import TextField from '@/components/common/TextField';
 import MyPageHeader from '@/components/mypage/MyPageHeader';
 import { getProfile, saveSocialLinks } from '@/mocks/profile';
+import { getHttpUrl } from '@/utils/socialLinks';
 
 const platforms = [
   { label: '인스타그램', initialRows: 1 },
@@ -22,7 +23,7 @@ function getDraft() {
 
 function invalidUrl(value: string) {
   const url = value.trim();
-  return url !== '' && (!/^https?:\/\//i.test(url) || !URL.canParse(url));
+  return url !== '' && !getHttpUrl(url);
 }
 
 export default function SocialLinksPage() {
@@ -58,11 +59,14 @@ export default function SocialLinksPage() {
         title="SNS 링크 관리"
         onBack={() => navigate('/mypage/profile', { replace: true })}
       />
-      <main className="mx-5 pt-[22px] pb-8">
+      <main className="mx-5 pt-[22px] pb-[max(32px,env(safe-area-inset-bottom,0px))]">
         <form noValidate onSubmit={save}>
           <div className="space-y-[25px]">
             {platforms.map(({ label }, platformIndex) => (
-              <fieldset key={label} className="min-w-0">
+              <fieldset
+                key={label}
+                className={label === '인스타그램' ? 'min-w-0 pb-[9px]' : 'min-w-0'}
+              >
                 <legend className="mb-[10px] text-body2-ko">{label}</legend>
                 <div className="space-y-[10px]">
                   {draft[platformIndex].map((url, rowIndex) => {
@@ -90,7 +94,7 @@ export default function SocialLinksPage() {
                           <p
                             id={`${id}-error`}
                             role="alert"
-                            className="mt-2 text-caption-ko text-red-700"
+                            className="mt-2 text-caption-ko font-medium text-[#b91c1c]"
                           >
                             http 또는 https로 시작하는 올바른 주소를 입력해 주세요.
                           </p>
@@ -112,7 +116,7 @@ export default function SocialLinksPage() {
               </fieldset>
             ))}
           </div>
-          <Button type="submit" state="selected" aria-pressed={undefined} className="mt-[80px]">
+          <Button type="submit" state="selected" aria-pressed={undefined} className="mt-[86px]">
             저장하기
           </Button>
         </form>

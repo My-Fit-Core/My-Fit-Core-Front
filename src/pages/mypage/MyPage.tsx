@@ -26,14 +26,14 @@ export default function MyPage() {
   return (
     <div className="flex min-h-dvh min-w-0 flex-col bg-white">
       <MyPageHeader title="마이페이지" onBack={() => navigate('/home')} />
-      <main className="mx-5 min-w-0 flex-1 overflow-y-auto pb-[82px] pt-2">
+      <main className="mx-5 min-w-0 flex-1 pb-[max(24px,env(safe-area-inset-bottom,0px))] pt-2">
         <Link
           to="/mypage/profile"
-          className="flex h-[126px] items-center gap-[14px] rounded-[18px] bg-pink/20 p-4"
+          className="flex min-h-[126px] items-center gap-[14px] rounded-[18px] bg-pink/20 p-4"
         >
           <ProfileAvatar src={profile.avatarUrl} size={60} />
           <span className="flex min-w-0 flex-1 flex-col gap-[5px]">
-            <strong className="truncate text-subheading1-ko font-bold text-[#1c1c1f]">
+            <strong className="text-subheading1-ko font-bold wrap-anywhere text-[#1c1c1f]">
               {profile.nickname}
             </strong>
             <span className="truncate text-caption-ko text-[#66666e]">
@@ -103,11 +103,6 @@ export default function MyPage() {
           </div>
         </section>
       </main>
-      <div
-        aria-hidden="true"
-        className="h-[82px] shrink-0 bg-white"
-        data-navigation-slot="pending"
-      />
       <AccountConfirmationDialog
         intent={accountIntent ?? 'logout'}
         open={accountIntent !== null}
