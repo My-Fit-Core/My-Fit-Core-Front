@@ -5,8 +5,8 @@ import type { ArchiveItem } from '@/mocks/archive';
 type ArchiveCardProps = { item: ArchiveItem; liked: boolean };
 
 export default function ArchiveCard({ item, liked }: ArchiveCardProps) {
-  const [hasImageError, setHasImageError] = useState(false);
-  const showImage = Boolean(item.imageUrl && !hasImageError);
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const showImage = Boolean(item.imageUrl && item.imageUrl !== failedImageUrl);
   return (
     <article className="min-w-0">
       <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden bg-[#f5f6f7]">
@@ -15,7 +15,7 @@ export default function ArchiveCard({ item, liked }: ArchiveCardProps) {
             src={item.imageUrl ?? undefined}
             alt="코디 이미지"
             className="h-full w-full object-cover"
-            onError={() => setHasImageError(true)}
+            onError={() => setFailedImageUrl(item.imageUrl)}
           />
         ) : (
           <span
@@ -34,7 +34,7 @@ export default function ArchiveCard({ item, liked }: ArchiveCardProps) {
           </span>
           <span
             aria-label="좋아요한 코디"
-            className="flex h-10 w-11 shrink-0 items-center justify-center"
+            className="flex h-10 w-8 shrink-0 items-center justify-center min-[375px]:w-11"
           >
             <Icon name="like" size={19} />
           </span>

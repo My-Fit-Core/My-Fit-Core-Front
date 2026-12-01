@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import notificationBell from '@/assets/images/mypage/notification-bell.svg';
 import AccountConfirmationDialog, {
   type AccountIntent,
 } from '@/components/mypage/AccountConfirmationDialog';
@@ -26,7 +27,7 @@ export default function MyPage() {
   return (
     <div className="flex min-h-dvh min-w-0 flex-col bg-white">
       <MyPageHeader title="마이페이지" onBack={() => navigate('/home')} />
-      <main className="mx-5 min-w-0 flex-1 overflow-y-auto pb-[82px] pt-2">
+      <main className="mx-5 min-w-0 flex-1 pb-[max(24px,env(safe-area-inset-bottom,0px))] pt-2">
         <Link
           to="/mypage/profile"
           className="flex h-[126px] items-center gap-[14px] rounded-[18px] bg-pink/20 p-4"
@@ -83,7 +84,7 @@ export default function MyPage() {
           </h2>
           <div className="mt-[6px]">
             <MyPageMenuRow
-              icon="setting"
+              icon={<img src={notificationBell} alt="" width={24} height={24} />}
               label="알림 설정"
               description="코디 추천 알림 및 수신 시간"
               to="/mypage/notifications"
@@ -103,11 +104,6 @@ export default function MyPage() {
           </div>
         </section>
       </main>
-      <div
-        aria-hidden="true"
-        className="h-[82px] shrink-0 bg-white"
-        data-navigation-slot="pending"
-      />
       <AccountConfirmationDialog
         intent={accountIntent ?? 'logout'}
         open={accountIntent !== null}
