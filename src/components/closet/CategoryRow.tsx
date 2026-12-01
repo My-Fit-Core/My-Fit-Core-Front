@@ -1,4 +1,4 @@
-import selectedCheck from '@/assets/icons/closet-selected-check.svg';
+import Icon from '@/components/common/Icon';
 
 export type CategoryRowProps = {
   label: string;
@@ -24,25 +24,20 @@ export default function CategoryRow({
       disabled={disabled}
       aria-pressed={state === 'drilldown' ? undefined : isSelected}
       className={[
-        'relative flex h-[48px] w-full min-w-0 items-center gap-[6px] px-[14px] text-left text-[#28272e] disabled:cursor-not-allowed disabled:opacity-40',
-        isSelected ? 'rounded-[1px] bg-green' : 'rounded-[9px] bg-white',
+        'relative flex min-h-[48px] w-full min-w-0 items-center gap-[6px] px-[14px] py-2 text-left text-black disabled:cursor-not-allowed disabled:opacity-40',
+        isSelected ? 'rounded-btn bg-green' : 'rounded-[9px] bg-white',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
       {isSelected && (
-        <span className="pointer-events-none absolute inset-0 rounded-[1px] border border-green/20 bg-white/90" />
+        <span className="pointer-events-none absolute inset-0 rounded-btn border border-green/20 bg-white/90" />
       )}
-      <span className="relative min-w-0 flex-1 truncate text-[13px] font-medium">{label}</span>
-      {isSelected && <img src={selectedCheck} alt="" className="relative size-[20px] shrink-0" />}
+      <span className="relative min-w-0 flex-1 text-body2-ko wrap-anywhere">{label}</span>
+      {isSelected && <Icon name="check" size={20} className="relative shrink-0" />}
       {state === 'drilldown' && (
-        <span
-          aria-hidden="true"
-          className="w-[20px] shrink-0 text-center text-[24px] font-normal text-[#70737a]"
-        >
-          ›
-        </span>
+        <Icon name="prev" size={20} className="shrink-0 rotate-180 text-black/60" />
       )}
     </button>
   );

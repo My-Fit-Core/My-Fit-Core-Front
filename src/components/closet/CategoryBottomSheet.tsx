@@ -112,7 +112,7 @@ function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
       }}
       onClick={handleBackdropClick}
       className={[
-        'fixed top-auto right-0 bottom-0 left-0 m-0 flex max-h-[calc(100dvh-max(24px,env(safe-area-inset-top)))] w-full max-w-none flex-col overflow-hidden border-0 bg-white p-0 text-black backdrop:bg-[#262630]/32',
+        'fixed top-auto right-0 bottom-0 left-0 m-0 flex max-h-[calc(100dvh-max(24px,env(safe-area-inset-top)))] w-full max-w-none flex-col overflow-hidden border-0 bg-white p-0 text-black backdrop:bg-black/28',
         isFilter || !isTopLevel ? 'rounded-t-[20px]' : 'rounded-t-[23px]',
         isTopLevel ? (isFilter ? 'h-[626px]' : 'h-[596px]') : 'h-[577px]',
       ].join(' ')}
@@ -120,7 +120,7 @@ function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
       <header className="relative h-[120px] shrink-0">
         <span
           aria-hidden="true"
-          className="absolute top-[14px] left-1/2 h-[5px] w-[49px] -translate-x-1/2 rounded-[4px] bg-[#d6d6db]"
+          className="absolute top-[14px] left-1/2 h-[5px] w-[49px] -translate-x-1/2 rounded-[4px] bg-gray/60"
         />
         {!isTopLevel && (
           <button
@@ -136,24 +136,22 @@ function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
           ref={headingRef}
           tabIndex={-1}
           className={[
-            'absolute top-[42px] right-[60px] text-subheading1-ko text-[#27272c] [&:focus-visible]:outline-none',
+            'absolute top-[42px] right-[60px] text-subheading1-ko [&:focus-visible]:outline-none',
             isTopLevel ? 'left-[21px]' : 'left-[62px]',
           ].join(' ')}
         >
           {title}
         </h2>
-        <p className="absolute top-[80px] right-[20px] left-[21px] text-caption-ko text-[#757880]">
+        <p className="absolute top-[80px] right-[20px] left-[21px] text-caption-ko text-black/60">
           {description}
         </p>
         <button
           type="button"
           aria-label="카테고리 선택 닫기"
           onClick={props.onClose}
-          className="absolute top-[30px] right-[16px] flex size-[44px] items-center justify-center border-0 bg-transparent p-0 text-[#27272c]"
+          className="absolute top-[30px] right-[16px] flex size-[44px] items-center justify-center border-0 bg-transparent p-0"
         >
-          <span aria-hidden="true" className="text-[25px] leading-none">
-            ×
-          </span>
+          <Icon name="delete" size={24} />
         </button>
       </header>
 
