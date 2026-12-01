@@ -5,17 +5,16 @@ import Icon from '@/components/common/Icon';
 import StyleTag from '@/components/common/StyleTag';
 import AICodiCard from '@/components/home/AICodiCard';
 import OnboardingChoice from '@/components/onboarding/OnboardingChoice';
-import { requestPursuitDiagnosis } from '@/mocks/pursuitDiagnosis';
+import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
+import {
+  getDiagnosisCards,
+  requestPursuitDiagnosis,
+  type CodiImage,
+  type PursuitDiagnosisResult,
+} from '@/mocks/pursuitDiagnosis';
+import { savePursuitPreferences } from '@/mocks/pursuitPreferences';
 
-// TODO(#24): 마이페이지 PR이 합쳐지면 '@/constants/pursuitStyles'의 PURSUIT_STYLES로 바꾼다 (ID 동일)
-const STYLE_LABELS = {
-  feminine: '페미닌',
-  y2k: 'Y2K',
-  minimal: '미니멀',
-  vintage_layered: '빈티지 레이어드',
-  casual: '캐주얼',
-} as const;
-type StyleId = keyof typeof STYLE_LABELS;
+type StyleId = PursuitStyleId;
 
 /* Figma 순서·배치 (500:1825): 위 줄 3개는 양 끝까지, 아래 줄 2개는 왼쪽을 30 들여서 */
 const STYLE_ROWS: { styles: StyleId[]; className: string }[] = [
@@ -26,17 +25,13 @@ const STYLE_ROWS: { styles: StyleId[]; className: string }[] = [
 const MAX_SECONDARY = 2;
 const DIAGNOSIS_MIN = 3;
 const DIAGNOSIS_MAX = 5;
-/* 진단용 코디 카드 15장 (사진은 추후 API) */
-const DIAGNOSIS_CARD_IDS = Array.from({ length: 15 }, (_, i) => `codi-${i + 1}`);
+/* 진단용 코디를 불러오는 동안 보여 줄 빈 카드 수 (Figma 15장) */
+const DIAGNOSIS_PLACEHOLDER_COUNT = 15;
 /* 선택 카드를 누른 뒤 초록 빛을 보여 주고 넘어가기까지의 시간 */
 const CHOICE_DELAY_MS = 300;
 
 type Step = 'question' | 'primary' | 'secondary' | 'diagnose' | 'result';
 type Path = 'know' | 'find';
-
-function isStyleId(value: string): value is StyleId {
-  return Object.hasOwn(STYLE_LABELS, value);
-}
 
 /** 온보딩 상단: ‹ + 제목 (Figma 2순위 500:1825 기준, 제목 heading2-ko 28px) */
 function StepTitle({ title, onBack }: { title: string; onBack: () => void }) {
@@ -87,11 +82,21 @@ export default function OnboardingPage() {
   const [primary, setPrimary] = useState<StyleId | null>(null);
   const [secondary, setSecondary] = useState<StyleId[]>([]);
   const [picks, setPicks] = useState<string[]>([]);
-  const [result, setResult] = useState<{ style: StyleId; recommendationIds: string[] } | null>(
-    null,
-  );
+  const [result, setResult] = useState<PursuitDiagnosisResult | null>(null);
   const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosisCards, setDiagnosisCards] = useState<CodiImage[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /* 진단용 코디 목록은 백엔드에서 받아 온다 (지금은 Mock) */
+  useEffect(() => {
+    let active = true;
+    getDiagnosisCards().then((cards) => {
+      if (active) setDiagnosisCards(cards);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(
     () => () => {
@@ -133,17 +138,27 @@ export default function OnboardingPage() {
     setDiagnosing(true);
     try {
       const response = await requestPursuitDiagnosis(picks);
-      if (isStyleId(response.style)) {
-        setResult({ style: response.style, recommendationIds: response.recommendationIds });
-        setStep('result');
-      }
+      setResult(response);
+      setStep('result');
     } finally {
       setDiagnosing(false);
     }
   }
 
+  /*
+   * 마이페이지와 같은 형식(대표 1 + 보조 최대 2)으로 저장하고 홈으로 간다.
+   * - 추구미를 아는 경우: 대표 = 1순위, 보조 = 2순위
+   * - 진단한 경우: 백엔드(지금은 Mock)가 정한 대표·보조
+   */
   function finish() {
-    // TODO(#24): savePursuitPreferences({ primaryStyle, secondaryStyles })로 저장
+    if (path === 'find' && result) {
+      savePursuitPreferences({
+        primaryStyle: result.primaryStyle,
+        secondaryStyles: result.secondaryStyles,
+      });
+    } else if (path === 'know' && primary) {
+      savePursuitPreferences({ primaryStyle: primary, secondaryStyles: secondary });
+    }
     navigate('/home', { replace: true });
   }
 
@@ -192,7 +207,7 @@ export default function OnboardingPage() {
                     disabled={disabled}
                     onClick={() => (isPrimary ? choosePrimary(style) : toggleSecondary(style))}
                   >
-                    {STYLE_LABELS[style]}
+                    {PURSUIT_STYLES[style]}
                   </StyleTag>
                 );
               })}
@@ -217,18 +232,23 @@ export default function OnboardingPage() {
       <main className="flex min-h-dvh flex-col bg-white px-5">
         <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} />
         <div className="mt-[20px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
-          {DIAGNOSIS_CARD_IDS.map((id, index) => {
-            const selected = picks.includes(id);
-            return (
-              <AICodiCard
-                key={id}
-                label={`코디 ${index + 1}`}
-                selected={selected}
-                disabled={!selected && picks.length >= DIAGNOSIS_MAX}
-                onClick={() => togglePick(id)}
-              />
-            );
-          })}
+          {diagnosisCards.length === 0
+            ? Array.from({ length: DIAGNOSIS_PLACEHOLDER_COUNT }, (_, index) => (
+                <AICodiCard key={index} label="코디 불러오는 중" />
+              ))
+            : diagnosisCards.map((card, index) => {
+                const selected = picks.includes(card.id);
+                return (
+                  <AICodiCard
+                    key={card.id}
+                    label={`코디 ${index + 1}`}
+                    imageUrl={card.imageUrl}
+                    selected={selected}
+                    disabled={!selected && picks.length >= DIAGNOSIS_MAX}
+                    onClick={() => togglePick(card.id)}
+                  />
+                );
+              })}
         </div>
         <BottomAction sticky>
           <p aria-live="polite" className="sr-only">
@@ -247,11 +267,11 @@ export default function OnboardingPage() {
       <h1 className="mt-[65px] text-center text-heading2-ko text-black">
         당신의 추구미는
         <br />
-        {result ? STYLE_LABELS[result.style] : ''} 입니다!!
+        {result ? PURSUIT_STYLES[result.primaryStyle] : ''} 입니다!!
       </h1>
       <div className="mt-[40px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
-        {(result?.recommendationIds ?? []).map((id, index) => (
-          <AICodiCard key={id} label={`추천 코디 ${index + 1}`} />
+        {(result?.recommendations ?? []).map((card, index) => (
+          <AICodiCard key={card.id} label={`추천 코디 ${index + 1}`} imageUrl={card.imageUrl} />
         ))}
       </div>
       <BottomAction>
