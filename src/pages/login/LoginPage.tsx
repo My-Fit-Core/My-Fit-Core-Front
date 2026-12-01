@@ -1,29 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import loginArtwork from '@/assets/images/login-artwork.svg?url';
 import KakaoLoginButton from '@/components/login/KakaoLoginButton';
 import { getMockKakaoLoginResult, MOCK_KAKAO_LOGIN_DELAY_MS } from '@/mocks/kakaoLogin';
 
-type LoginState = 'idle' | 'loading' | 'failure' | 'cancel' | 'success';
+type LoginState = 'idle' | 'loading' | 'failure' | 'cancel';
 
 export default function LoginPage() {
   const { search } = useLocation();
+  const navigate = useNavigate();
   const [state, setState] = useState<LoginState>('idle');
   const requestTimer = useRef<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     return () => {
       if (requestTimer.current !== null) window.clearTimeout(requestTimer.current);
     };
   }, []);
 
   function handleLogin() {
-    if (requestTimer.current !== null) return;
+    if (!import.meta.env.DEV || requestTimer.current !== null) return;
     const result = getMockKakaoLoginResult(search);
     setState('loading');
     requestTimer.current = window.setTimeout(() => {
       requestTimer.current = null;
+      if (result === 'existing-user' || result === 'new-user') {
+        navigate(result === 'existing-user' ? '/home' : '/onboarding', { replace: true });
+        return;
+      }
       setState(result);
     }, MOCK_KAKAO_LOGIN_DELAY_MS);
   }
@@ -50,18 +55,25 @@ export default function LoginPage() {
           height={246}
         />
         <div className="mt-auto pt-2">
-          {state === 'failure' && (
-            <p role="alert" className="mb-2 text-body1-ko leading-[19px] text-[#616161]">
-              로그인하지 못했어요
-              <br />
-              잠시 후 다시 시도해 주세요.
-            </p>
-          )}
-          <KakaoLoginButton onClick={handleLogin} isLoading={state === 'loading'} />
+          <div className="min-h-8 pb-4">
+            {state === 'failure' && (
+              <p
+                role="alert"
+                className="mx-auto max-w-[254px] text-center text-caption-ko font-[250] break-words text-[#616161]"
+              >
+                로그인하지 못했어요 잠시 후 다시 시도해주세요
+              </p>
+            )}
+          </div>
+          <KakaoLoginButton
+            onClick={handleLogin}
+            isLoading={state === 'loading'}
+            disabled={!import.meta.env.DEV}
+          />
           <p role="status" className="sr-only">
             {state === 'loading' && '로그인 중입니다.'}
             {state === 'cancel' && '로그인이 취소되었습니다.'}
-            {state === 'success' && '로그인 Mock 테스트가 완료되었습니다.'}
+            {!import.meta.env.DEV && '로그인 기능은 준비 중입니다.'}
           </p>
         </div>
       </div>
