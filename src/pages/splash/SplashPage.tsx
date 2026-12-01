@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import myfitcoreWordmark from '@/assets/images/myfitcore-wordmark.svg?url';
 import splashArtwork from '@/assets/images/splash-artwork.svg?url';
+import splashWordmark from '@/assets/images/splash-wordmark.png';
 
 const SPLASH_DURATION_MS = 1500;
 
@@ -20,17 +20,17 @@ export default function SplashPage() {
   return (
     <main
       aria-label="마피코 스플래시"
-      className="entry-safe-area box-border flex min-h-dvh items-center justify-center bg-white pb-[max(var(--entry-safe-bottom),clamp(24px,25dvh-159px,44px))]"
+      className="entry-safe-area splash-page flex min-h-dvh items-center justify-center bg-white"
     >
-      <div className="flex w-full max-w-[280px] flex-col items-center gap-[21px]">
+      <div className="splash-brand">
+        <img src={splashArtwork} alt="" width={214} height={225} className="h-auto w-full" />
         <img
-          src={splashArtwork}
-          alt=""
-          width={214}
-          height={225}
-          className="h-auto w-[214px] max-w-full rounded-[54px]"
+          src={splashWordmark}
+          alt="MyFitCore"
+          width={144}
+          height={47}
+          className="splash-wordmark"
         />
-        <img src={myfitcoreWordmark} alt="MyFitCore" width={156} height={52} />
       </div>
     </main>
   );

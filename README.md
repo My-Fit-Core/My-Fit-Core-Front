@@ -20,23 +20,24 @@ npm run dev
 
 ## 스플래시 및 로그인 검수 (Login-001)
 
-- `/` 및 `/splash`에서는 스플래시가 1.5초간 표시된 뒤 `/login`으로 이동합니다. 노출 시간은 임시값입니다.
+- `/` 및 `/splash`에서는 [확정 스플래시](https://www.figma.com/design/XhhPLJSwkdCMAJgzqFLELf/?node-id=1183-6828)가 1.5초간 표시된 뒤 현재 기록을 `/login`으로 교체합니다. 워드마크는 375×812px 기준으로 일러스트 하단에 24px 겹칩니다.
 - 개발 서버에서 카카오 로그인 버튼으로 아래 Mock 시나리오를 재현할 수 있습니다. 프로덕션 빌드에서는 실제 인증 연동 전까지 버튼을 비활성화합니다.
   - `/login`: 기존 사용자 성공 → `/home`
   - `/login?mock=new-user`: 신규 사용자 성공 → `/onboarding`
   - `/login?mock=failure`: [최신 실패 안내](https://www.figma.com/design/XhhPLJSwkdCMAJgzqFLELf/?node-id=1173-6817) 표시. 재시도하면 같은 실패 시나리오를 재현합니다.
   - `/login?mock=cancel`: 로그인 화면 유지. 다시 시도할 수 있습니다.
+  - `/login?mock=invalid`: 기본 시나리오인 기존 사용자 성공 → `/home`
 - `KakaoLoginButton` 사용 예시는 `<KakaoLoginButton onClick={handleLogin} isLoading={isLoading} disabled={isDisabled} />`입니다. `onClick`은 페이지 콜백이며 `isLoading`과 `disabled`의 기본값은 `false`입니다.
 - 아래 에셋은 `src/assets/images/`에서 관리합니다. 기본 버튼은 카카오 ZIP의 한글 Medium SVG를 사용하며, 로딩 버튼에는 같은 파일의 말풍선 경로를 변경 없이 사용합니다. [카카오 공식 가이드](https://developers.kakao.com/docs/ko/kakaologin/design-guide) · [공식 리소스](https://developers.kakao.com/tool/resource/login)
 
 | 대상              | 파일명                                          | 출처                                           |
 | ----------------- | ----------------------------------------------- | ---------------------------------------------- |
-| 스플래시 워드마크 | `myfitcore-wordmark.svg`                        | 첨부 `반짝이는 크롬 풍선 글자 MyFitCore 6.svg` |
+| 스플래시 워드마크 | `splash-wordmark.png`                           | 확정 Figma `1183:6834` (144×47)                |
 | 스플래시 일러스트 | `splash-artwork.svg`                            | 첨부 `image 2.svg`, Figma `440:1689` (214×225) |
 | 로그인 일러스트   | `login-artwork.svg`                             | 첨부 `image 3.svg`, Figma `397:1583` (328×246) |
 | 카카오 버튼·심볼  | `kakao_login_kr_medium.svg`, `kakao-symbol.svg` | 첨부 `Kakao Login.zip`                         |
 
-스플래시에는 첨부한 크롬 워드마크를 사용합니다. OS 상태바와 홈 인디케이터는 브라우저 및 OS에 맡깁니다. 홈과 온보딩 연결은 기존 경로를 사용하는 임시 Mock 정책입니다. 실제 카카오 OAuth, 백엔드 API, 기존·신규 사용자 및 온보딩 완료 판정은 담당자와 별도 확정 후 연동합니다.
+OS 상태바와 홈 인디케이터는 브라우저 및 OS에 맡깁니다. 홈과 온보딩 연결은 기존 경로를 사용하는 임시 Mock 정책입니다. 실제 카카오 OAuth, 백엔드 API, 기존·신규 사용자 및 온보딩 완료 판정은 담당자와 별도 확정 후 연동합니다.
 
 ## 폴더 역할
 

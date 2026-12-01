@@ -6,6 +6,27 @@
   padding-block-start: env(safe-area-inset-top, 0px);
 }
 
+.splash-page {
+  padding-block-end: var(--entry-safe-bottom);
+}
+
+/* Keep the Figma 214 × 248 composition proportional when the available width shrinks. */
+.splash-brand {
+  position: relative;
+  left: 0.5px;
+  width: 100%;
+  max-width: 214px;
+  aspect-ratio: 214 / 248;
+}
+
+.splash-wordmark {
+  position: absolute;
+  top: calc(201 / 248 * 100%);
+  left: calc(39 / 214 * 100%);
+  width: calc(144 / 214 * 100%);
+  height: auto;
+}
+
 .login-page {
   display: flex;
   flex-direction: column;
