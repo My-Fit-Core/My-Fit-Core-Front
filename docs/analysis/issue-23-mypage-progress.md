@@ -83,3 +83,13 @@ Chromium 156의 모바일 뷰포트 320×568과 375×812에서 실행했다. 메
 #29 소스의 `Header`는 `logo`, `title`, `back-only`, `hidden`을 지원한다. `onBack`을 먼저 실행하고, 없으면 `backTo`에 기록을 교체해 이동한다. 둘 다 없으면 앱 내 기록 또는 상위 경로를 사용한다. `useHeader`는 레이아웃 효과로 옵션을 적용하고 정리 시 기본 로고형 설정으로 복귀한다. 제목형은 `text-subheading1-ko text-black`이며 전체 100px의 아래 52px 행에 제목과 버튼을 배치한다. `AppLayout`은 `px-5`로 좌우 20px을 제공하고 `MainLayout`은 NavBar와 하단 90px을 추가한다.
 
 병합 시뮬레이션에서 #29와 #24의 `AppRoutes.tsx`가 충돌했다. #22와 #20 사이에도 `AppRoutes.tsx` 및 `README.md` 충돌이 확인됐다. 팀 순서 #29 → #22 → #20 → #24에 따라 최종 `develop`의 문서와 공통 라우트를 보존한다. #22의 `/`, `/splash`, `/login`, `/onboarding`과 #20의 DEV 전용 `/dev/closet-components`를 확인하고, 계정 확인 후 실제 로그인 UI와 공통 헤더·NavBar 표시 규칙을 회귀 검증한다.
+
+## PR #24 공통 레이아웃 통합 (Phase A)
+
+- `develop` 기준은 `22e8c15780fd371198858c65375ea4d0f36bd129` (#29)이다. `AppRoutes.tsx`에서 develop의 진입 경로, 다섯 메인 탭과 Not Found를 유지하고 마이페이지 여섯 경로를 `AppLayout` 안과 `MainLayout` 밖에 배치했다.
+- 공통 `useHeader`에 페이지별 기존 제목과 뒤로 갈 경로를 지정했다. 메인은 `/home`, 하위 다섯 화면은 `/mypage`로 이동한다. `AppLayout`의 좌우 20px을 사용하고, 저장 버튼과 아카이브 빈 상태 배치에 필요한 화면 높이에서 공통 Header의 100px을 뺐다.
+- Chromium 156의 320×568 및 375×812에서 여섯 경로의 직접 진입·새로고침·뒤로 가기, 제목과 Header 각 1개, 본문과 저장 버튼 좌우 20px, NavBar 미표시, 마지막 메뉴 및 저장 버튼 접근, 가로 넘침과 불필요한 세로 여백 제거를 확인했다. Chromium에서 하단 safe-area 34px을 에뮬레이션해 여백에 반영되는지 확인했다. 홈의 기본 Header와 NavBar, 다섯 탭, 로그인·온보딩 진입 및 Not Found도 확인했다.
+- 두 크기에서 프로필 조회, 추구미 선택 제한과 저장 반영, 알림 ON/OFF 및 시간 저장·재진입, 새로고침 시 Mock 초기화, 아카이브 원본 이미지·빈 상태·이미지 실패 대체, 계정 확인창 취소·포커스 복귀 및 기존 `/login` 이동을 확인했다. 320×240에서 계정·알림 시간 다이얼로그 내부 스크롤과 취소 후 포커스 복귀를 추가로 확인했다. 프로덕션에서는 두 아카이브의 개발 전용 쿼리가 무시된다.
+- [Chromium 캡처](../screenshots/issue-23/common-layout/) · [공통 Header 결정](https://github.com/My-Fit-Core/My-Fit-Core-Front/pull/29#discussion_r4747922317)
+- Phase B에서는 #22와 #20의 develop 병합 뒤 스플래시·로그인 및 Mock 차단, 옷장 DEV 미리보기와 프로덕션 차단, 두 모바일 크기의 레이아웃과 기존 라우트를 재검증한다.
+- #31은 기존 `MyPageHeader`를 참조한다. #24에서 이 컴포넌트를 제거했으므로 #31의 프로필 수정·SNS 관리 화면도 `useHeader`로 전환해야 한다. 통합 시 #24의 디자인 시스템 리뷰, 공통 제목형 Header, 좌우 20px, Header 높이·하단 저장 영역과 safe-area, NavBar 미표시, 아카이브·알림 에셋, 다이얼로그 접근성과 기존 Mock 데이터 계약을 보존한다.
