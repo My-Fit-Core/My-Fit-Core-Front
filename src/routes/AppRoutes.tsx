@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
 import MainLayout from '@/components/layout/MainLayout';
 import CalendarPage from '@/pages/calendar/CalendarPage';
@@ -8,15 +8,18 @@ import HomePage from '@/pages/home/HomePage';
 import LoginPage from '@/pages/login/LoginPage';
 import MyPage from '@/pages/mypage/MyPage';
 import OnboardingPage from '@/pages/onboarding/OnboardingPage';
+import SplashPage from '@/pages/splash/SplashPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import StyleMixerPage from '@/pages/stylemixer/StyleMixerPage';
+
+import '@/styles/entry.css';
 
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/home" replace />} />
-
       {/* 헤더·NavBar 없음 */}
+      <Route path="/" element={<SplashPage />} />
+      <Route path="/splash" element={<SplashPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
 
