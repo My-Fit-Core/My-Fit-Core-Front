@@ -57,7 +57,7 @@ npm run dev
 
 ## 개발 규칙
 
-TypeScript strict 모드를 유지합니다. 저장 시 Prettier와 ESLint를 적용하며, 2칸 들여쓰기·세미콜론·작은따옴표·100자 줄 길이 등의 규칙은 `.prettierrc`를 따릅니다. `@/`는 `src/`를 가리킵니다. 새 페이지는 해당 `src/pages/` 디렉터리에 작성하고 `src/routes/AppRoutes.tsx`에 경로를 추가합니다. 현재 `/`는 `/home`으로 이동하며 `/login`, `/onboarding`, `/home`, `/closet`, `/calendar`, `/feed`, `/mypage`와 Not Found 경로가 준비되어 있습니다. 인증 흐름과 공통 레이아웃은 추후 결정합니다.
+TypeScript strict 모드를 유지합니다. 저장 시 Prettier와 ESLint를 적용하며, 2칸 들여쓰기·세미콜론·작은따옴표·100자 줄 길이 등의 규칙은 `.prettierrc`를 따릅니다. `@/`는 `src/`를 가리킵니다. 새 페이지는 해당 `src/pages/` 디렉터리에 작성하고 `src/routes/AppRoutes.tsx`에 경로를 추가합니다. 현재 `/`는 `/home`으로 이동합니다. `/home`, `/closet`, `/calendar`, `/stylemixer`, `/feed`에는 공통 헤더와 하단 NavBar를 적용하고, `/mypage`에는 공통 헤더를 적용합니다. `/login`과 `/onboarding`은 독립 경로입니다. 개발 서버에서만 `/dev/closet-components`를 사용할 수 있으며, 프로덕션에서는 미등록 경로와 같이 Not Found로 처리합니다.
 
 공통 UI(Button, Input, Modal, Chip, AppBar, BottomNavigation, Typography 등)는 별도 담당자가 구현합니다. 페이지 개발자는 기존 공통 컴포넌트의 Props와 토큰을 먼저 확인하고 재사용합니다. 담당자와 합의 없이 공통 Props나 디자인 토큰을 변경하거나 유사 컴포넌트를 중복 구현하지 않습니다.
 
