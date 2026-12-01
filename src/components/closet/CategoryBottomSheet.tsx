@@ -38,6 +38,7 @@ function getInitialCategory(props: CategoryBottomSheetProps): ClothingCategoryId
 function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [category, setCategory] = useState<ClothingCategoryId | null>(() =>
     getInitialCategory(props),
   );
@@ -54,13 +55,17 @@ function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
     const previouslyFocused = document.activeElement;
     dialog.showModal();
     document.body.style.overflow = 'hidden';
-    headingRef.current?.focus();
     return () => {
       dialog.close();
       document.body.style.overflow = previousOverflow;
       if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
   }, []);
+
+  useEffect(() => {
+    listRef.current?.scrollTo(0, 0);
+    headingRef.current?.focus({ preventScroll: true });
+  }, [category]);
 
   function handleFilterSelect(value: ClothingCategoryFilter) {
     if (props.mode !== 'filter') return;
@@ -107,7 +112,7 @@ function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
       }}
       onClick={handleBackdropClick}
       className={[
-        'fixed top-auto right-0 bottom-0 left-0 m-0 flex max-h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-none flex-col overflow-hidden border-0 bg-white p-0 text-black backdrop:bg-[#262630]/32',
+        'fixed top-auto right-0 bottom-0 left-0 m-0 flex max-h-[calc(100dvh-max(24px,env(safe-area-inset-top)))] w-full max-w-none flex-col overflow-hidden border-0 bg-white p-0 text-black backdrop:bg-[#262630]/32',
         isFilter || !isTopLevel ? 'rounded-t-[20px]' : 'rounded-t-[23px]',
         isTopLevel ? (isFilter ? 'h-[626px]' : 'h-[596px]') : 'h-[577px]',
       ].join(' ')}
@@ -152,7 +157,10 @@ function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[20px] pb-[32px]">
+      <div
+        ref={listRef}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[20px] pb-[32px]"
+      >
         <div className="flex flex-col gap-px">
           {isTopLevel ? (
             <>

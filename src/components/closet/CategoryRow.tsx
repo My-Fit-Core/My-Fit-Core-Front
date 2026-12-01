@@ -24,7 +24,7 @@ export default function CategoryRow({
       disabled={disabled}
       aria-pressed={state === 'drilldown' ? undefined : isSelected}
       className={[
-        'relative flex h-[48px] w-full min-w-0 items-center gap-[6px] px-[14px] text-left text-[13px] font-medium text-[#28272e] disabled:cursor-not-allowed disabled:opacity-40',
+        'relative flex h-[48px] w-full min-w-0 items-center gap-[6px] px-[14px] text-left text-[#28272e] disabled:cursor-not-allowed disabled:opacity-40',
         isSelected ? 'rounded-[1px] bg-green' : 'rounded-[9px] bg-white',
         className,
       ]
@@ -34,7 +34,7 @@ export default function CategoryRow({
       {isSelected && (
         <span className="pointer-events-none absolute inset-0 rounded-[1px] border border-green/20 bg-white/90" />
       )}
-      <span className="relative min-w-0 flex-1 truncate">{label}</span>
+      <span className="relative min-w-0 flex-1 truncate text-[13px] font-medium">{label}</span>
       {isSelected && <img src={selectedCheck} alt="" className="relative size-[20px] shrink-0" />}
       {state === 'drilldown' && (
         <span

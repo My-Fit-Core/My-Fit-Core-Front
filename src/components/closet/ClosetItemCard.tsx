@@ -63,11 +63,7 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
     <button
       type="button"
       className={classes}
-      aria-label={
-        mode === 'select'
-          ? `${item.name} ${isSelected ? '선택 해제' : '선택'}`
-          : `${item.name} 상세 보기`
-      }
+      aria-label={mode === 'select' ? `${item.name} 선택` : `${item.name} 상세 보기`}
       aria-pressed={mode === 'select' ? isSelected : undefined}
       onClick={() => {
         if (props.mode === 'select') props.onToggleSelect(item.id);

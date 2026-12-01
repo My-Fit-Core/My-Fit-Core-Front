@@ -21,6 +21,12 @@ export const PREVIEW_CLOTHING_ITEMS = {
     imageUrl: null,
     classification: { category: 'bottom', subcategory: 'jeans' },
   },
+  brokenImage: {
+    id: 'preview-broken-image',
+    name: '이미지 주소가 잘못된 의류',
+    imageUrl: 'http://[',
+    classification: { category: 'accessory', subcategory: 'scarf' },
+  },
   hat: {
     id: 'preview-hat',
     name: '베이지 볼캡',
