@@ -1,7 +1,109 @@
-export default function CalendarPage() {
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import Day from '@/components/calendar/Day';
+import Icon from '@/components/common/Icon';
+import { getMonthRecords } from '@/mocks/calendar';
+import type { CalendarRecord } from '@/types/calendar';
+import { getMonthCells, toDateKey } from '@/utils/calendarDate';
+
+/* Figma와 다른 점: 일요일 시작 (Figma는 월요일 시작) */
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 이전·다음 달 버튼 (아이콘 24, 누르는 영역 44) */
+function MonthArrow({ direction, onClick }: { direction: 'prev' | 'next'; onClick: () => void }) {
   return (
-    <main>
-      <h1>스타일 믹스 및 캘린더</h1>
+    <button
+      type="button"
+      aria-label={direction === 'prev' ? '이전 달' : '다음 달'}
+      onClick={onClick}
+      className="-m-[10px] flex size-[44px] shrink-0 items-center justify-center"
+    >
+      <Icon name="prev" className={direction === 'next' ? 'rotate-180' : undefined} />
+    </button>
+  );
+}
+
+/**
+ * 캘린더 월 보기 (Issue #44, Figma 925:16197)
+ * 공통 틀이 로고 헤더·NavBar·좌우 여백을 붙여 준다. 처음엔 이번 달.
+ * 기록한 날은 착장 사진, 오늘은 숫자를 검정 원으로 표시. 날짜를 누르면 일 상세(/calendar/YYYY-MM-DD)
+ */
+export default function CalendarPage() {
+  const navigate = useNavigate();
+  const [today] = useState(() => new Date());
+  const [month, setMonth] = useState(() => ({
+    year: today.getFullYear(),
+    index: today.getMonth(),
+  }));
+  /* 달마다 받은 기록. 키는 'YYYY-M' */
+  const [recordsByMonth, setRecordsByMonth] = useState<Record<string, CalendarRecord[]>>({});
+  const monthKey = `${month.year}-${month.index}`;
+
+  useEffect(() => {
+    if (recordsByMonth[monthKey]) return;
+    let active = true;
+    getMonthRecords(month.year, month.index).then((records) => {
+      if (active) setRecordsByMonth((current) => ({ ...current, [monthKey]: records }));
+    });
+    return () => {
+      active = false;
+    };
+  }, [month, monthKey, recordsByMonth]);
+
+  function moveMonth(offset: number) {
+    setMonth((current) => {
+      const next = new Date(current.year, current.index + offset, 1);
+      return { year: next.getFullYear(), index: next.getMonth() };
+    });
+  }
+
+  const records = new Map((recordsByMonth[monthKey] ?? []).map((r) => [r.date, r]));
+  const todayKey = toDateKey(today);
+  const cells = getMonthCells(month.year, month.index);
+
+  return (
+    <main className="flex flex-col">
+      <div className="mt-[27px] flex items-center justify-center gap-[13px]">
+        <MonthArrow direction="prev" onClick={() => moveMonth(-1)} />
+        <h1 className="text-heading1-ko text-black">
+          <span className="sr-only">{month.year}년 </span>
+          {month.index + 1}월
+        </h1>
+        <MonthArrow direction="next" onClick={() => moveMonth(1)} />
+      </div>
+
+      <div className="mt-[22px] grid grid-cols-7 justify-items-center" aria-hidden="true">
+        {WEEKDAYS.map((weekday) => (
+          <span key={weekday} className="text-body2-ko text-black">
+            {weekday}
+          </span>
+        ))}
+      </div>
+
+      {/* Figma: 요일 아래 20, 줄 사이 30. 6줄인 달은 NavBar에 붙지 않게 줄 사이를 14로 줄인다 */}
+      <div
+        className={`mt-[20px] grid grid-cols-7 justify-items-center ${
+          cells.length > 35 ? 'gap-y-[14px]' : 'gap-y-[30px]'
+        }`}
+      >
+        {cells.map((day, i) => {
+          if (day === null) return <span key={`empty-${i}`} aria-hidden="true" />;
+          const dateKey = toDateKey(new Date(month.year, month.index, day));
+          const record = records.get(dateKey);
+          const isToday = dateKey === todayKey;
+          return (
+            <Day
+              key={dateKey}
+              day={day}
+              hasRecord={Boolean(record)}
+              imageUrl={record?.imageUrl}
+              isToday={isToday}
+              label={`${month.index + 1}월 ${day}일${isToday ? ', 오늘' : ''}${record ? ', 기록 있음' : ''}`}
+              onClick={() => navigate(`/calendar/${dateKey}`)}
+            />
+          );
+        })}
+      </div>
     </main>
   );
 }

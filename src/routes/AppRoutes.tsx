@@ -2,7 +2,9 @@ import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
 import MainLayout from '@/components/layout/MainLayout';
+import CalendarDayPage from '@/pages/calendar/CalendarDayPage';
 import CalendarPage from '@/pages/calendar/CalendarPage';
+import CalendarRecordPage from '@/pages/calendar/CalendarRecordPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
 import FeedPage from '@/pages/feed/FeedPage';
 import HomePage from '@/pages/home/HomePage';
@@ -59,6 +61,8 @@ export function AppRoutes() {
           <Route path="/home" element={<HomePage />} />
           <Route path="/closet" element={<ClosetPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/calendar/:date" element={<CalendarDayPage />} />
+          <Route path="/calendar/:date/edit" element={<CalendarRecordPage />} />
           <Route path="/stylemixer" element={<StyleMixerPage />} />
           <Route path="/feed" element={<FeedPage />} />
         </Route>
