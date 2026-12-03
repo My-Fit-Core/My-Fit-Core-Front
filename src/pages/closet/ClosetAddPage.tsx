@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import analyzingImage from '@/assets/images/closet/analyzing.png';
 import emptyImage from '@/assets/images/closet/empty.png';
 import errorImage from '@/assets/images/closet/error.png';
@@ -39,6 +39,7 @@ const PHOTO_SOURCES = [
 
 export default function ClosetAddPage() {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -144,7 +145,11 @@ export default function ClosetAddPage() {
       analysisTimer.current = null;
     }
     if (!photoUrl) {
-      navigate('/closet', { replace: true });
+      if (state?.fromCloset === true) {
+        navigate(-1);
+      } else {
+        navigate('/closet', { replace: true });
+      }
       return;
     }
     if (analysis.status === 'preview') {
