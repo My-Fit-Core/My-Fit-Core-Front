@@ -26,6 +26,15 @@ export default function FolderCreatePage() {
 
   useHeader({ backTo: '/stylemixer' });
 
+  /* 저장 중에 뒤로 가기 등으로 화면을 떠났으면, 저장이 끝나도 폴더 목록으로 이동하지 않는다 */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   /* 미리보기 주소는 바뀌거나 화면을 떠날 때 정리한다 */
   useEffect(() => {
     if (!coverPreview) return;
@@ -46,8 +55,10 @@ export default function FolderCreatePage() {
     try {
       const cover = coverFile ? await uploadFolderCover(coverFile) : null;
       await createOutfitFolder({ name, cover_upload_id: cover?.id ?? null });
+      if (!mounted.current) return;
       navigate('/stylemixer', { replace: true });
     } catch (e) {
+      if (!mounted.current) return;
       setError(e instanceof Error ? e.message : '폴더를 만들지 못했어요');
       setSaving(false);
     }

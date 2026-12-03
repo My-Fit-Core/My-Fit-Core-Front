@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import Button from '@/components/common/Button';
@@ -34,6 +34,15 @@ export default function OutfitPickPage() {
 
   useHeader({ type: 'back-only', backTo: folderPath });
 
+  /* 저장 중에 뒤로 가기 등으로 화면을 떠났으면, 저장이 끝나도 폴더로 이동하지 않는다 */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const categories = useMemo(() => {
     const owned = new Set(garments.map((item) => item.classification.category));
     return (Object.keys(CLOTHING_CATEGORIES) as ClothingCategoryId[]).filter((id) => owned.has(id));
@@ -61,8 +70,10 @@ export default function OutfitPickPage() {
         garment_ids: selected,
         folder_ids: [folderId],
       });
+      if (!mounted.current) return;
       navigate(folderPath, { replace: true });
     } catch (e) {
+      if (!mounted.current) return;
       setError(e instanceof Error ? e.message : '코디를 저장하지 못했어요');
       setSaving(false);
     }
