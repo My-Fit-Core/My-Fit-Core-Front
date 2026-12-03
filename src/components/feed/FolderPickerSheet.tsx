@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '@/components/common/Icon';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { getStyleFolders, type StyleFolder } from '@/mocks/styleFolders';
 
 export type FolderPickerSheetProps = {
@@ -14,6 +15,9 @@ export type FolderPickerSheetProps = {
  */
 export default function FolderPickerSheet({ onPick, onClose }: FolderPickerSheetProps) {
   const [folders, setFolders] = useState<StyleFolder[] | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  /* 열려 있는 동안 Tab이 창 안에서만 돌고, 닫으면 연 버튼으로 포커스가 돌아간다 (PR #47 리뷰) */
+  useFocusTrap(sheetRef, true);
 
   useEffect(() => {
     let active = true;
@@ -29,7 +33,7 @@ export default function FolderPickerSheet({ onPick, onClose }: FolderPickerSheet
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end">
+    <div ref={sheetRef} className="fixed inset-0 z-40 flex flex-col justify-end">
       <button
         type="button"
         aria-label="닫기"

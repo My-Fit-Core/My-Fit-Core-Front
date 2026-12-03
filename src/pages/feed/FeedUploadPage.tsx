@@ -41,6 +41,27 @@ export default function FeedUploadPage() {
   const [closetItems, setClosetItems] = useState<FeedItem[] | null>(null);
   const [itemIds, setItemIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  /* 사진의 세로/가로 비율 (피드 칸 높이에 씀). 못 읽으면 undefined → 기본값 */
+  const [imageRatio, setImageRatio] = useState<number | undefined>(undefined);
+
+  /* 고른 사진의 실제 크기를 읽어 비율을 구한다 (PR #47 리뷰: 세로로 긴 사진이 잘리던 문제) */
+  useEffect(() => {
+    if (!photoUrl) return;
+    let active = true;
+    const image = new Image();
+    image.onload = () => {
+      if (active && image.naturalWidth > 0) {
+        setImageRatio(image.naturalHeight / image.naturalWidth);
+      }
+    };
+    image.onerror = () => {
+      if (active) setImageRatio(undefined);
+    };
+    image.src = photoUrl;
+    return () => {
+      active = false;
+    };
+  }, [photoUrl]);
 
   useEffect(() => {
     if (step !== 'items' || closetItems) return;
@@ -60,21 +81,31 @@ export default function FeedUploadPage() {
     return () => clearTimeout(timer);
   }, [step, navigate]);
 
-  /* 아래 창을 닫으면 들어오기 전 화면으로 */
+  /*
+   * 아래 창을 닫으면: 앱 안에서 들어왔으면 이전 화면으로, 주소로 바로 들어왔으면 피드로
+   * (React Router는 처음 연 화면의 key를 'default'로 둔다. 그때 -1은 앱 밖이라서, PR #47 리뷰)
+   */
   if (!photoUrl) {
+    const closeSheet = () =>
+      location.key !== 'default' ? navigate(-1) : navigate('/feed', { replace: true });
     return (
       <main>
         <h1 className="sr-only">게시물 올리기</h1>
-        <RegistrationSheet onSelect={setPhotoUrl} onClose={() => navigate(-1)} />
+        <RegistrationSheet onSelect={setPhotoUrl} onClose={closeSheet} />
       </main>
     );
   }
 
+  /* 옷이 0개면 올리지 않는다 (버튼과 여기 양쪽에서 막음, PR #47 리뷰) */
   async function handleComplete() {
-    if (!photoUrl || !style || !weather) return;
+    if (!photoUrl || !style || !weather || itemIds.length === 0 || saving) return;
     setSaving(true);
-    await createFeedPost({ imageUrl: photoUrl, style, weather, itemIds });
-    setStep('done');
+    try {
+      await createFeedPost({ imageUrl: photoUrl, style, weather, itemIds, imageRatio });
+      setStep('done');
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (step === 'items' || step === 'done') {
@@ -111,7 +142,7 @@ export default function FeedUploadPage() {
           variant="secondary"
           className="sticky bottom-[110px] mt-[40px]"
           onClick={handleComplete}
-          disabled={saving}
+          disabled={saving || itemIds.length === 0}
         >
           완료
         </Button>

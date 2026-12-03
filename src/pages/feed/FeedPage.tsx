@@ -92,13 +92,16 @@ export default function FeedPage() {
     <main className="flex flex-col">
       <h1 className="sr-only">소셜 피드</h1>
       <div className="mt-[7px] flex items-start justify-between gap-2">
-        <FeedFilterBar
-          value={filter}
-          onChange={(next) => {
-            setActiveId(null);
-            setFilter(next);
-          }}
-        />
+        {/* 필터는 남은 폭 안에서 줄어들고 칩 줄만 가로 스크롤 → 좁은 화면(320)에서도 + 가 밀려나지 않음 */}
+        <div className="min-w-0 flex-1">
+          <FeedFilterBar
+            value={filter}
+            onChange={(next) => {
+              setActiveId(null);
+              setFilter(next);
+            }}
+          />
+        </div>
         <Link
           to="/feed/new"
           aria-label="게시물 올리기"

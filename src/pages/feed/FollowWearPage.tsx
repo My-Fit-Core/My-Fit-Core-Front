@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import ArchiveStackIcon from '@/assets/images/feed/archive-stack.svg?react';
 import matchingMascot from '@/assets/images/feed/matching-mascot.png';
 import FolderPickerSheet from '@/components/feed/FolderPickerSheet';
@@ -19,26 +19,39 @@ export default function FollowWearPage() {
   const navigate = useNavigate();
   /* 게시물마다 받은 결과 (없으면 매칭 중) */
   const [results, setResults] = useState<Record<string, FollowWearResult>>({});
+  /* 게시물 자체가 없는 경우 (매칭 결과 0건 'not-found'와 구분, PR #47 리뷰) */
+  const [missing, setMissing] = useState<Record<string, boolean>>({});
   const [picking, setPicking] = useState(false);
   const [saved, setSaved] = useState(false);
   const result = results[postId];
 
   useEffect(() => {
-    if (results[postId]) return;
+    if (results[postId] || missing[postId]) return;
     let active = true;
     requestFollowWear(postId)
       .then((data) => {
         if (active) setResults((prev) => ({ ...prev, [postId]: data }));
       })
       .catch(() => {
-        if (active) setResults((prev) => ({ ...prev, [postId]: { status: 'not-found' } }));
+        if (active) setMissing((prev) => ({ ...prev, [postId]: true }));
       });
     return () => {
       active = false;
     };
-  }, [postId, results]);
+  }, [postId, results, missing]);
 
   const backToPost = () => navigate(`/feed/${postId}`, { replace: true });
+
+  if (missing[postId]) {
+    return (
+      <main className="mt-[75px] flex flex-col items-center gap-4 text-center">
+        <p className="text-body1-ko text-black">게시물을 찾을 수 없어요</p>
+        <Link to="/feed" replace className="text-caption-ko text-black underline">
+          피드로 돌아가기
+        </Link>
+      </main>
+    );
+  }
 
   if (!result) {
     return (

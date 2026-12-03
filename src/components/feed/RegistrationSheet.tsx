@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ChangeEvent } from 'react';
 import Icon from '@/components/common/Icon';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 export type RegistrationSheetProps = {
   /** 사진을 골랐을 때 (화면에서 보여 줄 주소) */
@@ -15,6 +16,9 @@ export type RegistrationSheetProps = {
 export default function RegistrationSheet({ onSelect, onClose }: RegistrationSheetProps) {
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  /* 열려 있는 동안 Tab이 창 안에서만 돌고, 닫으면 연 버튼으로 포커스가 돌아간다 (PR #47 리뷰) */
+  useFocusTrap(sheetRef, true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -36,7 +40,7 @@ export default function RegistrationSheet({ onSelect, onClose }: RegistrationShe
   ];
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end">
+    <div ref={sheetRef} className="fixed inset-0 z-40 flex flex-col justify-end">
       <button
         type="button"
         aria-label="닫기"

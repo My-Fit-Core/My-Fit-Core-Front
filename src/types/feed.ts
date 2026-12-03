@@ -41,4 +41,6 @@ export type NewFeedPost = {
   style: PursuitStyleId;
   weather: WeatherTagId;
   itemIds: string[];
+  /** 사진 세로/가로 비율 (명세에 아직 없는 값, 백엔드에 요청 필요) */
+  imageRatio?: number;
 };

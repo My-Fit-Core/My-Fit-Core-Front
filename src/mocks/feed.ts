@@ -84,7 +84,9 @@ export function setPostSaved(id: string, saved: boolean): Promise<FeedPost> {
  * Mock: 아이템이 3개 이상인 게시물은 찾음, 아니면 못 찾음
  */
 export function requestFollowWear(id: string): Promise<FollowWearResult> {
-  const post = findPost(id);
+  const post = posts.find((p) => p.id === id);
+  /* 없는 게시물은 거절된 Promise로 돌려줘서 화면의 .catch()에서 처리한다 (PR #47 리뷰) */
+  if (!post) return Promise.reject(new Error(`게시물을 찾을 수 없어요: ${id}`));
   const result: FollowWearResult =
     post.items.length >= 3
       ? { status: 'found', items: myClosetItems.slice(0, 3) }
@@ -102,7 +104,8 @@ export function createFeedPost(input: NewFeedPost): Promise<FeedPost> {
   const post: FeedPost = {
     id: `p${posts.length + 1}-${Date.now()}`,
     imageUrl: input.imageUrl,
-    imageRatio: 1.25,
+    /* 올린 사진의 실제 세로/가로 비율. 못 읽었으면 기본 1.25 (PR #47 리뷰) */
+    imageRatio: input.imageRatio ?? 1.25,
     authorName: '나',
     createdAt: new Date().toISOString().slice(0, 10),
     style: input.style,
