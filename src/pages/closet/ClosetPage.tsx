@@ -6,6 +6,7 @@ import CategoryFilterTrigger from '@/components/closet/CategoryFilterTrigger';
 import ClosetEmptyState from '@/components/closet/ClosetEmptyState';
 import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import Icon from '@/components/common/Icon';
+import { useHeader } from '@/components/layout/HeaderContext';
 import {
   getClothingCategoryLabel,
   getClothingSubcategoryLabel,
@@ -31,6 +32,7 @@ function matchesFilter(classification: ClothingClassification, filter: ClothingC
 
 export default function ClosetPage() {
   const navigate = useNavigate();
+  useHeader({ type: 'hidden' });
   const [items] = useState(getClosetItems);
   const [filter, setFilter] = useState<ClothingCategoryFilter>({ kind: 'all' });
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -44,13 +46,12 @@ export default function ClosetPage() {
         : '';
 
   return (
-    // 독립 라우트에서만 공통 레이아웃이 제공할 상단·좌우 여백을 적용한다.
-    <main className="mx-auto w-full max-w-[375px] bg-white pb-4 text-[#27272c] [#root>&]:px-5 [#root>&]:pt-[100px]">
-      <header className="flex items-start justify-between gap-2">
+    <main className="w-full pt-[100px] pb-4 text-black">
+      <div className="flex items-start justify-between gap-2">
         <div>
           <h1 className="text-heading2-ko">내 옷, {items.length}벌</h1>
           {hasItems && (
-            <p className="mt-0.5 text-caption-ko text-[#808287]">매일 입는 옷을 한곳에</p>
+            <p className="mt-0.5 text-caption-ko text-black/60">매일 입는 옷을 한곳에</p>
           )}
         </div>
         {hasItems && (
@@ -62,7 +63,7 @@ export default function ClosetPage() {
             <Icon name="add" />
           </Link>
         )}
-      </header>
+      </div>
 
       {hasItems ? (
         <>
@@ -92,7 +93,7 @@ export default function ClosetPage() {
           ) : (
             <div className="mt-6 flex min-h-[338px] flex-col items-center justify-center gap-2 px-5 text-center">
               <img src={mascot} alt="" className="size-[214px] object-contain" />
-              <p className="text-body1-ko text-[#28272e]">{filterLabel}에 해당하는 옷이 없어요</p>
+              <p className="text-body1-ko text-black">{filterLabel}에 해당하는 옷이 없어요</p>
             </div>
           )}
         </>

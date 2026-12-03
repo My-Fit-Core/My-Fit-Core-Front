@@ -15,7 +15,7 @@ export default function ClosetEmptyState({ onRegister, className }: ClosetEmptyS
         .join(' ')}
     >
       <img src={mascot} alt="" className="size-[214px] object-contain" />
-      <p className="w-full text-center text-body1-ko text-[#28272e]">옷장이 아직 비어 있어요</p>
+      <p className="w-full text-center text-body1-ko text-black">옷장이 아직 비어 있어요</p>
       <div className="w-full max-w-[203px]">
         <Button
           variant="primary"

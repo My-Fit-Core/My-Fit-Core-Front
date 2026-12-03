@@ -103,5 +103,8 @@ export function isClothingClassification(value: {
   category: ClothingCategoryId;
   subcategory: string;
 }): value is ClothingClassification {
-  return Object.hasOwn(CLOTHING_CATEGORIES[value.category].subcategories, value.subcategory);
+  return (
+    Object.hasOwn(CLOTHING_CATEGORIES, value.category) &&
+    Object.hasOwn(CLOTHING_CATEGORIES[value.category].subcategories, value.subcategory)
+  );
 }
