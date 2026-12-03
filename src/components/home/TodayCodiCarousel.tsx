@@ -4,8 +4,8 @@ import EmoticonIcon from '@/assets/images/home/emoticon.svg?react';
 import type { CodiRecommendation } from '@/types/home';
 
 export type TodayCodiCarouselProps = {
-  /** 추천 코디 (Figma 기준 3개). 비어 있으면 불러오는 중으로 보고 빈 카드만 보인다 */
-  recommendations: CodiRecommendation[];
+  /** 추천 코디 (Figma 기준 3개). null = 불러오는 중, 빈 배열 = 추천 0건 (안내 문구) */
+  recommendations: CodiRecommendation[] | null;
   /** "오늘입기": 캘린더 OOTD 등록으로 */
   onWearToday: (codi: CodiRecommendation) => void;
   /** "나만의 스타일로 추가 스타일링": 스타일믹서로 */
@@ -28,8 +28,11 @@ export default function TodayCodiCarousel({
 }: TodayCodiCarouselProps) {
   const [index, setIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const current = recommendations[index] ?? null;
+  /* 메뉴를 여는 큰 카드 영역과 메뉴. 이 둘 바깥(오른쪽 아이템 칸 포함)을 누르면 메뉴를 닫는다 */
+  const cardAreaRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const list = recommendations ?? [];
+  const current = list[index] ?? null;
 
   function handleScroll(event: UIEvent<HTMLDivElement>) {
     const { scrollLeft, clientWidth } = event.currentTarget;
@@ -40,11 +43,14 @@ export default function TodayCodiCarousel({
     }
   }
 
-  /* 메뉴 바깥을 누르거나 Esc를 누르면 닫는다 */
+  /* 메뉴·큰 카드 바깥을 누르거나 Esc를 누르면 닫는다 (큰 카드를 누르면 카드 쪽에서 열고 닫는다) */
   useEffect(() => {
     if (!menuOpen) return;
     function handlePointerDown(event: PointerEvent) {
-      if (!wrapperRef.current?.contains(event.target as Node)) setMenuOpen(false);
+      const target = event.target as Node;
+      if (!cardAreaRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') setMenuOpen(false);
@@ -58,20 +64,25 @@ export default function TodayCodiCarousel({
   }, [menuOpen]);
 
   return (
-    <div ref={wrapperRef} className="relative flex gap-[17px]">
+    <div className="relative flex gap-[17px]">
       {/* 큰 카드 (스와이프) */}
-      <div className="relative h-[368px] min-w-0 flex-1">
+      <div ref={cardAreaRef} className="relative h-[368px] min-w-0 flex-1">
         <div
           onScroll={handleScroll}
           className="flex h-full snap-x snap-mandatory overflow-x-auto rounded-codi [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {recommendations.length === 0 ? (
+          {recommendations === null ? (
             <div
               aria-label="추천 코디 불러오는 중"
               className="h-full w-full shrink-0 rounded-codi bg-gray/20"
             />
+          ) : list.length === 0 ? (
+            <div className="flex h-full w-full shrink-0 flex-col items-center justify-center gap-[8px] rounded-codi bg-gray/20 px-[16px] text-center">
+              <p className="text-body2-ko text-black">오늘 추천할 코디가 없어요</p>
+              <p className="text-caption-ko text-black/60">옷장에 옷을 더 등록해 보세요</p>
+            </div>
           ) : (
-            recommendations.map((codi, i) => (
+            list.map((codi, i) => (
               <button
                 key={codi.id}
                 type="button"
@@ -90,12 +101,12 @@ export default function TodayCodiCarousel({
           )}
         </div>
 
-        {recommendations.length > 1 && (
+        {list.length > 1 && (
           <div
-            aria-label={`${recommendations.length}개 중 ${index + 1}번째 코디`}
+            aria-label={`${list.length}개 중 ${index + 1}번째 코디`}
             className="pointer-events-none absolute bottom-[12px] left-1/2 flex -translate-x-1/2 gap-[6px]"
           >
-            {recommendations.map((codi, i) => (
+            {list.map((codi, i) => (
               <span
                 key={codi.id}
                 aria-hidden="true"
@@ -128,7 +139,10 @@ export default function TodayCodiCarousel({
         Figma와 다른 점: 안쪽 여백·아이콘-글자 간격을 넓히고, 모서리 10(rounded-codi), 두 옵션 사이에 구분선
       */}
       {menuOpen && current && (
-        <div className="absolute right-[4px] bottom-[32px] min-w-[199px] rounded-codi border border-gray bg-white/60 backdrop-blur-[6px] px-[16px] py-[10px] shadow-[0_4px_4px_#d9d9d9]">
+        <div
+          ref={menuRef}
+          className="absolute right-[4px] bottom-[32px] min-w-[199px] rounded-codi border border-gray bg-white/60 backdrop-blur-[6px] px-[16px] py-[10px] shadow-[0_4px_4px_#d9d9d9]"
+        >
           {/* 구분선이 아이콘 시작~가장 긴 글자 끝까지만 오도록, 내용 폭(w-max)에 맞춘 묶음 */}
           <div className="flex w-max flex-col">
             <button

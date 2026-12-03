@@ -82,7 +82,7 @@ export default function HomePage() {
       <div className="mt-[8px]">
         <TodayCodiCarousel
           key={selectedStyle}
-          recommendations={recommendations[selectedStyle] ?? []}
+          recommendations={recommendations[selectedStyle] ?? null}
           onWearToday={handleWearToday}
           onStyleMore={handleStyleMore}
         />
