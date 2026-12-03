@@ -15,6 +15,9 @@ import ProfilePage from '@/pages/mypage/ProfilePage';
 import OnboardingPage from '@/pages/onboarding/OnboardingPage';
 import SplashPage from '@/pages/splash/SplashPage';
 import NotFoundPage from '@/pages/NotFoundPage';
+import FolderCreatePage from '@/pages/stylemixer/FolderCreatePage';
+import FolderDetailPage from '@/pages/stylemixer/FolderDetailPage';
+import OutfitPickPage from '@/pages/stylemixer/OutfitPickPage';
 import StyleMixerPage from '@/pages/stylemixer/StyleMixerPage';
 
 import '@/styles/entry.css';
@@ -53,6 +56,7 @@ export function AppRoutes() {
         <Route path="/mypage/notifications" element={<NotificationsPage />} />
         <Route path="/mypage/likes" element={<ArchivePage kind="likes" />} />
         <Route path="/mypage/posts" element={<ArchivePage kind="posts" />} />
+        <Route path="/stylemixer/folders/:folderId/pick" element={<OutfitPickPage />} />
 
         {/* NavBar 있음 (MainLayout: + NavBar + 아래 여백 90) */}
         <Route element={<MainLayout />}>
@@ -60,6 +64,8 @@ export function AppRoutes() {
           <Route path="/closet" element={<ClosetPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/stylemixer" element={<StyleMixerPage />} />
+          <Route path="/stylemixer/folders/new" element={<FolderCreatePage />} />
+          <Route path="/stylemixer/folders/:folderId" element={<FolderDetailPage />} />
           <Route path="/feed" element={<FeedPage />} />
         </Route>
       </Route>
