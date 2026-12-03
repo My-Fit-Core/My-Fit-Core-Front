@@ -1,3 +1,6 @@
+import notificationOff from '@/assets/images/mypage/notification-off.svg';
+import notificationOn from '@/assets/images/mypage/notification-on.svg';
+
 type NotificationToggleProps = {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -17,12 +20,9 @@ export default function NotificationToggle({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors ${checked ? 'bg-green' : 'bg-gray'}`}
+      className="inline-flex h-11 w-[52px] shrink-0 items-center rounded-full disabled:opacity-50"
     >
-      <span
-        aria-hidden="true"
-        className={`absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] ${checked ? 'left-6' : 'left-1'}`}
-      />
+      <img src={checked ? notificationOn : notificationOff} alt="" width={52} height={32} />
     </button>
   );
 }

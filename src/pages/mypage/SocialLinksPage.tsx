@@ -1,9 +1,8 @@
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
 import TextField from '@/components/common/TextField';
-import MyPageHeader from '@/components/mypage/MyPageHeader';
+import { useProfileEditorHeader } from '@/hooks/useProfileEditorHeader';
 import { getProfile, saveSocialLinks } from '@/mocks/profile';
 import { getHttpUrl } from '@/utils/socialLinks';
 
@@ -27,7 +26,7 @@ function invalidUrl(value: string) {
 }
 
 export default function SocialLinksPage() {
-  const navigate = useNavigate();
+  const returnToProfile = useProfileEditorHeader('SNS 링크 관리');
   const [draft, setDraft] = useState(getDraft);
   const [submitted, setSubmitted] = useState(false);
 
@@ -50,77 +49,71 @@ export default function SocialLinksPage() {
           .map((url) => ({ label, url })),
       ),
     );
-    navigate('/mypage/profile', { replace: true });
+    returnToProfile();
   }
 
   return (
-    <div className="min-h-dvh bg-white">
-      <MyPageHeader
-        title="SNS 링크 관리"
-        onBack={() => navigate('/mypage/profile', { replace: true })}
-      />
-      <main className="mx-5 pt-[22px] pb-[max(32px,env(safe-area-inset-bottom,0px))]">
-        <form noValidate onSubmit={save}>
-          <div className="space-y-[25px]">
-            {platforms.map(({ label }, platformIndex) => (
-              <fieldset
-                key={label}
-                className={label === '인스타그램' ? 'min-w-0 pb-[9px]' : 'min-w-0'}
-              >
-                <legend className="mb-[10px] text-body2-ko">{label}</legend>
-                <div className="space-y-[10px]">
-                  {draft[platformIndex].map((url, rowIndex) => {
-                    const id = `sns-${platformIndex}-${rowIndex}`;
-                    const invalid = submitted && invalidUrl(url);
-                    return (
-                      <div key={id}>
-                        <label htmlFor={id} className="sr-only">
-                          {label} URL {rowIndex + 1}
-                        </label>
-                        <TextField
-                          id={id}
-                          type="url"
-                          value={url}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            updateRows(platformIndex, (urls) =>
-                              urls.map((entry, index) => (index === rowIndex ? value : entry)),
-                            );
-                          }}
-                          aria-invalid={invalid || undefined}
-                          aria-describedby={invalid ? `${id}-error` : undefined}
-                        />
-                        {invalid && (
-                          <p
-                            id={`${id}-error`}
-                            role="alert"
-                            className="mt-2 text-caption-ko font-medium text-[#b91c1c]"
-                          >
-                            http 또는 https로 시작하는 올바른 주소를 입력해 주세요.
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                {label === '블로그' && (
-                  <button
-                    type="button"
-                    aria-label="블로그 링크 추가"
-                    className="mt-[10px] ml-auto flex size-11 items-center justify-center"
-                    onClick={() => updateRows(platformIndex, (urls) => [...urls, ''])}
-                  >
-                    <Icon name="add" />
-                  </button>
-                )}
-              </fieldset>
-            ))}
-          </div>
-          <Button type="submit" state="selected" aria-pressed={undefined} className="mt-[86px]">
-            저장하기
-          </Button>
-        </form>
-      </main>
-    </div>
+    <main className="min-w-0 pt-[22px] pb-[max(32px,env(safe-area-inset-bottom,0px))]">
+      <form noValidate onSubmit={save}>
+        <div className="space-y-[25px]">
+          {platforms.map(({ label }, platformIndex) => (
+            <fieldset
+              key={label}
+              className={label === '인스타그램' ? 'min-w-0 pb-[9px]' : 'min-w-0'}
+            >
+              <legend className="mb-[10px] text-body2-ko text-black">{label}</legend>
+              <div className="space-y-[10px]">
+                {draft[platformIndex].map((url, rowIndex) => {
+                  const id = `sns-${platformIndex}-${rowIndex}`;
+                  const invalid = submitted && invalidUrl(url);
+                  return (
+                    <div key={id}>
+                      <label htmlFor={id} className="sr-only">
+                        {label} URL {rowIndex + 1}
+                      </label>
+                      <TextField
+                        id={id}
+                        type="url"
+                        value={url}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          updateRows(platformIndex, (urls) =>
+                            urls.map((entry, index) => (index === rowIndex ? value : entry)),
+                          );
+                        }}
+                        aria-invalid={invalid || undefined}
+                        aria-describedby={invalid ? `${id}-error` : undefined}
+                      />
+                      {invalid && (
+                        <p
+                          id={`${id}-error`}
+                          role="alert"
+                          className="mt-2 text-caption-ko font-medium text-[#b91c1c]"
+                        >
+                          http 또는 https로 시작하는 올바른 주소를 입력해 주세요.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {label === '블로그' && (
+                <button
+                  type="button"
+                  aria-label="블로그 링크 추가"
+                  className="mt-[10px] ml-auto flex size-11 items-center justify-center"
+                  onClick={() => updateRows(platformIndex, (urls) => [...urls, ''])}
+                >
+                  <Icon name="add" />
+                </button>
+              )}
+            </fieldset>
+          ))}
+        </div>
+        <Button type="submit" state="selected" aria-pressed={undefined} className="mt-[86px]">
+          저장하기
+        </Button>
+      </form>
+    </main>
   );
 }

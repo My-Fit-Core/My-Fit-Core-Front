@@ -1,8 +1,9 @@
+import type { ReactElement } from 'react';
 import { Link } from 'react-router-dom';
 import Icon, { type IconName } from '@/components/common/Icon';
 
 type MyPageMenuRowProps = {
-  icon: IconName;
+  icon: IconName | ReactElement;
   label: string;
   description?: string;
   to?: string;
@@ -19,17 +20,15 @@ export default function MyPageMenuRow({
   const content = (
     <>
       <span className="flex w-[30px] shrink-0 items-center justify-center">
-        <Icon name={icon} />
+        {typeof icon === 'string' ? <Icon name={icon} /> : icon}
       </span>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-body2-ko text-[#1c1c1f]">{label}</span>
+        <span className="block truncate text-body2-ko text-black">{label}</span>
         {description && (
-          <span className="block truncate text-caption-ko text-[#66666e]">{description}</span>
+          <span className="block truncate text-caption-ko text-black">{description}</span>
         )}
       </span>
-      <span aria-hidden="true" className="text-xl text-[#66666e]">
-        ›
-      </span>
+      <Icon name="prev" size={20} className="shrink-0 rotate-180 text-black/60" />
     </>
   );
   const className = 'flex min-h-[50px] w-full items-center gap-3 text-left';
