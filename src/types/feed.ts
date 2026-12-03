@@ -1,0 +1,44 @@
+import type { PursuitStyleId } from '@/constants/pursuitStyles';
+import type { WeatherTagId } from '@/constants/weatherTags';
+
+/** 게시물에 쓰인 옷 (내 옷장 아이템과 같은 모양) */
+export type FeedItem = {
+  id: string;
+  imageUrl?: string;
+};
+
+/** 피드 게시물 */
+export type FeedPost = {
+  id: string;
+  imageUrl?: string;
+  /** 사진 세로 ÷ 가로 (벽돌 배치 높이 계산용) */
+  imageRatio: number;
+  authorName: string;
+  /** 'YYYY-MM-DD' */
+  createdAt: string;
+  style: PursuitStyleId;
+  weather: WeatherTagId;
+  likeCount: number;
+  /** 내가 좋아요 했는지 */
+  liked: boolean;
+  /** 내가 폴더에 저장했는지 */
+  saved: boolean;
+  items: FeedItem[];
+};
+
+/** 피드 필터 (같은 줄은 하나라도 맞으면, 두 줄은 둘 다 맞아야 보인다. 비어 있으면 전체) */
+export type FeedFilter = {
+  weathers: WeatherTagId[];
+  styles: PursuitStyleId[];
+};
+
+/** 내 옷장으로 따라입기 결과 */
+export type FollowWearResult = { status: 'found'; items: FeedItem[] } | { status: 'not-found' };
+
+/** 게시물 올리기 */
+export type NewFeedPost = {
+  imageUrl: string;
+  style: PursuitStyleId;
+  weather: WeatherTagId;
+  itemIds: string[];
+};

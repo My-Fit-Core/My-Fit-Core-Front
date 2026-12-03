@@ -1,0 +1,101 @@
+import type { ReactNode } from 'react';
+import Icon from '@/components/common/Icon';
+import WeatherChip from '@/components/common/WeatherChip';
+import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
+import { WEATHER_TAGS, type WeatherTagId } from '@/constants/weatherTags';
+import type { FeedFilter } from '@/types/feed';
+
+export type FeedFilterBarProps = {
+  value: FeedFilter;
+  onChange: (value: FeedFilter) => void;
+};
+
+/* 추구미 줄 순서 (Figma: 캐주얼 · 미니멀 · 페미닌 · Y2K · 빈티지 레이어드) */
+const STYLE_ORDER: PursuitStyleId[] = ['casual', 'minimal', 'feminine', 'y2k', 'vintage_layered'];
+
+function toggle<T>(list: T[], value: T): T[] {
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+}
+
+function FilterRow({
+  icon,
+  resetLabel,
+  onReset,
+  label,
+  children,
+}: {
+  icon: 'temperature' | 'filter';
+  resetLabel: string;
+  onReset: () => void;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center">
+      {/* 줄 앞 아이콘 = 이 줄 선택 초기화 (아이콘 24, 누르는 영역은 위아래로 넓힘) */}
+      <button
+        type="button"
+        aria-label={resetLabel}
+        onClick={onReset}
+        className="-my-[5px] flex h-[34px] w-[24px] shrink-0 items-center justify-center"
+      >
+        <Icon name={icon} />
+      </button>
+      <div
+        role="group"
+        aria-label={label}
+        className="-ml-[2px] flex min-w-0 -space-x-[9px] overflow-x-auto"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 피드 필터 두 줄 (Figma 645:3784). 날씨 줄 / 추구미 줄, 여러 개 선택 가능
+ * 줄 앞 아이콘을 누르면 그 줄 선택이 모두 풀린다
+ */
+export default function FeedFilterBar({ value, onChange }: FeedFilterBarProps) {
+  const weatherIds = Object.keys(WEATHER_TAGS) as WeatherTagId[];
+  return (
+    <div className="flex flex-col">
+      <FilterRow
+        icon="temperature"
+        resetLabel="날씨 필터 초기화"
+        label="날씨 필터"
+        onReset={() => onChange({ ...value, weathers: [] })}
+      >
+        {weatherIds.map((id) => (
+          <WeatherChip
+            key={id}
+            state={value.weathers.includes(id) ? 'selected' : 'default'}
+            aria-pressed={value.weathers.includes(id)}
+            onClick={() => onChange({ ...value, weathers: toggle(value.weathers, id) })}
+          >
+            {WEATHER_TAGS[id]}
+          </WeatherChip>
+        ))}
+      </FilterRow>
+      <div className="-mt-[6px]">
+        <FilterRow
+          icon="filter"
+          resetLabel="추구미 필터 초기화"
+          label="추구미 필터"
+          onReset={() => onChange({ ...value, styles: [] })}
+        >
+          {STYLE_ORDER.map((id) => (
+            <WeatherChip
+              key={id}
+              state={value.styles.includes(id) ? 'selected' : 'default'}
+              aria-pressed={value.styles.includes(id)}
+              onClick={() => onChange({ ...value, styles: toggle(value.styles, id) })}
+            >
+              {PURSUIT_STYLES[id]}
+            </WeatherChip>
+          ))}
+        </FilterRow>
+      </div>
+    </div>
+  );
+}

@@ -5,6 +5,9 @@ import MainLayout from '@/components/layout/MainLayout';
 import CalendarPage from '@/pages/calendar/CalendarPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
 import FeedPage from '@/pages/feed/FeedPage';
+import FeedPostPage from '@/pages/feed/FeedPostPage';
+import FeedUploadPage from '@/pages/feed/FeedUploadPage';
+import FollowWearPage from '@/pages/feed/FollowWearPage';
 import HomePage from '@/pages/home/HomePage';
 import LoginPage from '@/pages/login/LoginPage';
 import ArchivePage from '@/pages/mypage/ArchivePage';
@@ -61,6 +64,9 @@ export function AppRoutes() {
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/stylemixer" element={<StyleMixerPage />} />
           <Route path="/feed" element={<FeedPage />} />
+          <Route path="/feed/new" element={<FeedUploadPage />} />
+          <Route path="/feed/:postId" element={<FeedPostPage />} />
+          <Route path="/feed/:postId/follow" element={<FollowWearPage />} />
         </Route>
       </Route>
 
