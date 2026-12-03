@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import EditIcon from '@/assets/images/calendar/edit.svg?react';
 import DayNavigator from '@/components/calendar/DayNavigator';
 import Icon from '@/components/common/Icon';
+import { useHeader } from '@/components/layout/HeaderContext';
 import { getRecord } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { addDays, parseDateKey, toDateKey } from '@/utils/calendarDate';
@@ -11,7 +12,8 @@ import { addDays, parseDateKey, toDateKey } from '@/utils/calendarDate';
  * 캘린더 일 상세 (Issue #44)
  * - 기록 있음 (Figma 652:2388): 착장 사진 + 날씨·메모 + "수정"
  * - 기록 없음 (Figma 654:3971): 안내 + "추가"
- * 하루씩 이동은 주소를 바꿔치기해서, 뒤로 가기를 누르면 바로 월 보기로 돌아간다.
+ * 하루씩 이동은 주소를 바꿔치기한다. 헤더 뒤로 가기는 기록과 상관없이 항상 그 날짜의 월 보기로 간다
+ * (새 탭에서 바로 열고 다른 날로 옮긴 뒤 뒤로 가도 앱 밖으로 나가지 않게, PR #45 리뷰)
  */
 export default function CalendarDayPage() {
   const { date = '' } = useParams();
@@ -20,6 +22,8 @@ export default function CalendarDayPage() {
   /* 날짜별로 받은 기록 (undefined = 아직 불러오는 중, null = 기록 없음) */
   const [records, setRecords] = useState<Record<string, CalendarRecord | null>>({});
   const record = records[date];
+
+  useHeader({ backTo: current ? `/calendar?month=${date.slice(0, 7)}` : '/calendar' });
 
   useEffect(() => {
     if (!current || date in records) return;

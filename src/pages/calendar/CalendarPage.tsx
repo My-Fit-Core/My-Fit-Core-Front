@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Day from '@/components/calendar/Day';
 import Icon from '@/components/common/Icon';
 import { getMonthRecords } from '@/mocks/calendar';
@@ -31,10 +31,15 @@ function MonthArrow({ direction, onClick }: { direction: 'prev' | 'next'; onClic
 export default function CalendarPage() {
   const navigate = useNavigate();
   const [today] = useState(() => new Date());
-  const [month, setMonth] = useState(() => ({
-    year: today.getFullYear(),
-    index: today.getMonth(),
-  }));
+  const [searchParams] = useSearchParams();
+  /* ?month=YYYY-MM 으로 들어오면 그 달부터 (일 상세에서 뒤로 왔을 때). 없거나 잘못되면 이번 달 */
+  const [month, setMonth] = useState(() => {
+    const match = /^(\d{4})-(\d{2})$/.exec(searchParams.get('month') ?? '');
+    const index = match ? Number(match[2]) - 1 : -1;
+    return match && index >= 0 && index < 12
+      ? { year: Number(match[1]), index }
+      : { year: today.getFullYear(), index: today.getMonth() };
+  });
   /* 달마다 받은 기록. 키는 'YYYY-M' */
   const [recordsByMonth, setRecordsByMonth] = useState<Record<string, CalendarRecord[]>>({});
   const monthKey = `${month.year}-${month.index}`;

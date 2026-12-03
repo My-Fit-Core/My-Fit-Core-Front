@@ -5,6 +5,7 @@ import Rating from '@/components/calendar/Rating';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
 import TextField from '@/components/common/TextField';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { getRecord, saveRecord } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { parseDateKey } from '@/utils/calendarDate';
@@ -35,7 +36,12 @@ export default function CalendarRecordPage() {
   const [imageUrl, setImageUrl] = useState<string | undefined>(fromHome?.imageUrl);
   const [step, setStep] = useState<Step>('edit');
   const [saved, setSaved] = useState<CalendarRecord | null>(null);
+  const [saving, setSaving] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+
+  /* 게시 확인창이 열려 있는 동안 Tab이 창 안에서만 돈다 (PR #45 리뷰) */
+  useFocusTrap(confirmRef, step === 'confirm-post');
 
   /* 수정이면 기존 기록을 채운다 */
   useEffect(() => {
@@ -82,16 +88,23 @@ export default function CalendarRecordPage() {
     setImageUrl(URL.createObjectURL(file));
   }
 
+  /* 누르는 즉시 잠가서 연속 저장을 막고, 실패하면 다시 누를 수 있게 푼다 (PR #45 리뷰) */
   async function handleSave() {
-    const record = await saveRecord({
-      date,
-      imageUrl,
-      weather: weather.trim(),
-      rating,
-      memo: memo.trim(),
-    });
-    setSaved(record);
-    setStep('confirm-post');
+    if (saving) return;
+    setSaving(true);
+    try {
+      const record = await saveRecord({
+        date,
+        imageUrl,
+        weather: weather.trim(),
+        rating,
+        memo: memo.trim(),
+      });
+      setSaved(record);
+      setStep('confirm-post');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function goBackToDay() {
@@ -105,13 +118,18 @@ export default function CalendarRecordPage() {
       <div className="relative mt-[53px] flex items-center justify-center">
         <DayNavigator day={current.getDate()} />
         <div className="absolute right-0">
-          <Button size="short" onClick={handleSave} disabled={!loaded || step !== 'edit'}>
+          <Button size="short" onClick={handleSave} disabled={!loaded || saving || step !== 'edit'}>
             저장
           </Button>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col justify-evenly gap-[56px] py-[48px]">
+      {/* 기존 기록을 다 불러올 때까지 입력을 잠가서, 먼저 쓴 글이 조회 결과로 덮이지 않게 한다 (PR #45 리뷰) */}
+      <fieldset
+        disabled={!loaded}
+        aria-busy={!loaded}
+        className="flex min-w-0 flex-1 flex-col justify-evenly gap-[56px] py-[48px]"
+      >
         <div className="flex flex-col gap-[12px]">
           <label htmlFor="record-weather" className="text-body1-ko text-black">
             날씨는 어땠나요?
@@ -148,11 +166,12 @@ export default function CalendarRecordPage() {
             <Icon name="gallery-multiple" />
           )}
         </button>
-      </div>
+      </fieldset>
 
       {/* ⑤ 포스트 게시 확인 */}
       {step === 'confirm-post' && saved && (
         <div
+          ref={confirmRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="post-confirm-title"
