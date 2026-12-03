@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import analyzingImage from '@/assets/images/closet/analyzing.png';
-import cameraImage from '@/assets/images/closet/camera.svg';
-import chevronImage from '@/assets/images/closet/chevron.svg';
 import emptyImage from '@/assets/images/closet/empty.png';
 import errorImage from '@/assets/images/closet/error.png';
 import galleryImage from '@/assets/images/closet/gallery.svg';
@@ -10,6 +8,7 @@ import loadingDot from '@/assets/images/closet/loading-dot.svg';
 import activeLoadingDot from '@/assets/images/closet/loading-dot-active.svg';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
+import { useHeader } from '@/components/layout/HeaderContext';
 import {
   createMockDetectedItems,
   type ClosetMockOutcome,
@@ -34,16 +33,20 @@ const ANALYSIS_MESSAGES = {
   },
 };
 const PHOTO_SOURCES = [
-  { name: '촬영하기', icon: cameraImage, source: 'camera' },
-  { name: '불러오기', icon: galleryImage, source: 'gallery' },
+  { name: '촬영하기', source: 'camera' },
+  { name: '불러오기', source: 'gallery' },
 ] as const;
 
 export default function ClosetAddPage() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [canPreviewPhoto, setCanPreviewPhoto] = useState(true);
   const [isChoosing, setIsChoosing] = useState(false);
+  const [pickerSource, setPickerSource] = useState<(typeof PHOTO_SOURCES)[number]['source'] | null>(
+    null,
+  );
   const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'preview' });
   const analysisTimer = useRef<number | null>(null);
   const hasShownMockError = useRef(false);
@@ -51,7 +54,9 @@ export default function ClosetAddPage() {
   const galleryInput = useRef<HTMLInputElement>(null);
   const screenHeading = useRef<HTMLHeadingElement>(null);
   const showSources = !photoUrl || isChoosing;
-  const screen = showSources ? 'sources' : analysis.status;
+  const screen = pickerSource ? 'guide' : showSources ? 'sources' : analysis.status;
+
+  useHeader({ type: 'back-only', onBack: handleBack });
 
   useEffect(() => {
     return () => {
@@ -93,7 +98,7 @@ export default function ClosetAddPage() {
 
     setPhotoUrl(URL.createObjectURL(file));
     setPhotoError('');
-    setCanPreviewPhoto(true);
+    setCanPreviewPhoto(false);
     hasShownMockError.current = false;
     setAnalysis({ status: 'preview' });
   }
@@ -126,6 +131,10 @@ export default function ClosetAddPage() {
 
   function handleBack() {
     setPhotoError('');
+    if (pickerSource) {
+      setPickerSource(null);
+      return;
+    }
     if (isChoosing) {
       setIsChoosing(false);
       return;
@@ -134,11 +143,22 @@ export default function ClosetAddPage() {
       window.clearTimeout(analysisTimer.current);
       analysisTimer.current = null;
     }
+    if (!photoUrl) {
+      navigate('/closet', { replace: true });
+      return;
+    }
     if (analysis.status === 'preview') {
       setPhotoUrl('');
       return;
     }
     setAnalysis({ status: 'preview' });
+  }
+
+  function openPhotoPicker() {
+    if (!pickerSource) return;
+    setPickerSource(null);
+    const input = pickerSource === 'camera' ? cameraInput : galleryInput;
+    input.current?.click();
   }
 
   function handleChooseAnotherPhoto() {
@@ -155,21 +175,10 @@ export default function ClosetAddPage() {
     analysis.status === 'empty' || analysis.status === 'error'
       ? ANALYSIS_MESSAGES[analysis.status]
       : null;
-  const backClassName = '-ml-2.5 grid size-11 place-items-center rounded-codi text-[#1c1f24]';
-  const headingClassName = 'text-subheading1-ko text-[#27272c] outline-none!';
+  const headingClassName = 'text-subheading1-ko text-black outline-none!';
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-white px-5 pt-[max(50px,env(safe-area-inset-top))] pb-[max(32px,env(safe-area-inset-bottom))]">
-      {!photoUrl ? (
-        <Link to="/closet" aria-label="옷장으로 돌아가기" className={backClassName}>
-          <Icon name="prev" />
-        </Link>
-      ) : (
-        <button type="button" aria-label="뒤로 가기" className={backClassName} onClick={handleBack}>
-          <Icon name="prev" />
-        </button>
-      )}
-
+    <main className="flex min-h-[calc(100dvh-100px)] w-full flex-col bg-white pb-[max(32px,env(safe-area-inset-bottom))] text-black">
       <input
         ref={cameraInput}
         type="file"
@@ -188,28 +197,44 @@ export default function ClosetAddPage() {
         onChange={handleFileChange}
       />
 
-      {showSources ? (
+      {pickerSource ? (
+        <section className="mt-auto flex flex-col gap-4 pt-14">
+          <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
+            사진을 선택하기 전에
+          </h1>
+          <p className="text-body2-ko text-black/60">
+            옷이 서로 겹치지 않도록 한 벌씩 펼쳐서 사진을 찍거나, 그렇게 찍은 사진을 골라 주세요.
+          </p>
+          <Button state="selected" aria-pressed={undefined} onClick={openPhotoPicker}>
+            확인
+          </Button>
+        </section>
+      ) : showSources ? (
         <section className="mt-auto pt-14 pb-13">
           <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
             옷 등록하기
           </h1>
-          <p className="mt-3 text-caption-ko text-[#70737d]">어떤 방법으로 등록할까요?</p>
+          <p className="mt-3 text-caption-ko text-black/60">어떤 방법으로 등록할까요?</p>
           <div className="mt-7 grid gap-3">
-            {PHOTO_SOURCES.map(({ name, icon, source }) => (
+            {PHOTO_SOURCES.map(({ name, source }) => (
               <button
                 key={source}
                 type="button"
                 onClick={() => {
                   setPhotoError('');
-                  (source === 'camera' ? cameraInput : galleryInput).current?.click();
+                  setPickerSource(source);
                 }}
-                className="flex min-h-[77px] items-center gap-[11px] rounded-2xl border border-[#e1e2e6] bg-gray/10 px-[13px] text-left text-body2-ko text-[#27272c]"
+                className="flex min-h-[77px] items-center gap-[11px] rounded-2xl border border-gray/40 bg-gray/10 px-[13px] text-left text-body2-ko text-black"
               >
                 <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pink/60">
-                  <img src={icon} alt="" width={24} height={24} />
+                  {source === 'camera' ? (
+                    <Icon name="camera" />
+                  ) : (
+                    <img src={galleryImage} alt="" width={24} height={24} />
+                  )}
                 </span>
                 {name}
-                <img src={chevronImage} alt="" width={18} height={18} className="ml-auto" />
+                <Icon name="prev" size={18} className="ml-auto rotate-180" />
               </button>
             ))}
           </div>
@@ -233,7 +258,7 @@ export default function ClosetAddPage() {
             <img src={activeLoadingDot} alt="" width={9} height={9} />
             <img src={loadingDot} alt="" width={9} height={9} />
           </div>
-          <p className="mt-[clamp(32px,calc(100dvh-706px),106px)] text-caption-ko text-[#73737d]">
+          <p className="mt-[clamp(32px,calc(100dvh-706px),106px)] text-caption-ko text-black/60">
             분석이 끝나면 결과를 확인할 수 있어요
           </p>
         </section>
@@ -244,18 +269,18 @@ export default function ClosetAddPage() {
               <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
                 이 사진을 분석할까요?
               </h1>
-              <p className="mt-[17px] text-caption-ko text-[#70737d]">
+              <p className="mt-[17px] text-caption-ko text-black/60">
                 의류가 겹치지 않게 보이는지 확인해 주세요
               </p>
               <div className="mt-5 grid h-[clamp(200px,calc(100dvh-360px),344px)] place-items-center overflow-hidden rounded-[20px] bg-[#faf7f3]">
-                {canPreviewPhoto && (
-                  <img
-                    src={photoUrl}
-                    alt="선택한 사진 미리보기"
-                    onError={handlePreviewError}
-                    className="size-full min-h-0 object-contain"
-                  />
-                )}
+                <img
+                  key={photoUrl}
+                  src={photoUrl}
+                  alt="선택한 사진 미리보기"
+                  onLoad={() => setCanPreviewPhoto(true)}
+                  onError={handlePreviewError}
+                  className={`size-full min-h-0 object-contain ${canPreviewPhoto ? '' : 'invisible'}`}
+                />
               </div>
             </section>
           )}
@@ -277,7 +302,7 @@ export default function ClosetAddPage() {
               <h1 ref={screenHeading} tabIndex={-1} className={`mt-6 ${headingClassName}`}>
                 {message.title}
               </h1>
-              <p className="mt-5 text-body2-ko text-[#636673]">{message.description}</p>
+              <p className="mt-5 text-body2-ko text-black/60">{message.description}</p>
             </section>
           )}
           {analysis.status === 'success' && (
@@ -285,13 +310,10 @@ export default function ClosetAddPage() {
               <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
                 의류 {analysis.detectedItems.length}벌을 찾았어요
               </h1>
-              <p className="mt-[17px] text-caption-ko text-[#70737d]">시연용 Mock 분석 결과예요</p>
+              <p className="mt-[17px] text-caption-ko text-black/60">시연용 Mock 분석 결과예요</p>
               <ul className="mt-5 grid grid-cols-2 gap-3">
                 {analysis.detectedItems.map(({ id, name, imageUrl }) => (
-                  <li
-                    key={id}
-                    className="rounded-codi bg-[#faf7f3] p-3 text-body2-ko text-[#27272c]"
-                  >
+                  <li key={id} className="rounded-codi bg-[#faf7f3] p-3 text-body2-ko text-black">
                     <img src={imageUrl} alt="" className="aspect-square w-full object-contain" />
                     <p className="mt-2">{name}</p>
                   </li>
