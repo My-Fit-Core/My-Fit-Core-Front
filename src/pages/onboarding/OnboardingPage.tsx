@@ -86,6 +86,8 @@ export default function OnboardingPage() {
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnosisCards, setDiagnosisCards] = useState<CodiImage[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* 진단 요청 번호. 화면을 벗어나거나 새로 요청하면 바뀌어서, 늦게 온 이전 응답은 버린다 */
+  const diagnosisRequestRef = useRef(0);
 
   /* 진단용 코디 목록은 백엔드에서 받아 온다 (지금은 Mock) */
   useEffect(() => {
@@ -135,14 +137,23 @@ export default function OnboardingPage() {
   }
 
   async function submitDiagnosis() {
+    const requestId = ++diagnosisRequestRef.current;
     setDiagnosing(true);
     try {
       const response = await requestPursuitDiagnosis(picks);
+      if (requestId !== diagnosisRequestRef.current) return;
       setResult(response);
       setStep('result');
     } finally {
-      setDiagnosing(false);
+      if (requestId === diagnosisRequestRef.current) setDiagnosing(false);
     }
+  }
+
+  /** 진단 화면에서 질문으로 돌아가기: 진행 중인 요청 결과는 무시한다 */
+  function leaveDiagnosis() {
+    diagnosisRequestRef.current += 1;
+    setDiagnosing(false);
+    setStep('question');
   }
 
   /*
@@ -180,7 +191,8 @@ export default function OnboardingPage() {
 
   if (step === 'primary' || step === 'secondary') {
     const isPrimary = step === 'primary';
-    const canConfirm = isPrimary ? primary !== null : secondary.length > 0;
+    /* 보조 추구미는 0~2개 (마이페이지와 같은 규칙). 하나도 안 골라도 넘어갈 수 있다 */
+    const canConfirm = isPrimary ? primary !== null : true;
     return (
       <main className="flex min-h-dvh flex-col bg-white px-5">
         <StepTitle
@@ -230,7 +242,7 @@ export default function OnboardingPage() {
     const canSubmit = picks.length >= DIAGNOSIS_MIN && picks.length <= DIAGNOSIS_MAX && !diagnosing;
     return (
       <main className="flex min-h-dvh flex-col bg-white px-5">
-        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} />
+        <StepTitle title="3~5장 선택해 주세요" onBack={leaveDiagnosis} />
         <div className="mt-[20px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
           {diagnosisCards.length === 0
             ? Array.from({ length: DIAGNOSIS_PLACEHOLDER_COUNT }, (_, index) => (
