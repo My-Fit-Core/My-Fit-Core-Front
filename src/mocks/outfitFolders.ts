@@ -1,4 +1,4 @@
-import { findMyGarment } from '@/mocks/closetItems';
+import { findMyGarment } from '@/utils/folderEntry';
 import type {
   FolderCreate,
   FolderEntry,
@@ -83,7 +83,7 @@ const folders: FolderRecord[] = [
     entries: [
       outfit(
         'outfit-date-1',
-        ['garment-cream-cardigan', 'garment-wide-denim'],
+        ['mock-cream-cardigan', 'mock-wide-denim'],
         '2026-12-01T10:00:00.000Z',
       ),
     ],
@@ -98,22 +98,17 @@ const folders: FolderRecord[] = [
     entries: [
       outfit(
         'outfit-daily-3',
-        [
-          'garment-cream-cardigan',
-          'garment-stripe-shirt',
-          'garment-wide-denim',
-          'garment-black-slacks',
-        ],
+        ['mock-cream-cardigan', 'mock-striped-shirt', 'mock-wide-denim', 'mock-black-slacks'],
         '2026-12-03T10:00:00.000Z',
       ),
       outfit(
         'outfit-daily-2',
-        ['garment-stripe-shirt', 'garment-black-slacks', 'garment-cream-cardigan'],
+        ['mock-striped-shirt', 'mock-black-slacks', 'mock-cream-cardigan'],
         '2026-12-02T10:00:00.000Z',
       ),
       outfit(
         'outfit-daily-1',
-        ['garment-stripe-shirt', 'garment-wide-denim'],
+        ['mock-striped-shirt', 'mock-wide-denim'],
         '2026-12-01T10:00:00.000Z',
       ),
     ],

@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
-import { findMyGarment } from '@/mocks/closetItems';
 import type { FolderEntry } from '@/types/stylemixer';
-import { entryLabel, outfitImages } from '@/utils/folderEntry';
+import { entryLabel, findMyGarment, outfitImages } from '@/utils/folderEntry';
 import OutfitCollage from './OutfitCollage';
 
 export type EntryPreviewProps = {

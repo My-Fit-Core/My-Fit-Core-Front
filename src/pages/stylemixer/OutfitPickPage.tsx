@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import Button from '@/components/common/Button';
 import StyleTag from '@/components/common/StyleTag';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { CLOTHING_CATEGORIES, type ClothingCategoryId } from '@/constants/clothingCategories';
-import { getMyGarments } from '@/mocks/closetItems';
+import { getClosetItems } from '@/mocks/closetItems';
 import { autoOutfitTitle, createSavedOutfit } from '@/mocks/outfitFolders';
-import type { ClothingItem } from '@/types/clothing';
 
 /** 명세 SavedOutfitCreate.garment_ids 최대 10개 */
 const MAX_SELECT = 10;
@@ -26,7 +25,8 @@ export default function OutfitPickPage() {
   const navigate = useNavigate();
   const folderPath = `/stylemixer/folders/${folderId}`;
 
-  const [garments, setGarments] = useState<ClothingItem[] | null>(null);
+  /* 옷장 Mock을 옷장 화면과 같이 쓴다 (옷장에서 새로 등록한 옷도 보인다) */
+  const [garments] = useState(getClosetItems);
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -34,23 +34,14 @@ export default function OutfitPickPage() {
 
   useHeader({ type: 'back-only', backTo: folderPath });
 
-  useEffect(() => {
-    let active = true;
-    getMyGarments()
-      .then((items) => active && setGarments(items))
-      .catch(() => active && setError('옷장을 불러오지 못했어요'));
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const categories = useMemo(() => {
-    const owned = new Set(garments?.map((item) => item.classification.category));
+    const owned = new Set(garments.map((item) => item.classification.category));
     return (Object.keys(CLOTHING_CATEGORIES) as ClothingCategoryId[]).filter((id) => owned.has(id));
   }, [garments]);
 
-  const visible =
-    garments?.filter((item) => filter === 'all' || item.classification.category === filter) ?? [];
+  const visible = garments.filter(
+    (item) => filter === 'all' || item.classification.category === filter,
+  );
   const isFull = selected.length >= MAX_SELECT;
 
   function toggle(id: string) {
