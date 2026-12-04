@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import DayNavigator from '@/components/calendar/DayNavigator';
+import Rating from '@/components/calendar/Rating';
+import Button from '@/components/common/Button';
+import Icon from '@/components/common/Icon';
+import TextField from '@/components/common/TextField';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { getRecord, saveRecord } from '@/mocks/calendar';
+import type { CalendarRecord } from '@/types/calendar';
+import { parseDateKey } from '@/utils/calendarDate';
+
+/* 저장 완료 화면이 떠 있는 시간 */
+const DONE_DELAY_MS = 3000;
+
+type Step = 'edit' | 'confirm-post' | 'done';
+
+/** 홈 "오늘입기"에서 넘어올 때 함께 오는 코디 (사진을 미리 채운다) */
+type WearTodayState = { wearToday?: { imageUrl?: string } } | null;
+
+/**
+ * 캘린더 기록 추가·수정 (Issue #44, Figma 654:4023 · 게시 확인 654:4107)
+ * 저장 → "포스트에도 게시할까요?" 네(소셜 업로드) / 아니오(저장 완료 화면 → 3초 후 또는 탭 → 일 상세)
+ */
+export default function CalendarRecordPage() {
+  const { date = '' } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const current = parseDateKey(date);
+  const fromHome = (location.state as WearTodayState)?.wearToday;
+
+  const [loaded, setLoaded] = useState(false);
+  const [weather, setWeather] = useState('');
+  const [rating, setRating] = useState(0);
+  const [memo, setMemo] = useState('');
+  const [imageUrl, setImageUrl] = useState<string | undefined>(fromHome?.imageUrl);
+  const [step, setStep] = useState<Step>('edit');
+  const [saved, setSaved] = useState<CalendarRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+
+  /* 게시 확인창이 열려 있는 동안 Tab이 창 안에서만 돈다 (PR #45 리뷰) */
+  useFocusTrap(confirmRef, step === 'confirm-post');
+
+  /* 수정이면 기존 기록을 채운다 */
+  useEffect(() => {
+    if (!current || loaded) return;
+    let active = true;
+    getRecord(date).then((record) => {
+      if (!active) return;
+      if (record) {
+        setWeather(record.weather);
+        setRating(record.rating);
+        setMemo(record.memo);
+        setImageUrl((prev) => prev ?? record.imageUrl);
+      }
+      setLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [current, date, loaded]);
+
+  /* 저장 완료 화면: 3초 뒤 일 상세로 */
+  useEffect(() => {
+    if (step !== 'done') return;
+    const timer = setTimeout(() => navigate(`/calendar/${date}`, { replace: true }), DONE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [step, date, navigate]);
+
+  if (!current) {
+    return (
+      <main className="mt-[53px] flex flex-col items-center gap-4 text-center">
+        <p className="text-body1-ko text-black">날짜를 찾을 수 없어요</p>
+        <Link to="/calendar" className="text-caption-ko text-black underline">
+          캘린더로 돌아가기
+        </Link>
+      </main>
+    );
+  }
+
+  function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    /* 지금은 화면에서만 보여 준다. 업로드는 API 연결 때 */
+    setImageUrl(URL.createObjectURL(file));
+  }
+
+  /* 누르는 즉시 잠가서 연속 저장을 막고, 실패하면 다시 누를 수 있게 푼다 (PR #45 리뷰) */
+  async function handleSave() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const record = await saveRecord({
+        date,
+        imageUrl,
+        weather: weather.trim(),
+        rating,
+        memo: memo.trim(),
+      });
+      setSaved(record);
+      setStep('confirm-post');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function goBackToDay() {
+    navigate(`/calendar/${date}`, { replace: true });
+  }
+
+  return (
+    /* 헤더(100)와 NavBar 자리(90)를 뺀 높이를 채우고, 항목들은 남은 공간에 고르게 띄운다 (최소 56) */
+    <main className="flex min-h-[calc(100dvh-190px)] flex-col">
+      {/* 날짜 + 오른쪽 저장 버튼 (Figma 653·654: 같은 줄) */}
+      <div className="relative mt-[53px] flex items-center justify-center">
+        <DayNavigator day={current.getDate()} />
+        <div className="absolute right-0">
+          <Button size="short" onClick={handleSave} disabled={!loaded || saving || step !== 'edit'}>
+            저장
+          </Button>
+        </div>
+      </div>
+
+      {/* 기존 기록을 다 불러올 때까지 입력을 잠가서, 먼저 쓴 글이 조회 결과로 덮이지 않게 한다 (PR #45 리뷰) */}
+      <fieldset
+        disabled={!loaded}
+        aria-busy={!loaded}
+        className="flex min-w-0 flex-1 flex-col justify-evenly gap-[56px] py-[48px]"
+      >
+        <div className="flex flex-col gap-[12px]">
+          <label htmlFor="record-weather" className="text-body1-ko text-black">
+            날씨는 어땠나요?
+          </label>
+          <TextField
+            id="record-weather"
+            value={weather}
+            onChange={(e) => setWeather(e.target.value)}
+          />
+        </div>
+
+        <div className="flex flex-col gap-[16px]">
+          <p className="text-body1-ko text-black">오늘의 코디에 별점을 준다면?</p>
+          <Rating value={rating} onChange={setRating} label="오늘의 코디 별점" />
+        </div>
+
+        <div className="flex flex-col gap-[12px]">
+          <label htmlFor="record-memo" className="text-body1-ko text-black">
+            추가로 기록하고 싶은 내용이 있나요?
+          </label>
+          <TextField id="record-memo" value={memo} onChange={(e) => setMemo(e.target.value)} />
+        </div>
+
+        <input ref={picker} type="file" accept="image/*" hidden onChange={selectPhoto} />
+        <button
+          type="button"
+          onClick={() => picker.current?.click()}
+          className="flex flex-col items-center gap-[8px] self-center text-body1-ko text-black"
+        >
+          {imageUrl ? '사진 변경하기' : '사진 등록하기'}
+          {imageUrl ? (
+            <img src={imageUrl} alt="등록한 착장 사진" className="h-[72px] w-[59px] object-cover" />
+          ) : (
+            <Icon name="gallery-multiple" />
+          )}
+        </button>
+      </fieldset>
+
+      {/* ⑤ 포스트 게시 확인 */}
+      {step === 'confirm-post' && saved && (
+        <div
+          ref={confirmRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="post-confirm-title"
+          className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-[32px] bg-white/60 px-5 backdrop-blur-[6px]"
+        >
+          <div className="flex h-[67px] w-[303px] max-w-full items-center justify-center rounded-codi border border-gray bg-white">
+            <p id="post-confirm-title" className="text-body1-ko text-black">
+              포스트에도 게시할까요?
+            </p>
+          </div>
+          {/* 두 버튼 사이 72 (Figma 654:4107) */}
+          <div className="flex w-[303px] max-w-full justify-center gap-x-[72px]">
+            <Button
+              size="short"
+              onClick={() => navigate('/feed', { state: { postFromRecord: saved } })}
+            >
+              네
+            </Button>
+            <Button size="short" variant="secondary" onClick={() => setStep('done')}>
+              아니오
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 저장 완료 (Figma에 없음, 글자만 + 짙은 회색 반투명 블러) */}
+      {step === 'done' && (
+        <button
+          type="button"
+          onClick={goBackToDay}
+          aria-label="저장 완료, 눌러서 돌아가기"
+          className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-[8px] bg-gray/70 backdrop-blur-[6px]"
+        >
+          <span role="status" className="text-subheading1-ko text-black">
+            오늘의 OOTD가 저장되었어요
+          </span>
+          <span className="text-caption-ko text-black">화면을 누르면 돌아가요</span>
+        </button>
+      )}
+    </main>
+  );
+}
