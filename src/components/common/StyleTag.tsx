@@ -18,8 +18,8 @@ const BASE =
 /* 글자색(text-black / text-white)은 겹치지 않도록 각 상태에만 넣는다 */
 const STYLE: Record<StyleTagType, Record<StyleTagState, string>> = {
   text: {
-    default: 'p-[10px] text-subheading1-ko text-black',
-    selected: 'p-[10px] text-subheading1-ko text-black drop-shadow-tag text-shadow-tag',
+    default: 'min-h-[44px] p-[10px] text-body1-ko text-black',
+    selected: 'min-h-[44px] p-[10px] text-body1-ko text-black drop-shadow-tag text-shadow-tag',
   },
   pill: {
     default: 'h-[28px] px-[10px] rounded-full border border-gray/30 text-body1-ko text-black',

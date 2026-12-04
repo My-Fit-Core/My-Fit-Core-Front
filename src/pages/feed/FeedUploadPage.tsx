@@ -13,12 +13,6 @@ import type { FeedItem } from '@/types/feed';
 /* 저장 완료 화면이 떠 있는 시간 */
 const DONE_DELAY_MS = 3000;
 
-/* 추구미 태그 두 줄 (Figma 648:4551: Y2K · 미니멀 · 캐주얼 / 페미닌 · 빈티지 레이어드) */
-const STYLE_ROWS: PursuitStyleId[][] = [
-  ['y2k', 'minimal', 'casual'],
-  ['feminine', 'vintage_layered'],
-];
-
 /** 피드의 등록 방법 창에서 고른 사진, 또는 캘린더 기록 저장 후 "네"로 넘어올 때 함께 오는 사진 */
 type UploadState = { photoUrl?: string } | null;
 
@@ -172,26 +166,23 @@ export default function FeedUploadPage() {
       <p id="upload-style-label" className="mt-[14px] text-body1-ko text-black">
         추구미 (택1)
       </p>
+      {/* 추구미도 날씨처럼 한 줄 (옆으로 밀어서 보기) */}
       <div
         role="radiogroup"
         aria-labelledby="upload-style-label"
-        className="mt-[12px] flex flex-col gap-[12px]"
+        className="mt-[12px] flex gap-[12px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {STYLE_ROWS.map((row) => (
-          <div key={row.join()} className="flex gap-[12px]">
-            {row.map((id) => (
-              <StyleTag
-                key={id}
-                type="pill"
-                role="radio"
-                aria-checked={style === id}
-                state={style === id ? 'selected' : 'default'}
-                onClick={() => setStyle(id)}
-              >
-                {PURSUIT_STYLES[id]}
-              </StyleTag>
-            ))}
-          </div>
+        {(Object.keys(PURSUIT_STYLES) as PursuitStyleId[]).map((id) => (
+          <StyleTag
+            key={id}
+            type="pill"
+            role="radio"
+            aria-checked={style === id}
+            state={style === id ? 'selected' : 'default'}
+            onClick={() => setStyle(id)}
+          >
+            {PURSUIT_STYLES[id]}
+          </StyleTag>
         ))}
       </div>
 
@@ -202,7 +193,7 @@ export default function FeedUploadPage() {
       <div
         role="radiogroup"
         aria-labelledby="upload-weather-label"
-        className="mt-[12px] flex justify-between gap-[2px] overflow-x-auto"
+        className="mt-[12px] flex justify-between gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {(Object.keys(WEATHER_TAGS) as WeatherTagId[]).map((id) => (
           <WeatherChip

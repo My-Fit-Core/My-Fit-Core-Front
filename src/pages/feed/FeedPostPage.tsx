@@ -91,9 +91,9 @@ export default function FeedPostPage() {
         <p className="text-subheading2-ko text-black">{post.authorName}</p>
         <p className="text-caption-ko text-gray">{formatDate(post.createdAt)}</p>
       </div>
-      <p className="mt-[10px] text-body1-ko text-black">
-        {PURSUIT_STYLES[post.style]} / {WEATHER_TAGS[post.weather]}
-      </p>
+      {/* 추구미 이름에 /가 들어가서 날씨와 줄을 나눈다 */}
+      <p className="mt-[10px] text-body1-ko text-black">{PURSUIT_STYLES[post.style]}</p>
+      <p className="mt-[4px] text-body1-ko text-black">{WEATHER_TAGS[post.weather]}</p>
 
       <p className="mt-[16px] text-caption-ko text-black">사용된 사용자 아이템:</p>
       <ul className="mt-[7px] grid grid-cols-2 gap-x-[63px] gap-y-[21px]">
