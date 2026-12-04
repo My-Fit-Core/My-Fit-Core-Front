@@ -1,12 +1,21 @@
 import type { Dispatch, SetStateAction } from 'react';
+import type { DetectedItem } from '@/mocks/closetPhotoAnalysis';
+import type { ClothingClassification, ClothingThickness } from '@/types/clothing';
 
 type SelectedPhoto = { file: File; previewUrl: string };
+
+export type ReviewItem = Omit<DetectedItem, 'classification'> & {
+  classification: ClothingClassification | null;
+  thickness: ClothingThickness;
+};
+
+type RegistrationAnalysis = { detectedItems: DetectedItem[]; draft: ReviewItem[] | null };
 
 export type ClosetRegistrationContext = {
   photo: SelectedPhoto | null;
   setPhoto: Dispatch<SetStateAction<SelectedPhoto | null>>;
-  analysisId: string | null;
-  setAnalysisId: Dispatch<SetStateAction<string | null>>;
+  analysis: RegistrationAnalysis | null;
+  setAnalysis: Dispatch<SetStateAction<RegistrationAnalysis | null>>;
 };
 
 export type RegistrationEntryState = {

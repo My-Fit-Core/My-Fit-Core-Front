@@ -41,7 +41,12 @@ export default function ClosetAddPage() {
   const [searchParams] = useSearchParams();
   const { key, state } = useLocation();
   const fromCloset = (state as RegistrationEntryState | null)?.fromCloset === true;
-  const { photo, setPhoto, setAnalysisId } = useOutletContext<ClosetRegistrationContext>();
+  const {
+    photo,
+    setPhoto,
+    analysis: savedAnalysis,
+    setAnalysis: setSavedAnalysis,
+  } = useOutletContext<ClosetRegistrationContext>();
   const photoUrl = photo?.previewUrl;
   const [photoError, setPhotoError] = useState('');
   const [canPreviewPhoto, setCanPreviewPhoto] = useState(true);
@@ -93,15 +98,30 @@ export default function ClosetAddPage() {
     }
 
     setPhoto({ file, previewUrl: URL.createObjectURL(file) });
-    setAnalysisId(null);
+    setSavedAnalysis(null);
     setPhotoError('');
     setCanPreviewPhoto(false);
     hasShownMockError.current = false;
     setAnalysis({ status: 'preview' });
   }
 
+  function openReview(detectedItems: ReturnType<typeof createMockDetectedItems>) {
+    navigate(
+      {
+        pathname: '/closet/review',
+        search: searchParams.get('mock') === 'save-error' ? '?mock=save-error' : '',
+      },
+      { replace: !fromCloset, state: { detectedItems, fromCloset, addKey: key } },
+    );
+  }
+
   function handleAnalyze() {
     if (!photoUrl || !canPreviewPhoto || analysisTimer.current !== null) return;
+
+    if (savedAnalysis) {
+      openReview(savedAnalysis.detectedItems);
+      return;
+    }
 
     const mock = searchParams.get('mock');
     let outcome: ClosetMockOutcome = 'success';
@@ -114,11 +134,8 @@ export default function ClosetAddPage() {
       analysisTimer.current = null;
       if (outcome === 'success') {
         const detectedItems = createMockDetectedItems();
-        setAnalysisId(detectedItems[0].id);
-        navigate(
-          { pathname: '/closet/review', search: mock === 'save-error' ? '?mock=save-error' : '' },
-          { replace: !fromCloset, state: { detectedItems, fromCloset, addKey: key } },
-        );
+        setSavedAnalysis({ detectedItems, draft: null });
+        openReview(detectedItems);
         return;
       }
       if (outcome === 'error') hasShownMockError.current = true;
@@ -148,7 +165,7 @@ export default function ClosetAddPage() {
     }
     if (analysis.status === 'preview') {
       setPhoto(null);
-      setAnalysisId(null);
+      setSavedAnalysis(null);
       return;
     }
     setAnalysis({ status: 'preview' });
@@ -317,7 +334,11 @@ export default function ClosetAddPage() {
               disabled={!canPreviewPhoto}
               onClick={handleAnalyze}
             >
-              {analysis.status === 'preview' ? '이 사진 분석하기' : '다시 분석하기'}
+              {savedAnalysis
+                ? '검수 계속하기'
+                : analysis.status === 'preview'
+                  ? '이 사진 분석하기'
+                  : '다시 분석하기'}
             </Button>
             <Button onClick={handleChooseAnotherPhoto}>다른 사진 선택</Button>
           </div>

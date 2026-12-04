@@ -10,7 +10,7 @@ export default function ClosetRegistrationLayout() {
   const { key, state } = useLocation();
   const { addKey } = (state as RegistrationEntryState | null) ?? {};
   const [photo, setPhoto] = useState<ClosetRegistrationContext['photo']>(null);
-  const [analysisId, setAnalysisId] = useState<ClosetRegistrationContext['analysisId']>(null);
+  const [analysis, setAnalysis] = useState<ClosetRegistrationContext['analysis']>(null);
   const previewUrl = photo?.previewUrl;
 
   useEffect(() => {
@@ -25,7 +25,7 @@ export default function ClosetRegistrationLayout() {
 
   return (
     <Outlet
-      context={{ photo, setPhoto, analysisId, setAnalysisId } satisfies ClosetRegistrationContext}
+      context={{ photo, setPhoto, analysis, setAnalysis } satisfies ClosetRegistrationContext}
     />
   );
 }

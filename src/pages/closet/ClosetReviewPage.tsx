@@ -12,18 +12,13 @@ import {
   isClothingClassification,
 } from '@/constants/clothingCategories';
 import { addClosetItems } from '@/mocks/closetItems';
-import type { DetectedItem } from '@/mocks/closetPhotoAnalysis';
-import type { ClothingClassification, ClothingItem, ClothingThickness } from '@/types/clothing';
+import type { ClothingClassification, ClothingItem } from '@/types/clothing';
 import {
   completedRegistrationKeys,
   type ClosetRegistrationContext,
   type RegistrationEntryState,
+  type ReviewItem,
 } from './closetRegistration';
-
-type ReviewItem = Omit<DetectedItem, 'classification'> & {
-  classification: ClothingClassification | null;
-  thickness: ClothingThickness;
-};
 
 function readClassification(value: unknown): ClothingClassification | null {
   if (
@@ -74,23 +69,26 @@ function readReviewItems(state: unknown): ReviewItem[] {
 
 function ReviewForm({
   initialItems,
+  items,
+  setItems,
   failFirstSave,
   onBack,
   onFinish,
 }: {
   initialItems: ReviewItem[];
+  items: ReviewItem[];
+  setItems: (update: (items: ReviewItem[]) => ReviewItem[]) => void;
   failFirstSave: boolean;
   onBack: () => void;
   onFinish: () => void;
 }) {
-  const [items, setItems] = useState(initialItems);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pendingSave = useRef<number | null>(null);
   const shouldFail = useRef(failFirstSave);
   const editingItem = items.find((item) => item.id === editingId);
   const canSave = items.length > 0 && items.every((item) => item.classification !== null);
-  const showSaveProgress = saveState !== 'idle';
   const isSaving = saveState === 'saving';
 
   useHeader({
@@ -106,6 +104,10 @@ function ReviewForm({
     },
     [],
   );
+
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
 
   function updateItem(
     id: string,
@@ -148,16 +150,17 @@ function ReviewForm({
   return (
     <main className="flex h-[calc(100dvh-100px)] min-h-[350px] w-full flex-col bg-white pb-[max(32px,env(safe-area-inset-bottom))] text-black">
       <div>
-        <h1 className="mt-1 text-subheading1-ko">
+        <h1 ref={headingRef} tabIndex={-1} className="mt-1 text-subheading1-ko outline-none!">
           {items.length === initialItems.length && saveState === 'idle'
             ? `${items.length}벌의 옷을 찾았어요`
             : `저장할 옷 ${items.length}벌`}
         </h1>
         <p className="mt-2.5 text-caption-ko text-black/60">
-          {showSaveProgress
+          {isSaving
             ? `선택한 ${items.length}벌을 내 옷장에 저장하고 있어요`
             : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'}
         </p>
+        <p className="mt-1 text-caption-ko text-black/60">시연용 Mock 분석 결과예요</p>
       </div>
       <fieldset
         disabled={isSaving}
@@ -202,7 +205,7 @@ function ReviewForm({
           aria-pressed={undefined}
           onClick={handleSave}
         >
-          {showSaveProgress ? '저장중…' : '저장하기'}
+          {isSaving ? '저장중…' : '저장하기'}
         </Button>
       </footer>
       {editingItem && (
@@ -235,12 +238,13 @@ function ReturnToPreviousPhoto() {
 export default function ClosetReviewPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { photo, analysisId } = useOutletContext<ClosetRegistrationContext>();
+  const { photo, analysis, setAnalysis } = useOutletContext<ClosetRegistrationContext>();
+  const finishing = useRef(false);
   const { fromCloset, addKey } = (location.state as RegistrationEntryState | null) ?? {};
   const initialItems = readReviewItems(location.state);
   const failFirstSave = new URLSearchParams(location.search).get('mock') === 'save-error';
   const addPath = failFirstSave ? '/closet/add?mock=save-error' : '/closet/add';
-  if (!photo || !analysisId || analysisId !== initialItems[0]?.id) {
+  if (!photo || !analysis || analysis.detectedItems[0]?.id !== initialItems[0]?.id) {
     // A restored review entry already has its photo entry behind it.
     return fromCloset === true && addKey ? (
       <ReturnToPreviousPhoto />
@@ -253,12 +257,20 @@ export default function ClosetReviewPage() {
     <ReviewForm
       key={location.key}
       initialItems={initialItems}
+      items={analysis.draft ?? initialItems}
+      setItems={(update) =>
+        setAnalysis(
+          (current) => current && { ...current, draft: update(current.draft ?? initialItems) },
+        )
+      }
       failFirstSave={failFirstSave}
       onBack={() => {
         if (fromCloset === true) navigate(-1);
         else navigate(addPath, { replace: true });
       }}
       onFinish={() => {
+        if (finishing.current) return;
+        finishing.current = true;
         completedRegistrationKeys.add(location.key);
         if (addKey) completedRegistrationKeys.add(addKey);
         // In-app history holds closet → add → review. Return to the existing closet entry.

@@ -57,16 +57,18 @@ export default function ClothingReviewCard({
       {thickness && (
         <fieldset className="min-w-0 px-1 pb-[9px]">
           <legend className="text-caption-ko text-black/60">두께</legend>
-          <div className="mt-1 flex flex-wrap items-center gap-0.5 min-[360px]:gap-1">
+          <div className="grid grid-cols-3 gap-0.5 min-[360px]:gap-1">
             {THICKNESS_OPTIONS.map((value) => (
               <button
                 key={value}
                 type="button"
                 aria-pressed={thickness === value}
                 onClick={() => onThicknessChange(value)}
-                className="min-h-[22px] rounded-full border border-gray/30 px-0.5 min-[360px]:px-1 text-body2-ko whitespace-nowrap aria-pressed:bg-black aria-pressed:text-white"
+                className="group flex min-h-11 min-w-0 items-center justify-center rounded-md"
               >
-                {value}
+                <span className="flex min-h-[22px] items-center rounded-full border border-gray/30 px-0.5 text-body2-ko whitespace-nowrap group-aria-pressed:bg-black group-aria-pressed:text-white min-[360px]:px-1">
+                  {value}
+                </span>
               </button>
             ))}
           </div>
