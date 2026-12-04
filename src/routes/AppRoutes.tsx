@@ -7,6 +7,8 @@ import CalendarPage from '@/pages/calendar/CalendarPage';
 import CalendarRecordPage from '@/pages/calendar/CalendarRecordPage';
 import ClosetAddPage from '@/pages/closet/ClosetAddPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
+import ClosetRegistrationLayout from '@/pages/closet/ClosetRegistrationLayout';
+import ClosetReviewPage from '@/pages/closet/ClosetReviewPage';
 import FeedPage from '@/pages/feed/FeedPage';
 import FeedPostPage from '@/pages/feed/FeedPostPage';
 import FeedUploadPage from '@/pages/feed/FeedUploadPage';
@@ -68,7 +70,10 @@ export function AppRoutes() {
         <Route path="/mypage/posts" element={<ArchivePage kind="posts" />} />
         <Route path="/stylemixer/folders/:folderId/pick" element={<OutfitPickPage />} />
 
-        <Route path="/closet/add" element={<ClosetAddPage />} />
+        <Route element={<ClosetRegistrationLayout />}>
+          <Route path="/closet/add" element={<ClosetAddPage />} />
+          <Route path="/closet/review" element={<ClosetReviewPage />} />
+        </Route>
 
         {/* NavBar 있음 (MainLayout: + NavBar + 아래 여백 90) */}
         <Route element={<MainLayout />}>

@@ -11,10 +11,13 @@ export type ClothingCategoryFilter =
   | { kind: 'category'; category: ClothingCategoryId }
   | { kind: 'subcategory'; classification: ClothingClassification };
 
+export type ClothingThickness = '얇음' | '보통' | '두꺼움';
+
 /** 화면과 Mock에서 쓰는 최소 의류 데이터. 실제 API 응답 타입이 아니다. */
 export type ClothingItem = {
   id: string;
   name: string;
   imageUrl?: string | null;
   classification: ClothingClassification;
+  thickness?: ClothingThickness;
 };
