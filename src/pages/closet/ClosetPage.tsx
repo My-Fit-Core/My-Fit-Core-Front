@@ -57,6 +57,7 @@ export default function ClosetPage() {
         {hasItems && (
           <Link
             to={ADD_CLOTHING_PATH}
+            state={{ fromCloset: true }}
             aria-label="옷 등록하기"
             className="-mt-2.5 -mr-[7px] flex size-11 shrink-0 items-center justify-center"
           >
@@ -98,7 +99,10 @@ export default function ClosetPage() {
           )}
         </>
       ) : (
-        <ClosetEmptyState className="mt-[97px]" onRegister={() => navigate(ADD_CLOTHING_PATH)} />
+        <ClosetEmptyState
+          className="mt-[97px]"
+          onRegister={() => navigate(ADD_CLOTHING_PATH, { state: { fromCloset: true } })}
+        />
       )}
     </main>
   );

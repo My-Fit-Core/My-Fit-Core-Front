@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
 import MainLayout from '@/components/layout/MainLayout';
 import CalendarPage from '@/pages/calendar/CalendarPage';
+import ClosetAddPage from '@/pages/closet/ClosetAddPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
 import FeedPage from '@/pages/feed/FeedPage';
 import HomePage from '@/pages/home/HomePage';
@@ -57,6 +58,8 @@ export function AppRoutes() {
         <Route path="/mypage/notifications" element={<NotificationsPage />} />
         <Route path="/mypage/likes" element={<ArchivePage kind="likes" />} />
         <Route path="/mypage/posts" element={<ArchivePage kind="posts" />} />
+
+        <Route path="/closet/add" element={<ClosetAddPage />} />
 
         {/* NavBar 있음 (MainLayout: + NavBar + 아래 여백 90) */}
         <Route element={<MainLayout />}>

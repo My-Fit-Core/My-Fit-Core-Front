@@ -28,7 +28,9 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
 
   const content = (
     <>
-      <div className="relative h-[155px] w-full shrink-0 overflow-hidden rounded-[12px] border-2 border-green bg-gray/12">
+      <div
+        className={`relative h-[155px] w-full shrink-0 overflow-hidden rounded-[12px] border-2 bg-gray/12 ${isSelected ? 'border-green' : 'border-transparent'}`}
+      >
         {hasImage && (
           <img
             src={item.imageUrl ?? undefined}
