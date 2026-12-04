@@ -263,3 +263,41 @@ export function createSavedOutfit(body: SavedOutfitCreate): Promise<SavedOutfit>
   }
   return delay(entry.saved_outfit);
 }
+
+/** 피드 게시물을 폴더에 넣기 (예정 API: 폴더에 게시물 저장). 이미 있으면 그대로 둔다 */
+export function addPostToFolder(
+  folderId: string,
+  post: { id: string; imageUrl?: string },
+): Promise<OutfitFolder> {
+  let folder: FolderRecord;
+  try {
+    folder = findFolder(folderId);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  if (!folder.entries.some((e) => e.type === 'post' && e.post.post_id === post.id)) {
+    folder.entries.unshift({
+      id: newId('entry'),
+      added_at: now(),
+      type: 'post',
+      post: {
+        id: newId('saved-post'),
+        post_id: post.id,
+        media: post.imageUrl ? [{ url: post.imageUrl, expires_at: expiresAt() }] : [],
+      },
+    });
+    folder.version += 1;
+  }
+  return delay(toFolder(folder));
+}
+
+/** 피드 게시물을 모든 폴더에서 빼기 (예정 API: 게시물 저장 취소) */
+export function removePostFromFolders(postId: string): Promise<void> {
+  for (const folder of folders) {
+    const entries = folder.entries.filter((e) => e.type !== 'post' || e.post.post_id !== postId);
+    if (entries.length === folder.entries.length) continue;
+    folder.entries = entries;
+    folder.version += 1;
+  }
+  return delay(undefined);
+}

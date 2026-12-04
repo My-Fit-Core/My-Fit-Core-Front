@@ -186,7 +186,9 @@ export default function CalendarRecordPage() {
           <div className="flex w-[303px] max-w-full justify-center gap-x-[72px]">
             <Button
               size="short"
-              onClick={() => navigate('/feed', { state: { postFromRecord: saved } })}
+              onClick={() =>
+                navigate('/feed/new', { replace: true, state: { photoUrl: saved.imageUrl } })
+              }
             >
               네
             </Button>

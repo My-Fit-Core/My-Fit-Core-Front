@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ArchiveStackIcon from '@/assets/images/feed/archive-stack.svg?react';
 import matchingMascot from '@/assets/images/feed/matching-mascot.png';
-import FolderPickerSheet from '@/components/feed/FolderPickerSheet';
+import FolderPicker from '@/components/feed/FolderPicker';
 import SavedOverlay from '@/components/feed/SavedOverlay';
 import Button from '@/components/common/Button';
 import { requestFollowWear } from '@/mocks/feed';
-import { addStyleToFolder, type StyleFolder } from '@/mocks/styleFolders';
+import { autoOutfitTitle, createSavedOutfit } from '@/mocks/outfitFolders';
 import type { FollowWearResult } from '@/types/feed';
+import type { OutfitFolder } from '@/types/stylemixer';
 
 /**
  * 내 옷장으로 따라입기 (Issue #46, Figma 646:4245 · 648:4351 · 647:4297 · 648:4379)
  * 로딩 → 찾음(네 → 폴더 고르기 → 바로 저장 → 저장 완료 → 보관함 가기 = 스타일믹서)
- *      / 못 찾음(네 → 스타일믹서 옷 선택, 아니요 → 상세)
+ *      / 못 찾음(네 → 폴더 고르기 → 스타일믹서 옷 선택, 아니요 → 상세)
  */
 export default function FollowWearPage() {
   const { postId = '' } = useParams();
@@ -77,17 +78,19 @@ export default function FollowWearPage() {
           {'옷장에 새로운 아이템들을\n등록하시겠어요?'}
         </p>
         <div className="mt-[38px] flex gap-[20px]">
-          {/* 스타일믹서의 옷 선택하기로 (스타일믹서 작업 때 정확한 단계로 연결) */}
-          <Button
-            size="short"
-            onClick={() => navigate('/stylemixer', { state: { pickItems: true } })}
-          >
+          <Button size="short" onClick={() => setPicking(true)}>
             네
           </Button>
           <Button size="short" variant="secondary" onClick={backToPost}>
             아니요
           </Button>
         </div>
+        {picking && (
+          <FolderPicker
+            onPick={(folder) => navigate(`/stylemixer/folders/${folder.id}/pick`)}
+            onClose={() => setPicking(false)}
+          />
+        )}
       </main>
     );
   }
@@ -95,13 +98,14 @@ export default function FollowWearPage() {
   const found = result;
 
   /* 폴더를 고르면 찾은 옷으로 만든 코디를 그 폴더에 바로 저장 */
-  async function handlePickFolder(folder: StyleFolder) {
+  async function handlePickFolder(folder: OutfitFolder) {
     setPicking(false);
-    await addStyleToFolder(
-      folder.id,
-      found.items.map((item) => item.id),
-      postId,
-    );
+    const garmentIds = found.items.map((item) => item.id);
+    await createSavedOutfit({
+      title: autoOutfitTitle(garmentIds),
+      garment_ids: garmentIds,
+      folder_ids: [folder.id],
+    });
     setSaved(true);
   }
 
@@ -128,7 +132,7 @@ export default function FollowWearPage() {
         네
       </Button>
 
-      {picking && <FolderPickerSheet onPick={handlePickFolder} onClose={() => setPicking(false)} />}
+      {picking && <FolderPicker onPick={handlePickFolder} onClose={() => setPicking(false)} />}
 
       {saved && (
         <SavedOverlay message="저장되었습니다!" onDismiss={backToPost}>
