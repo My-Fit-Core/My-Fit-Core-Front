@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ClosetItemScreen, { ClosetItemUnavailable } from '@/components/closet/ClosetItemScreen';
 import ClothingImage from '@/components/closet/ClothingImage';
 import DeleteClothingDialog from '@/components/closet/DeleteClothingDialog';
@@ -12,7 +12,7 @@ import type { ClothingItem } from '@/types/clothing';
 function ClothingDetailInfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid min-w-0 gap-2">
-      <dt className="text-body2-ko text-[#7d808c]">{label}</dt>
+      <dt className="text-body2-ko text-black/60">{label}</dt>
       <dd className="text-body1-ko leading-[1.45] wrap-anywhere whitespace-pre-wrap">{children}</dd>
     </div>
   );
@@ -20,6 +20,13 @@ function ClothingDetailInfoRow({ label, children }: { label: string; children: R
 
 function ClothingDetail({ item }: { item: ClothingItem }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const fromCloset = state?.fromCloset === true;
+
+  function returnToCloset() {
+    if (fromCloset) navigate(-1);
+    else navigate('/closet', { replace: true });
+  }
   const photoId = useId();
   const [imageMode, setImageMode] = useState<PhotoMode>('cutout');
   const [isDeleting, setIsDeleting] = useState(false);
@@ -28,15 +35,11 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
 
   return (
     <ClosetItemScreen
-      action={
-        <button
-          type="button"
-          className="-mr-2.5 ml-auto min-h-11 min-w-11 rounded-codi px-2.5 text-caption-ko font-medium text-[#a35261]"
-          onClick={() => setIsDeleting(true)}
-        >
-          삭제
-        </button>
-      }
+      header={{
+        type: 'back-only',
+        onBack: returnToCloset,
+        right: { icon: 'delete', label: '삭제', onClick: () => setIsDeleting(true) },
+      }}
     >
       <h1 className="sr-only">의류 상세 정보</h1>
       <div className="mt-7 grid gap-2">
@@ -89,7 +92,11 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
         <Button
           state="selected"
           aria-pressed={undefined}
-          onClick={() => navigate(`/closet/${encodeURIComponent(item.id)}/edit`)}
+          onClick={() =>
+            navigate(`/closet/${encodeURIComponent(item.id)}/edit`, {
+              state: { fromDetail: true },
+            })
+          }
         >
           수정하기
         </Button>
@@ -101,7 +108,7 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
             if (confirmedDeletion.current) return;
             confirmedDeletion.current = true;
             deleteClosetItem(item.id);
-            navigate('/closet', { replace: true });
+            returnToCloset();
           }}
         />
       )}

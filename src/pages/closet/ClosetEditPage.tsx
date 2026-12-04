@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import CategoryFilterTrigger from '@/components/closet/CategoryFilterTrigger';
 import ClosetItemScreen, { ClosetItemUnavailable } from '@/components/closet/ClosetItemScreen';
@@ -12,10 +12,12 @@ import { getClosetItemById, updateClosetItem } from '@/mocks/closetItems';
 import type { ClothingItem, ClothingThickness } from '@/types/clothing';
 
 const THICKNESS_OPTIONS: ClothingThickness[] = ['얇음', '보통', '두꺼움'];
-const FIELD_LABEL = 'text-body2-ko text-[#7a7d87]';
+const FIELD_LABEL = 'text-body2-ko text-black/60';
 
 function ClothingEditForm({ item }: { item: ClothingItem }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const fromDetail = state?.fromDetail === true;
   const [name, setName] = useState(item.name);
   const [classification, setClassification] = useState(item.classification);
   const [thickness, setThickness] = useState<ClothingThickness>(item.thickness ?? '보통');
@@ -25,15 +27,21 @@ function ClothingEditForm({ item }: { item: ClothingItem }) {
   const canSave = Boolean(name.trim()) && isClothingClassification(classification);
   const detailPath = `/closet/${encodeURIComponent(item.id)}`;
 
+  function returnToDetail() {
+    if (fromDetail) navigate(-1);
+    else navigate(detailPath, { replace: true });
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSave) return;
-    updateClosetItem(item.id, { name, classification, thickness, memo });
-    navigate(detailPath, { replace: true });
+    if (updateClosetItem(item.id, { name, classification, thickness, memo })) {
+      returnToDetail();
+    }
   }
 
   return (
-    <ClosetItemScreen backTo={detailPath} title="의류 정보 수정">
+    <ClosetItemScreen header={{ type: 'title', title: '의류 정보 수정', onBack: returnToDetail }}>
       <ClothingImage
         src={item.imageUrl}
         label="누끼 이미지"
@@ -86,7 +94,7 @@ function ClothingEditForm({ item }: { item: ClothingItem }) {
               value={memo}
               placeholder="예: 봄·가을에 자주 입는 셔츠"
               onChange={(event) => setMemo(event.currentTarget.value)}
-              className="min-h-[100px] w-full min-w-0 resize-y rounded-btn border border-[#d6d4db] bg-white px-3.5 py-4 text-body1-ko leading-6 wrap-anywhere placeholder:text-[#7a7d87]"
+              className="min-h-[100px] w-full min-w-0 resize-y rounded-btn border border-gray/60 bg-white px-3.5 py-4 text-body1-ko leading-6 wrap-anywhere placeholder:text-black/60"
             />
           </div>
         </div>

@@ -1,39 +1,21 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import Icon from '@/components/common/Icon';
+import { useHeader, type HeaderOptions } from '@/components/layout/HeaderContext';
 
 type ClosetItemScreenProps = {
   children: ReactNode;
-  backTo?: string;
-  title?: string;
-  action?: ReactNode;
+  header?: HeaderOptions;
 };
 
-/** 옷장 하위 화면의 뒤로 가기와 화면별 액션을 한곳에서 구성한다. */
-export default function ClosetItemScreen({
-  children,
-  backTo = '/closet',
-  title,
-  action,
-}: ClosetItemScreenProps) {
+export default function ClosetItemScreen({ children, header }: ClosetItemScreenProps) {
+  useHeader(header ?? { type: 'back-only', backTo: '/closet' });
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-white px-5 pt-[max(clamp(12px,calc(100dvh-764px),48px),env(safe-area-inset-top))] pb-[max(32px,env(safe-area-inset-bottom))] text-[#2b2b33]">
-      <header className="flex min-h-11 items-center gap-2">
-        <Link
-          to={backTo}
-          aria-label="뒤로 가기"
-          replace
-          className="-ml-2.5 grid size-11 shrink-0 place-items-center rounded-codi text-[#1c1f24]"
-        >
-          <Icon name="prev" />
-        </Link>
-        {title && <h1 className="text-lg font-bold">{title}</h1>}
-        {action}
-      </header>
+    <main className="flex min-h-[calc(100dvh-100px)] w-full flex-col bg-white pb-[max(32px,env(safe-area-inset-bottom))] text-black">
       {children}
     </main>
   );

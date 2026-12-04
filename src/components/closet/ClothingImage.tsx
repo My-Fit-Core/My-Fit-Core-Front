@@ -22,7 +22,7 @@ export default function ClothingImage({ src, photo, label, className }: Clothing
   return (
     <div className={`grid place-items-center overflow-hidden bg-[#f6f4f9] ${className}`}>
       {failed || (!src && !photo) ? (
-        <p role="status" className="p-3 text-center text-body2-ko text-[#70737d]">
+        <p role="status" className="p-3 text-center text-body2-ko text-black/60">
           {failed
             ? '이미지를 불러오지 못했어요'
             : label === '원본 사진'

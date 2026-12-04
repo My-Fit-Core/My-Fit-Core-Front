@@ -48,7 +48,7 @@ export default function PhotoModeTabs({ id, value, onChange }: PhotoModeTabsProp
           aria-selected={mode === value}
           tabIndex={mode === value ? 0 : -1}
           onClick={() => onChange(mode)}
-          className="h-12 border-b-[3px] border-transparent px-2 pt-[3px] text-[13px] text-[#7d808c] aria-selected:border-[#9478b2] aria-selected:font-bold aria-selected:text-[#2b2b33]"
+          className="h-12 border-b-[3px] border-transparent px-2 pt-[3px] text-[13px] text-black/60 aria-selected:border-[#9478b2] aria-selected:font-bold aria-selected:text-black"
         >
           {PHOTO_MODES[mode]}
         </button>

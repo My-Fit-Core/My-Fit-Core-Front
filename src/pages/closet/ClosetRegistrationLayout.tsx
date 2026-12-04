@@ -1,13 +1,31 @@
-import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import {
+  completedRegistrationKeys,
+  type ClosetRegistrationContext,
+  type RegistrationEntryState,
+} from './closetRegistration';
 
-export type ClosetRegistrationContext = [
-  originalPhoto: File | null,
-  setOriginalPhoto: (photo: File | null) => void,
-];
-
-/** 분석 원본을 브라우저 history.state에 기록하지 않고 등록 흐름 안에서만 공유한다. */
 export default function ClosetRegistrationLayout() {
-  const originalPhoto = useState<File | null>(null);
-  return <Outlet context={originalPhoto} />;
+  const { key, state } = useLocation();
+  const { addKey } = (state as RegistrationEntryState | null) ?? {};
+  const [photo, setPhoto] = useState<ClosetRegistrationContext['photo']>(null);
+  const [analysis, setAnalysis] = useState<ClosetRegistrationContext['analysis']>(null);
+  const previewUrl = photo?.previewUrl;
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  if (completedRegistrationKeys.has(key) || (addKey && completedRegistrationKeys.has(addKey))) {
+    return <Navigate to="/closet" replace />;
+  }
+
+  return (
+    <Outlet
+      context={{ photo, setPhoto, analysis, setAnalysis } satisfies ClosetRegistrationContext}
+    />
+  );
 }

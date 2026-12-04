@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import selectedCheck from '@/assets/icons/closet-selected-check.svg';
+import Icon from '@/components/common/Icon';
 import { getClothingCategoryLabel } from '@/constants/clothingCategories';
 import type { ClothingItem } from '@/types/clothing';
 
@@ -19,7 +19,7 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
   const hasImage = Boolean(item.imageUrl && failedImageUrl !== item.imageUrl);
   const isSelected = mode === 'select' && props.selected;
   const classes = [
-    'flex h-[221px] min-w-0 w-full flex-col overflow-hidden rounded-[14px] bg-white text-left',
+    'flex h-[221px] min-w-0 w-full flex-col overflow-hidden rounded-[14px] bg-white text-left text-black',
     mode !== 'display' && 'cursor-pointer',
     className,
   ]
@@ -28,30 +28,28 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
 
   const content = (
     <>
-      <div className="relative h-[155px] w-full shrink-0 overflow-hidden rounded-[12px] border-2 border-green bg-[#f6f7f8]">
-        {hasImage ? (
+      <div
+        className={`relative h-[155px] w-full shrink-0 overflow-hidden rounded-[12px] border-2 bg-gray/12 ${isSelected ? 'border-green' : 'border-transparent'}`}
+      >
+        {hasImage && (
           <img
             src={item.imageUrl ?? undefined}
             alt={item.name}
             className="h-full w-full object-contain"
             onError={() => setFailedImageUrl(item.imageUrl ?? null)}
           />
-        ) : (
-          <span className="absolute top-[99px] right-[8px] left-[8px] text-center text-[10px] text-[#70737a]">
-            이미지 슬롯
-          </span>
         )}
         {isSelected && (
           <span className="absolute top-[4px] right-[4px] flex size-[30px] items-center justify-center rounded-full bg-green">
-            <img src={selectedCheck} alt="" className="size-[20px]" />
+            <Icon name="check" size={20} />
           </span>
         )}
       </div>
       <div className="flex h-[66px] w-full min-w-0 flex-col gap-[4px] overflow-hidden bg-white px-[4px] pt-[9px]">
-        <span className="block w-full truncate text-body2-ko text-[#28272e]" title={item.name}>
+        <span className="block w-full truncate text-body2-ko" title={item.name}>
           {item.name}
         </span>
-        <span className="block w-full truncate text-caption-ko text-[#70737a]">
+        <span className="block w-full truncate text-caption-ko text-black/60">
           {getClothingCategoryLabel(item.classification.category)}
         </span>
       </div>
@@ -63,11 +61,7 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
     <button
       type="button"
       className={classes}
-      aria-label={
-        mode === 'select'
-          ? `${item.name} ${isSelected ? '선택 해제' : '선택'}`
-          : `${item.name} 상세 보기`
-      }
+      aria-label={mode === 'select' ? `${item.name} 선택` : `${item.name} 상세 보기`}
       aria-pressed={mode === 'select' ? isSelected : undefined}
       onClick={() => {
         if (props.mode === 'select') props.onToggleSelect(item.id);

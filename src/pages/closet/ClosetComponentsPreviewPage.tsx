@@ -11,10 +11,7 @@ export default function ClosetComponentsPreviewPage() {
   const [isShirtSelected, setIsShirtSelected] = useState(true);
   const [isHatSelected, setIsHatSelected] = useState(false);
   const [filter, setFilter] = useState<ClothingCategoryFilter>({ kind: 'all' });
-  const [classification, setClassification] = useState<ClothingClassification>({
-    category: 'top',
-    subcategory: 'shirt',
-  });
+  const [classification, setClassification] = useState<ClothingClassification | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [lastEvent, setLastEvent] = useState('');
@@ -45,19 +42,25 @@ export default function ClosetComponentsPreviewPage() {
             item={PREVIEW_CLOTHING_ITEMS.shirt}
             mode="select"
             selected={isShirtSelected}
-            onToggleSelect={() => setIsShirtSelected((value) => !value)}
+            onToggleSelect={(id) => {
+              setIsShirtSelected((value) => !value);
+              setLastEvent(`선택 전환: ${id}`);
+            }}
           />
           <ClosetItemCard
             item={PREVIEW_CLOTHING_ITEMS.hat}
             mode="select"
             selected={isHatSelected}
-            onToggleSelect={() => setIsHatSelected((value) => !value)}
+            onToggleSelect={(id) => {
+              setIsHatSelected((value) => !value);
+              setLastEvent(`선택 전환: ${id}`);
+            }}
           />
         </div>
-        <p className="mt-5 mb-2 text-caption-ko">Display · 이미지 없음</p>
+        <p className="mt-5 mb-2 text-caption-ko">Display · 이미지 없음 / 로딩 실패</p>
         <div className="grid grid-cols-2 gap-3">
           <ClosetItemCard item={PREVIEW_CLOTHING_ITEMS.missingImage} mode="display" />
-          <ClosetItemCard item={PREVIEW_CLOTHING_ITEMS.hat} mode="display" />
+          <ClosetItemCard item={PREVIEW_CLOTHING_ITEMS.brokenImage} mode="display" />
         </div>
       </section>
 
@@ -67,7 +70,7 @@ export default function ClosetComponentsPreviewPage() {
         <CategoryFilterTrigger value={filter} onOpen={() => setIsFilterOpen(true)} />
         <p className="mt-5 mb-2 text-caption-ko">Edit · 적용하기 전까지 확정값 유지</p>
         <CategoryFilterTrigger
-          value={{ kind: 'subcategory', classification }}
+          value={classification ? { kind: 'subcategory', classification } : { kind: 'all' }}
           onOpen={() => setIsEditOpen(true)}
         />
         <p className="mt-5 mb-2 text-caption-ko">Disabled · 열기 불가</p>

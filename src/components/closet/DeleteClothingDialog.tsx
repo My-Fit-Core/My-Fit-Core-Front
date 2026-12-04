@@ -39,7 +39,7 @@ export default function DeleteClothingDialog({ onClose, onDelete }: DeleteClothi
         const { clientX, clientY } = event;
         if (clientX < left || clientX > right || clientY < top || clientY > bottom) onClose();
       }}
-      className="fixed inset-0 m-auto w-[calc(100%-48px)] max-w-[327px] rounded-[20px] border-0 bg-white text-center text-[#2b2b33] backdrop:bg-[#262630]/32"
+      className="fixed inset-0 m-auto w-[calc(100%-48px)] max-w-[327px] rounded-[20px] border-0 bg-white text-center text-black backdrop:bg-[#262630]/32"
     >
       <div className="flex min-h-[267px] flex-col px-5 pt-16 pb-6">
         <h2 id="delete-clothing-title" className="text-subheading1-ko">
@@ -47,7 +47,7 @@ export default function DeleteClothingDialog({ onClose, onDelete }: DeleteClothi
         </h2>
         <p
           id="delete-clothing-description"
-          className="mx-auto mt-6 max-w-40 text-body2-ko text-[#7d808c]"
+          className="mx-auto mt-6 max-w-40 text-body2-ko text-black/60"
         >
           삭제하면 옷장에서 이 옷이 사라져요.
         </p>

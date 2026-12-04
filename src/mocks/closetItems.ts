@@ -1,4 +1,7 @@
+import blackSlacksImage from '@/assets/images/closet-preview-black-slacks.png';
+import creamCardiganImage from '@/assets/images/closet-preview-cream-cardigan.png';
 import shirtImage from '@/assets/images/closet-preview-shirt.png';
+import wideDenimImage from '@/assets/images/closet-preview-wide-denim.png';
 import { CLOTHING_CATEGORIES, isClothingClassification } from '@/constants/clothingCategories';
 import type { ClothingItem } from '@/types/clothing';
 
@@ -15,16 +18,19 @@ let closetItems: ClothingItem[] = [
   {
     id: 'mock-wide-denim',
     name: '와이드 데님',
+    imageUrl: wideDenimImage,
     classification: { category: 'bottom', subcategory: 'jeans' },
   },
   {
     id: 'mock-cream-cardigan',
     name: '크림 가디건',
+    imageUrl: creamCardiganImage,
     classification: { category: 'outerwear', subcategory: 'cardigan' },
   },
   {
     id: 'mock-black-slacks',
     name: '블랙 슬랙스',
+    imageUrl: blackSlacksImage,
     classification: { category: 'bottom', subcategory: 'slacks' },
   },
 ];
