@@ -6,6 +6,8 @@ import CalendarDayPage from '@/pages/calendar/CalendarDayPage';
 import CalendarPage from '@/pages/calendar/CalendarPage';
 import CalendarRecordPage from '@/pages/calendar/CalendarRecordPage';
 import ClosetAddPage from '@/pages/closet/ClosetAddPage';
+import ClosetDetailPage from '@/pages/closet/ClosetDetailPage';
+import ClosetEditPage from '@/pages/closet/ClosetEditPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
 import ClosetRegistrationLayout from '@/pages/closet/ClosetRegistrationLayout';
 import ClosetReviewPage from '@/pages/closet/ClosetReviewPage';
@@ -74,6 +76,8 @@ export function AppRoutes() {
           <Route path="/closet/add" element={<ClosetAddPage />} />
           <Route path="/closet/review" element={<ClosetReviewPage />} />
         </Route>
+        <Route path="/closet/:itemId" element={<ClosetDetailPage />} />
+        <Route path="/closet/:itemId/edit" element={<ClosetEditPage />} />
 
         {/* NavBar 있음 (MainLayout: + NavBar + 아래 여백 90) */}
         <Route element={<MainLayout />}>

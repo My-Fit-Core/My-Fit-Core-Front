@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import mascot from '@/assets/images/closet-empty-mascot.png';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import CategoryFilterTrigger from '@/components/closet/CategoryFilterTrigger';
@@ -8,13 +8,28 @@ import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import Icon from '@/components/common/Icon';
 import { useHeader } from '@/components/layout/HeaderContext';
 import {
+  CLOTHING_CATEGORY_IDS,
   getClothingCategoryLabel,
   getClothingSubcategoryLabel,
+  isClothingClassification,
 } from '@/constants/clothingCategories';
 import { getClosetItems } from '@/mocks/closetItems';
 import type { ClothingCategoryFilter, ClothingClassification } from '@/types/clothing';
 
 const ADD_CLOTHING_PATH = '/closet/add';
+
+function getCategoryFilter(searchParams: URLSearchParams): ClothingCategoryFilter {
+  const category = CLOTHING_CATEGORY_IDS.find((id) => id === searchParams.get('category'));
+  if (!category) return { kind: 'all' };
+
+  const subcategory = searchParams.get('subcategory');
+  if (subcategory === null) return { kind: 'category', category };
+
+  const classification = { category, subcategory };
+  return isClothingClassification(classification)
+    ? { kind: 'subcategory', classification }
+    : { kind: 'all' };
+}
 
 function matchesFilter(classification: ClothingClassification, filter: ClothingCategoryFilter) {
   switch (filter.kind) {
@@ -32,9 +47,10 @@ function matchesFilter(classification: ClothingClassification, filter: ClothingC
 
 export default function ClosetPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   useHeader({ type: 'hidden' });
   const [items] = useState(getClosetItems);
-  const [filter, setFilter] = useState<ClothingCategoryFilter>({ kind: 'all' });
+  const filter = getCategoryFilter(searchParams);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const hasItems = items.length > 0;
   const filteredItems = items.filter(({ classification }) => matchesFilter(classification, filter));
@@ -44,6 +60,19 @@ export default function ClosetPage() {
       : filter.kind === 'subcategory'
         ? getClothingSubcategoryLabel(filter.classification)
         : '';
+
+  function setFilter(nextFilter: ClothingCategoryFilter) {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('category');
+    nextParams.delete('subcategory');
+    if (nextFilter.kind === 'category') {
+      nextParams.set('category', nextFilter.category);
+    } else if (nextFilter.kind === 'subcategory') {
+      nextParams.set('category', nextFilter.classification.category);
+      nextParams.set('subcategory', nextFilter.classification.subcategory);
+    }
+    setSearchParams(nextParams, { replace: true });
+  }
 
   return (
     <main className="w-full pt-[100px] pb-4 text-black">
@@ -87,7 +116,13 @@ export default function ClosetPage() {
             <ul aria-label="내 옷 목록" className="mt-[14px] grid grid-cols-2 gap-x-3 gap-y-[14px]">
               {filteredItems.map((item) => (
                 <li key={item.id} className="min-w-0">
-                  <ClosetItemCard item={item} mode="display" />
+                  <ClosetItemCard
+                    item={item}
+                    mode="browse"
+                    onOpen={(id) =>
+                      navigate(`/closet/${encodeURIComponent(id)}`, { state: { fromCloset: true } })
+                    }
+                  />
                 </li>
               ))}
             </ul>

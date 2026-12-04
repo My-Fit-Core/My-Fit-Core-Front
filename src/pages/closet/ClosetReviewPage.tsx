@@ -72,6 +72,7 @@ function ReviewForm({
   items,
   setItems,
   failFirstSave,
+  originalPhoto,
   onBack,
   onFinish,
 }: {
@@ -79,6 +80,7 @@ function ReviewForm({
   items: ReviewItem[];
   setItems: (update: (items: ReviewItem[]) => ReviewItem[]) => void;
   failFirstSave: boolean;
+  originalPhoto: File;
   onBack: () => void;
   onFinish: () => void;
 }) {
@@ -125,6 +127,7 @@ function ReviewForm({
         id,
         name,
         imageUrl,
+        originalPhoto,
         classification,
         ...(CLOTHING_CATEGORIES[classification.category].supportsThickness && { thickness }),
       });
@@ -264,6 +267,7 @@ export default function ClosetReviewPage() {
         )
       }
       failFirstSave={failFirstSave}
+      originalPhoto={photo.file}
       onBack={() => {
         if (fromCloset === true) navigate(-1);
         else navigate(addPath, { replace: true });

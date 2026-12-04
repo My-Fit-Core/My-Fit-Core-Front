@@ -10,12 +10,10 @@ import type { IconName } from '@/components/common/Icon';
 export type HeaderType = 'logo' | 'title' | 'back-only' | 'hidden';
 
 export type HeaderRightAction = {
-  /** 공통 Icon 이름 */
-  icon: IconName;
-  /** 화면 읽기용 이름 (예: '삭제') */
+  /** 아이콘의 화면 읽기용 이름 또는 화면에 표시할 텍스트 */
   label: string;
   onClick: () => void;
-};
+} & ({ icon: IconName; variant?: never } | { icon?: never; variant: 'destructive-text' });
 
 export type HeaderOptions = {
   type?: HeaderType;
@@ -57,6 +55,7 @@ export function useHeader(options: HeaderOptions): void {
   const rightMode = options.right === null ? 'none' : options.right ? 'custom' : 'default';
   const rightIcon = options.right?.icon;
   const rightLabel = options.right?.label;
+  const rightVariant = options.right?.variant;
 
   /* 화면이 그려지기 전에 적용해서 기본 헤더가 잠깐 보이는 깜빡임을 막는다 */
   useLayoutEffect(() => {
@@ -69,10 +68,25 @@ export function useHeader(options: HeaderOptions): void {
       right:
         rightMode === 'none'
           ? null
-          : rightMode === 'custom' && rightIcon && rightLabel
-            ? { icon: rightIcon, label: rightLabel, onClick: () => latest.current.right?.onClick() }
+          : rightLabel && (rightIcon || rightVariant)
+            ? {
+                ...(rightIcon ? { icon: rightIcon } : { variant: 'destructive-text' }),
+                label: rightLabel,
+                onClick: () => latest.current.right?.onClick(),
+              }
             : undefined,
     });
     return () => setOptions({});
-  }, [setOptions, type, title, backTo, showBack, hasOnBack, rightMode, rightIcon, rightLabel]);
+  }, [
+    setOptions,
+    type,
+    title,
+    backTo,
+    showBack,
+    hasOnBack,
+    rightMode,
+    rightIcon,
+    rightLabel,
+    rightVariant,
+  ]);
 }
