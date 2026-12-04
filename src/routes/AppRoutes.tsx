@@ -8,6 +8,9 @@ import CalendarRecordPage from '@/pages/calendar/CalendarRecordPage';
 import ClosetAddPage from '@/pages/closet/ClosetAddPage';
 import ClosetPage from '@/pages/closet/ClosetPage';
 import FeedPage from '@/pages/feed/FeedPage';
+import FeedPostPage from '@/pages/feed/FeedPostPage';
+import FeedUploadPage from '@/pages/feed/FeedUploadPage';
+import FollowWearPage from '@/pages/feed/FollowWearPage';
 import HomePage from '@/pages/home/HomePage';
 import LoginPage from '@/pages/login/LoginPage';
 import ArchivePage from '@/pages/mypage/ArchivePage';
@@ -78,6 +81,9 @@ export function AppRoutes() {
           <Route path="/stylemixer/folders/new" element={<FolderCreatePage />} />
           <Route path="/stylemixer/folders/:folderId" element={<FolderDetailPage />} />
           <Route path="/feed" element={<FeedPage />} />
+          <Route path="/feed/new" element={<FeedUploadPage />} />
+          <Route path="/feed/:postId" element={<FeedPostPage />} />
+          <Route path="/feed/:postId/follow" element={<FollowWearPage />} />
         </Route>
       </Route>
 

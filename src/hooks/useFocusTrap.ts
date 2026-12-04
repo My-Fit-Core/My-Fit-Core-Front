@@ -15,7 +15,11 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     if (!active || !container) return;
 
     const previous = document.activeElement as HTMLElement | null;
-    const focusables = () => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE));
+    /* 화면에 없는 요소(숨긴 파일 입력칸 등)는 포커스를 받을 수 없어서 뺀다 (PR #47 리뷰) */
+    const focusables = () =>
+      Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (element) => element.getClientRects().length > 0,
+      );
     focusables()[0]?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
