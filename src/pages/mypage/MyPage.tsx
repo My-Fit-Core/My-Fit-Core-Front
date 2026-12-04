@@ -32,11 +32,11 @@ export default function MyPage() {
       <main className="min-w-0 flex-1 pb-[max(24px,env(safe-area-inset-bottom,0px))] pt-2">
         <Link
           to="/mypage/profile"
-          className="flex h-[126px] items-center gap-[14px] rounded-[18px] bg-pink/20 p-4"
+          className="flex min-h-[126px] items-center gap-[14px] rounded-[18px] bg-pink/20 p-4"
         >
           <ProfileAvatar src={profile.avatarUrl} size={60} />
           <span className="flex min-w-0 flex-1 flex-col gap-[5px]">
-            <strong className="truncate text-subheading1-ko font-bold text-black">
+            <strong className="text-subheading1-ko font-bold wrap-anywhere text-black">
               {profile.nickname}
             </strong>
             <span className="truncate text-caption-ko text-black">

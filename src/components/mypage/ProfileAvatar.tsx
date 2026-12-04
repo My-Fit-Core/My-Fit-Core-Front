@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from '@/components/common/Icon';
 
-type ProfileAvatarProps = { src: string | null; size: 60 | 84 };
+type ProfileAvatarProps = { src: string | null; size: 60 | 84 | 88 };
 
 export default function ProfileAvatar({ src, size }: ProfileAvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
