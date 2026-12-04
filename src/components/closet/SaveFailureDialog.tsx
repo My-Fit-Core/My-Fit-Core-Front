@@ -23,12 +23,12 @@ export default function SaveFailureDialog({ onClose, onRetry }: SaveFailureDialo
         event.preventDefault();
         onClose();
       }}
-      className="fixed inset-0 m-auto w-[calc(100%-48px)] max-w-[327px] rounded-[20px] border-0 bg-white px-5 pt-12 pb-6 text-center text-[#30303b] backdrop:bg-[#262630]/32"
+      className="fixed inset-0 m-auto w-[calc(100%-48px)] max-w-[327px] rounded-[20px] border-0 bg-white px-5 pt-12 pb-6 text-center text-black backdrop:bg-[#262630]/32"
     >
       <h2 id="save-failed-title" className="text-subheading1-ko">
         옷장에 저장하지 못했어요
       </h2>
-      <p id="save-failed-description" className="mt-8 text-body2-ko text-[#70737d]">
+      <p id="save-failed-description" className="mt-8 text-body2-ko text-black/60">
         다시 저장하거나 검수 목록으로
         <br /> 돌아갈 수 있어요.
       </p>

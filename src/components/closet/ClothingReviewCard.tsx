@@ -1,5 +1,5 @@
-import excludeIcon from '@/assets/images/closet/review-exclude.svg';
 import editIcon from '@/assets/images/closet/review-edit.svg';
+import Icon from '@/components/common/Icon';
 import type { ClothingThickness } from '@/types/clothing';
 
 const THICKNESS_OPTIONS = ['얇음', '보통', '두꺼움'] as const;
@@ -24,7 +24,7 @@ export default function ClothingReviewCard({
   onThicknessChange,
 }: ClothingReviewCardProps) {
   return (
-    <li className="relative min-w-0 overflow-hidden rounded-[14px] border border-[#e8e8ed] bg-white">
+    <li className="relative min-w-0 overflow-hidden rounded-[14px] border border-gray/30 bg-white">
       <img
         src={imageUrl}
         alt=""
@@ -34,15 +34,17 @@ export default function ClothingReviewCard({
         type="button"
         aria-label={`${name} 제외`}
         onClick={onExclude}
-        className="absolute top-1 right-0.5"
+        className="absolute top-1 right-0.5 grid size-11 place-items-center"
       >
-        <img src={excludeIcon} alt="" width={44} height={44} />
+        <span className="grid size-8 place-items-center rounded-full border border-gray/40 bg-white">
+          <Icon name="delete" size={18} />
+        </span>
       </button>
       <div className="relative flex min-h-[66px] flex-col gap-1 pt-[9px] pr-11 pl-1">
-        <span title={name} className="truncate text-body2-ko text-[#28272e]">
+        <span title={name} className="truncate text-body2-ko text-black">
           {name}
         </span>
-        <span className="text-caption-ko break-keep text-[#70737a]">{categoryLabel}</span>
+        <span className="text-caption-ko break-keep text-black/60">{categoryLabel}</span>
         <button
           type="button"
           aria-label={`${name} 카테고리 수정`}
@@ -54,7 +56,7 @@ export default function ClothingReviewCard({
       </div>
       {thickness && (
         <fieldset className="min-w-0 px-1 pb-[9px]">
-          <legend className="text-[11px] text-[#757580]">두께</legend>
+          <legend className="text-caption-ko text-black/60">두께</legend>
           <div className="mt-1 flex flex-wrap items-center gap-0.5 min-[360px]:gap-1">
             {THICKNESS_OPTIONS.map((value) => (
               <button

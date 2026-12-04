@@ -1,4 +1,3 @@
-import categoryFilterIcon from '@/assets/icons/closet-category-filter.svg';
 import Icon from '@/components/common/Icon';
 import {
   getClothingCategoryLabel,
@@ -31,17 +30,15 @@ export default function CategoryFilterTrigger({
       disabled={disabled}
       onClick={onOpen}
       className={[
-        'flex h-[48px] w-full min-w-0 items-center gap-[8px] rounded-[12px] border border-[#e3e3e8] bg-white px-[14px] text-left disabled:cursor-not-allowed disabled:opacity-40',
+        'flex h-[48px] w-full min-w-0 items-center gap-[8px] rounded-[12px] border border-gray/40 bg-white px-[14px] text-left text-black disabled:cursor-not-allowed disabled:opacity-40',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <img src={categoryFilterIcon} alt="" className="size-[20px] shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-body2-ko text-[#28272e]">
-        {getFilterLabel(value)}
-      </span>
-      <Icon name="prev" size={24} className="shrink-0 -rotate-90 text-[#28272e]" />
+      <Icon name="closet" size={20} className="shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-body2-ko">{getFilterLabel(value)}</span>
+      <Icon name="prev" size={24} className="shrink-0 -rotate-90" />
     </button>
   );
 }

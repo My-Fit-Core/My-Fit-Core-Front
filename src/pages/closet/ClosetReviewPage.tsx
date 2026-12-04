@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import ClothingReviewCard from '@/components/closet/ClothingReviewCard';
 import SaveFailureDialog from '@/components/closet/SaveFailureDialog';
 import Button from '@/components/common/Button';
-import Icon from '@/components/common/Icon';
+import { useHeader } from '@/components/layout/HeaderContext';
 import {
   CLOTHING_CATEGORIES,
   CLOTHING_CATEGORY_IDS,
@@ -14,6 +14,11 @@ import {
 import { addClosetItems } from '@/mocks/closetItems';
 import type { DetectedItem } from '@/mocks/closetPhotoAnalysis';
 import type { ClothingClassification, ClothingItem, ClothingThickness } from '@/types/clothing';
+import {
+  completedRegistrationKeys,
+  type ClosetRegistrationContext,
+  type RegistrationEntryState,
+} from './closetRegistration';
 
 type ReviewItem = Omit<DetectedItem, 'classification'> & {
   classification: ClothingClassification | null;
@@ -70,11 +75,14 @@ function readReviewItems(state: unknown): ReviewItem[] {
 function ReviewForm({
   initialItems,
   failFirstSave,
+  onBack,
+  onFinish,
 }: {
   initialItems: ReviewItem[];
   failFirstSave: boolean;
+  onBack: () => void;
+  onFinish: () => void;
 }) {
-  const navigate = useNavigate();
   const [items, setItems] = useState(initialItems);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle');
@@ -84,6 +92,13 @@ function ReviewForm({
   const canSave = items.length > 0 && items.every((item) => item.classification !== null);
   const showSaveProgress = saveState !== 'idle';
   const isSaving = saveState === 'saving';
+
+  useHeader({
+    type: 'back-only',
+    showBack: !isSaving,
+    onBack,
+    right: isSaving ? null : { icon: 'delete', label: '검수 취소', onClick: onFinish },
+  });
 
   useEffect(
     () => () => {
@@ -126,44 +141,24 @@ function ReviewForm({
         setSaveState('failed');
         return;
       }
-      navigate('/closet', { replace: true });
+      onFinish();
     }, 650);
   }
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-[480px] flex-col bg-white px-5 pt-[max(48px,env(safe-area-inset-top))] pb-[max(32px,env(safe-area-inset-bottom))] text-[#27272c]">
-      <header>
-        <div className="-mx-2.5 flex justify-between">
-          <button
-            type="button"
-            aria-label="사진 선택으로 돌아가기"
-            disabled={isSaving}
-            onClick={() => navigate('/closet/add', { replace: true })}
-            className="grid size-11 place-items-center"
-          >
-            <Icon name="prev" />
-          </button>
-          <button
-            type="button"
-            aria-label="검수 취소"
-            disabled={isSaving}
-            onClick={() => navigate('/closet', { replace: true })}
-            className="grid size-11 place-items-center"
-          >
-            <Icon name="delete" />
-          </button>
-        </div>
+    <main className="flex h-[calc(100dvh-100px)] min-h-[350px] w-full flex-col bg-white pb-[max(32px,env(safe-area-inset-bottom))] text-black">
+      <div>
         <h1 className="mt-1 text-subheading1-ko">
           {items.length === initialItems.length && saveState === 'idle'
             ? `${items.length}벌의 옷을 찾았어요`
             : `저장할 옷 ${items.length}벌`}
         </h1>
-        <p className="mt-2.5 text-caption-ko text-[#70737d]">
+        <p className="mt-2.5 text-caption-ko text-black/60">
           {showSaveProgress
             ? `선택한 ${items.length}벌을 내 옷장에 저장하고 있어요`
             : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'}
         </p>
-      </header>
+      </div>
       <fieldset
         disabled={isSaving}
         className="mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
@@ -194,7 +189,7 @@ function ReviewForm({
         </ul>
       </fieldset>
       <footer className="pt-1">
-        <p aria-live="polite" className="mb-2 text-caption-ko text-[#70737d]">
+        <p aria-live="polite" className="mb-2 text-caption-ko text-black/60">
           {!items.length
             ? '저장할 옷이 없어요'
             : !canSave
@@ -226,18 +221,50 @@ function ReviewForm({
   );
 }
 
+function ReturnToPreviousPhoto() {
+  const navigate = useNavigate();
+  const redirected = useRef(false);
+  useEffect(() => {
+    if (redirected.current) return;
+    redirected.current = true;
+    navigate(-1);
+  }, [navigate]);
+  return null;
+}
+
 export default function ClosetReviewPage() {
   const location = useLocation();
-  const navigationType = useNavigationType();
+  const navigate = useNavigate();
+  const { photo, analysisId } = useOutletContext<ClosetRegistrationContext>();
+  const { fromCloset, addKey } = (location.state as RegistrationEntryState | null) ?? {};
   const initialItems = readReviewItems(location.state);
-  // 브라우저가 새로고침 후 복원한 history.state로 지난 분석을 다시 저장하지 않는다.
-  if (navigationType === 'POP' || !initialItems.length)
-    return <Navigate to="/closet/add" replace />;
+  const failFirstSave = new URLSearchParams(location.search).get('mock') === 'save-error';
+  const addPath = failFirstSave ? '/closet/add?mock=save-error' : '/closet/add';
+  if (!photo || !analysisId || analysisId !== initialItems[0]?.id) {
+    // A restored review entry already has its photo entry behind it.
+    return fromCloset === true && addKey ? (
+      <ReturnToPreviousPhoto />
+    ) : (
+      <Navigate to={addPath} replace />
+    );
+  }
+
   return (
     <ReviewForm
       key={location.key}
       initialItems={initialItems}
-      failFirstSave={new URLSearchParams(location.search).get('mock') === 'save-error'}
+      failFirstSave={failFirstSave}
+      onBack={() => {
+        if (fromCloset === true) navigate(-1);
+        else navigate(addPath, { replace: true });
+      }}
+      onFinish={() => {
+        completedRegistrationKeys.add(location.key);
+        if (addKey) completedRegistrationKeys.add(addKey);
+        // In-app history holds closet → add → review. Return to the existing closet entry.
+        if (fromCloset === true) navigate(-2);
+        else navigate('/closet', { replace: true });
+      }}
     />
   );
 }
