@@ -89,9 +89,17 @@ export default function Header() {
             type="button"
             aria-label={options.right.label}
             onClick={options.right.onClick}
-            className={`${ICON_BUTTON} -mr-[10px] ml-auto`}
+            className={`-mr-[10px] ml-auto ${
+              options.right.variant === 'destructive-text'
+                ? 'flex min-h-11 min-w-11 shrink-0 items-center justify-end pr-2.5 text-xs leading-[17px] font-medium text-[#a35261]'
+                : ICON_BUTTON
+            }`}
           >
-            <Icon name={options.right.icon} />
+            {options.right.icon ? (
+              <Icon name={options.right.icon} />
+            ) : (
+              <span className="-translate-y-1">{options.right.label}</span>
+            )}
           </button>
         )}
       </div>

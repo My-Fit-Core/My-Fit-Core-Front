@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import CategoryFilterTrigger from '@/components/closet/CategoryFilterTrigger';
@@ -8,10 +8,10 @@ import Button from '@/components/common/Button';
 import StyleTag from '@/components/common/StyleTag';
 import TextField from '@/components/common/TextField';
 import { CLOTHING_CATEGORIES, isClothingClassification } from '@/constants/clothingCategories';
+import { CLOTHING_THICKNESS_OPTIONS } from '@/constants/clothingThickness';
 import { getClosetItemById, updateClosetItem } from '@/mocks/closetItems';
 import type { ClothingItem, ClothingThickness } from '@/types/clothing';
 
-const THICKNESS_OPTIONS: ClothingThickness[] = ['얇음', '보통', '두꺼움'];
 const FIELD_LABEL = 'text-body2-ko text-black/60';
 
 function ClothingEditForm({ item }: { item: ClothingItem }) {
@@ -20,9 +20,10 @@ function ClothingEditForm({ item }: { item: ClothingItem }) {
   const fromDetail = state?.fromDetail === true;
   const [name, setName] = useState(item.name);
   const [classification, setClassification] = useState(item.classification);
-  const [thickness, setThickness] = useState<ClothingThickness>(item.thickness ?? '보통');
+  const [thickness, setThickness] = useState<ClothingThickness | undefined>(item.thickness);
   const [memo, setMemo] = useState(item.memo ?? '');
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const hasSaved = useRef(false);
   const supportsThickness = CLOTHING_CATEGORIES[classification.category].supportsThickness;
   const canSave = Boolean(name.trim()) && isClothingClassification(classification);
   const detailPath = `/closet/${encodeURIComponent(item.id)}`;
@@ -34,8 +35,9 @@ function ClothingEditForm({ item }: { item: ClothingItem }) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSave) return;
+    if (!canSave || hasSaved.current) return;
     if (updateClosetItem(item.id, { name, classification, thickness, memo })) {
+      hasSaved.current = true;
       returnToDetail();
     }
   }
@@ -72,7 +74,7 @@ function ClothingEditForm({ item }: { item: ClothingItem }) {
             <fieldset className="min-w-0">
               <legend className={FIELD_LABEL}>두께</legend>
               <div className="mt-2 flex flex-wrap gap-2">
-                {THICKNESS_OPTIONS.map((option) => (
+                {CLOTHING_THICKNESS_OPTIONS.map((option) => (
                   <StyleTag
                     key={option}
                     type="pill"

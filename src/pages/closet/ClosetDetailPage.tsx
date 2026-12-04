@@ -38,7 +38,7 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
       header={{
         type: 'back-only',
         onBack: returnToCloset,
-        right: { icon: 'delete', label: '삭제', onClick: () => setIsDeleting(true) },
+        right: { variant: 'destructive-text', label: '삭제', onClick: () => setIsDeleting(true) },
       }}
     >
       <h1 className="sr-only">의류 상세 정보</h1>

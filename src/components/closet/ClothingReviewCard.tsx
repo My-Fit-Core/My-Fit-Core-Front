@@ -1,8 +1,7 @@
 import editIcon from '@/assets/images/closet/review-edit.svg';
 import Icon from '@/components/common/Icon';
+import { CLOTHING_THICKNESS_OPTIONS } from '@/constants/clothingThickness';
 import type { ClothingThickness } from '@/types/clothing';
-
-const THICKNESS_OPTIONS = ['얇음', '보통', '두꺼움'] as const;
 
 type ClothingReviewCardProps = {
   name: string;
@@ -58,7 +57,7 @@ export default function ClothingReviewCard({
         <fieldset className="min-w-0 px-1 pb-[9px]">
           <legend className="text-caption-ko text-black/60">두께</legend>
           <div className="grid grid-cols-3 gap-0.5 min-[360px]:gap-1">
-            {THICKNESS_OPTIONS.map((value) => (
+            {CLOTHING_THICKNESS_OPTIONS.map((value) => (
               <button
                 key={value}
                 type="button"
