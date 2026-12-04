@@ -31,7 +31,7 @@ export function getDiagnosisCards(): Promise<CodiImage[]> {
 
 /**
  * 고른 코디(3~5장)로 진단 요청 (예정 API: POST /onboarding/diagnosis).
- * 지금은 고정 결과: 대표 casual, 보조 minimal·y2k, 추천 코디 9장(사진 없음)
+ * 지금은 고정 결과: 대표 casual, 보조 minimal·y2k_vintage,추천 코디 9장(사진 없음)
  */
 export function requestPursuitDiagnosis(
   selectedCardIds: string[],
@@ -39,7 +39,7 @@ export function requestPursuitDiagnosis(
   void selectedCardIds;
   return delay({
     primaryStyle: 'casual',
-    secondaryStyles: ['minimal', 'y2k'],
+    secondaryStyles: ['minimal', 'y2k_vintage'],
     recommendations: Array.from({ length: 9 }, (_, i) => ({ id: `rec-${i + 1}` })),
   });
 }

@@ -61,10 +61,11 @@ export default function HomePage() {
       <WeatherBar weather={weather} className="mt-[11px]" />
 
       <p className="mt-[19px] text-body1-ko text-black">오늘은 어떤 스타일로 입을까요?</p>
+      {/* 항상 한 줄. 넘치면 옆으로 밀어서 보기 */}
       <div
         role="group"
         aria-label="추천받을 스타일"
-        className="mt-[22px] flex flex-wrap gap-[20px]"
+        className="mt-[22px] flex gap-[20px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {styles.map((style) => (
           <StyleTag
