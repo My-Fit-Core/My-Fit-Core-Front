@@ -19,7 +19,7 @@ const STYLE_ROWS: PursuitStyleId[][] = [
   ['feminine', 'vintage_layered'],
 ];
 
-/** 캘린더 기록 저장 후 "네"로 넘어올 때 함께 오는 사진 */
+/** 피드의 등록 방법 창에서 고른 사진, 또는 캘린더 기록 저장 후 "네"로 넘어올 때 함께 오는 사진 */
 type UploadState = { photoUrl?: string } | null;
 
 type Step = 'compose' | 'items' | 'done';
@@ -54,8 +54,11 @@ export default function FeedUploadPage() {
         setImageRatio(image.naturalHeight / image.naturalWidth);
       }
     };
+    /* 새로고침하면 고른 사진 주소가 사라진다 → 등록 방법 창부터 다시 */
     image.onerror = () => {
-      if (active) setImageRatio(undefined);
+      if (!active) return;
+      setImageRatio(undefined);
+      setPhotoUrl(undefined);
     };
     image.src = photoUrl;
     return () => {

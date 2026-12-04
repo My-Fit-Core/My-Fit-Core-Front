@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import FeedFilterBar from '@/components/feed/FeedFilterBar';
 import FolderPickerSheet from '@/components/feed/FolderPickerSheet';
 import PostTile, { type PostTileAction } from '@/components/feed/PostTile';
+import RegistrationSheet from '@/components/feed/RegistrationSheet';
 import Icon from '@/components/common/Icon';
 import { getFeedPosts, setPostLiked, setPostSaved } from '@/mocks/feed';
 import { addPostToFolder, removePostFromFolders, type StyleFolder } from '@/mocks/styleFolders';
@@ -33,6 +34,8 @@ export default function FeedPage() {
   const [lastAction, setLastAction] = useState<PostTileAction | null>(null);
   /* 폴더 고르는 창을 띄운 게시물 */
   const [pickerPost, setPickerPost] = useState<FeedPost | null>(null);
+  /* 등록 방법 창. 피드 위에 띄워야 닫을 때 + 버튼으로 포커스가 돌아온다 (PR #47 리뷰) */
+  const [registering, setRegistering] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -102,13 +105,18 @@ export default function FeedPage() {
             }}
           />
         </div>
-        <Link
-          to="/feed/new"
+        <button
+          type="button"
           aria-label="게시물 올리기"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setActiveId(null);
+            setRegistering(true);
+          }}
           className="-m-[10px] flex size-[44px] shrink-0 items-center justify-center"
         >
           <Icon name="add" />
-        </Link>
+        </button>
       </div>
 
       {posts === null && <p className="sr-only">게시물을 불러오는 중</p>}
@@ -150,6 +158,13 @@ export default function FeedPage() {
 
       {pickerPost && (
         <FolderPickerSheet onPick={handlePickFolder} onClose={() => setPickerPost(null)} />
+      )}
+
+      {registering && (
+        <RegistrationSheet
+          onSelect={(photoUrl) => navigate('/feed/new', { state: { photoUrl } })}
+          onClose={() => setRegistering(false)}
+        />
       )}
     </main>
   );
