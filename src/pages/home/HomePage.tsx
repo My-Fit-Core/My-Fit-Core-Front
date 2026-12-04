@@ -7,6 +7,7 @@ import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getTodayRecommendations, getTodayWeather } from '@/mocks/home';
 import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
 import type { CodiRecommendation, TodayWeather } from '@/types/home';
+import { toDateKey } from '@/utils/calendarDate';
 
 /**
  * 홈 (Issue #42, Figma HOM-001 641:3301 / 선택 시 649:6251)
@@ -46,11 +47,12 @@ export default function HomePage() {
     };
   }, [selectedStyle, recommendations]);
 
-  /* 캘린더 OOTD 등록·스타일믹서 화면이 아직 없어서, 임시로 각 첫 화면으로 고른 코디를 넘긴다 */
+  /* 오늘 날짜 캘린더 기록으로 (코디 사진을 미리 채움) */
   function handleWearToday(codi: CodiRecommendation) {
-    navigate('/calendar', { state: { wearToday: codi } });
+    navigate(`/calendar/${toDateKey(new Date())}/edit`, { state: { wearToday: codi } });
   }
 
+  /* 임시: 스타일믹서 첫 화면으로 고른 코디를 넘긴다 */
   function handleStyleMore(codi: CodiRecommendation) {
     navigate('/stylemixer', { state: { baseCodi: codi } });
   }

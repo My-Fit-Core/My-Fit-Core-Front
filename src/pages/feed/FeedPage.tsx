@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FeedFilterBar from '@/components/feed/FeedFilterBar';
-import FolderPickerSheet from '@/components/feed/FolderPickerSheet';
+import FolderPicker from '@/components/feed/FolderPicker';
 import PostTile, { type PostTileAction } from '@/components/feed/PostTile';
 import RegistrationSheet from '@/components/feed/RegistrationSheet';
 import Icon from '@/components/common/Icon';
 import { getFeedPosts, setPostLiked, setPostSaved } from '@/mocks/feed';
-import { addPostToFolder, removePostFromFolders, type StyleFolder } from '@/mocks/styleFolders';
+import { addPostToFolder, removePostFromFolders } from '@/mocks/outfitFolders';
 import type { FeedFilter, FeedPost } from '@/types/feed';
+import type { OutfitFolder } from '@/types/stylemixer';
 
 /** 두 줄 벽돌 배치: 지금까지 더 짧은 줄에 다음 사진을 넣는다 */
 function splitColumns(posts: FeedPost[]): [FeedPost[], FeedPost[]] {
@@ -80,12 +81,12 @@ export default function FeedPage() {
     replacePost(await setPostSaved(post.id, false));
   }
 
-  async function handlePickFolder(folder: StyleFolder) {
+  async function handlePickFolder(folder: OutfitFolder) {
     if (!pickerPost) return;
     const post = pickerPost;
     setPickerPost(null);
     setLastAction('save');
-    await addPostToFolder(folder.id, post.id);
+    await addPostToFolder(folder.id, post);
     replacePost(await setPostSaved(post.id, true));
   }
 
@@ -156,9 +157,7 @@ export default function FeedPage() {
         />
       )}
 
-      {pickerPost && (
-        <FolderPickerSheet onPick={handlePickFolder} onClose={() => setPickerPost(null)} />
-      )}
+      {pickerPost && <FolderPicker onPick={handlePickFolder} onClose={() => setPickerPost(null)} />}
 
       {registering && (
         <RegistrationSheet

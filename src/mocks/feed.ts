@@ -1,3 +1,4 @@
+import { getClosetItems } from '@/mocks/closetItems';
 import type { FeedFilter, FeedItem, FeedPost, FollowWearResult, NewFeedPost } from '@/types/feed';
 
 /*
@@ -39,8 +40,10 @@ const posts: FeedPost[] = [
   items: items(id as string, itemCount as number),
 }));
 
-/* 내 옷장 아이템 (올리기에서 고르는 옷) */
-const myClosetItems: FeedItem[] = Array.from({ length: 8 }, (_, i) => ({ id: `closet-${i + 1}` }));
+/** 내 옷장 옷 (옷장 화면과 같은 Mock) */
+function myClosetItems(): FeedItem[] {
+  return getClosetItems().map(({ id, imageUrl }) => ({ id, imageUrl: imageUrl ?? undefined }));
+}
 
 function findPost(id: string): FeedPost {
   const post = posts.find((p) => p.id === id);
@@ -81,22 +84,23 @@ export function setPostSaved(id: string, saved: boolean): Promise<FeedPost> {
 
 /**
  * 내 옷장으로 따라입기 (예정 API: POST /feed/posts/{postId}/follow-wear)
- * Mock: 아이템이 3개 이상인 게시물은 찾음, 아니면 못 찾음
+ * Mock: 아이템이 3개 이상인 게시물은 내 옷장 앞의 옷 3개를 찾음, 아니면(옷장이 비어도) 못 찾음
  */
 export function requestFollowWear(id: string): Promise<FollowWearResult> {
   const post = posts.find((p) => p.id === id);
   /* 없는 게시물은 거절된 Promise로 돌려줘서 화면의 .catch()에서 처리한다 (PR #47 리뷰) */
   if (!post) return Promise.reject(new Error(`게시물을 찾을 수 없어요: ${id}`));
+  const matched = myClosetItems().slice(0, 3);
   const result: FollowWearResult =
-    post.items.length >= 3
-      ? { status: 'found', items: myClosetItems.slice(0, 3) }
+    post.items.length >= 3 && matched.length > 0
+      ? { status: 'found', items: matched }
       : { status: 'not-found' };
   return delay(result, MATCH_DELAY_MS);
 }
 
 /** 내 옷장 아이템 (예정 API: GET /closet/items — 옷장 화면과 같은 API) */
 export function getMyClosetItems(): Promise<FeedItem[]> {
-  return delay(myClosetItems.map((item) => ({ ...item })));
+  return delay(myClosetItems());
 }
 
 /** 게시물 올리기 (예정 API: POST /feed/posts) */
@@ -113,7 +117,7 @@ export function createFeedPost(input: NewFeedPost): Promise<FeedPost> {
     likeCount: 0,
     liked: false,
     saved: false,
-    items: myClosetItems.filter((item) => input.itemIds.includes(item.id)),
+    items: myClosetItems().filter((item) => input.itemIds.includes(item.id)),
   };
   posts.unshift(post);
   return delay({ ...post });
