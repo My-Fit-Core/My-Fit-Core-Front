@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import Icon from '@/components/common/Icon';
-import { getClothingCategoryLabel } from '@/constants/clothingCategories';
+import {
+  getClothingCategoryLabel,
+  getClothingSubcategoryLabel,
+} from '@/constants/clothingCategories';
 import type { ClothingItem } from '@/types/clothing';
 
-type BaseProps = { item: ClothingItem; className?: string };
+type BaseProps = { item: ClothingItem; className?: string; showSubcategory?: boolean };
 
 export type ClosetItemCardProps = BaseProps &
   (
@@ -14,7 +17,7 @@ export type ClosetItemCardProps = BaseProps &
 
 /** 기본 조회에는 체크가 없고, 착용 선택 모드에서 선택된 카드에만 체크를 표시한다. */
 export default function ClosetItemCard(props: ClosetItemCardProps) {
-  const { item, className, mode = 'browse' } = props;
+  const { item, className, showSubcategory, mode = 'browse' } = props;
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const hasImage = Boolean(item.imageUrl && failedImageUrl !== item.imageUrl);
   const isSelected = mode === 'select' && props.selected;
@@ -51,6 +54,7 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
         </span>
         <span className="block w-full truncate text-caption-ko text-black/60">
           {getClothingCategoryLabel(item.classification.category)}
+          {showSubcategory && ` > ${getClothingSubcategoryLabel(item.classification)}`}
         </span>
       </div>
     </>

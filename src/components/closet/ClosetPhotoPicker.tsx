@@ -1,0 +1,247 @@
+import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { createPortal } from 'react-dom';
+import galleryImage from '@/assets/images/closet/gallery.svg';
+import Button from '@/components/common/Button';
+import Icon from '@/components/common/Icon';
+
+const PHOTO_SOURCES = [
+  { label: '촬영하기', source: 'camera' },
+  { label: '불러오기', source: 'gallery' },
+] as const;
+
+type PhotoSource = (typeof PHOTO_SOURCES)[number]['source'];
+
+type ClosetPhotoPickerProps = {
+  onSelect: (file: File) => void;
+} & (
+  | { inline: true; onClose?: never; onPickerCancel?: never }
+  | { inline?: false; onClose: () => void; onPickerCancel?: () => void }
+);
+
+export default function ClosetPhotoPicker({
+  inline,
+  onClose,
+  onPickerCancel,
+  onSelect,
+}: ClosetPhotoPickerProps) {
+  const id = useId();
+  const [source, setSource] = useState<PhotoSource | null>(null);
+  const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const sourcesTitle = useRef<HTMLHeadingElement>(null);
+  const guideTitle = useRef<HTMLHeadingElement>(null);
+  const sourceButtons = useRef<Partial<Record<PhotoSource, HTMLButtonElement | null>>>({});
+  const lastSourceRef = useRef<PhotoSource>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const isOpen = !inline || source !== null;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    dialog.showModal();
+    document.body.style.overflow = 'hidden';
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen && !inline) return;
+    const previousOption = lastSourceRef.current;
+    const target = source
+      ? guideTitle.current
+      : (previousOption && sourceButtons.current[previousOption]) || sourcesTitle.current;
+    target?.focus({ preventScroll: true });
+  }, [inline, isOpen, source]);
+
+  useEffect(() => {
+    const inputs = [cameraInput.current, galleryInput.current];
+    const handleCancel = () => onPickerCancel?.();
+    for (const input of inputs) input?.addEventListener('cancel', handleCancel);
+    return () => {
+      for (const input of inputs) input?.removeEventListener('cancel', handleCancel);
+    };
+  }, [onPickerCancel]);
+
+  function handleClose() {
+    if (source) setSource(null);
+    else onClose?.();
+  }
+
+  function handleConfirm() {
+    if (!source) return;
+    const input = source === 'camera' ? cameraInput : galleryInput;
+    // Keep the native picker in the confirm button's user activation.
+    input.current?.click();
+    setSource(null);
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) {
+      onPickerCancel?.();
+      return;
+    }
+    if (file.type && !file.type.startsWith('image/')) {
+      setError('이미지 파일을 선택해 주세요');
+      return;
+    }
+    onSelect(file);
+  }
+
+  const SourcesTitle = inline ? 'h1' : 'h2';
+  const sources = (
+    <>
+      <SourcesTitle
+        id={`${id}-sources`}
+        ref={sourcesTitle}
+        tabIndex={-1}
+        className="pr-11 text-subheading1-ko outline-none!"
+      >
+        옷 등록하기
+      </SourcesTitle>
+      <p
+        id={`${id}-prompt`}
+        className={`${inline ? 'mt-3' : 'mt-4'} text-caption-ko text-black/60`}
+      >
+        어떤 방법으로 등록할까요?
+      </p>
+      <div className={`${inline ? 'mt-7' : 'mt-8'} grid gap-3`}>
+        {PHOTO_SOURCES.map(({ label, source: option }) => (
+          <button
+            key={option}
+            ref={(button) => {
+              sourceButtons.current[option] = button;
+            }}
+            type="button"
+            onClick={() => {
+              lastSourceRef.current = option;
+              setError('');
+              setSource(option);
+            }}
+            className="flex min-h-[77px] items-center gap-[11px] rounded-2xl border border-gray/40 bg-gray/10 px-[13px] text-left text-body2-ko text-black"
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pink/60">
+              {option === 'camera' ? (
+                <Icon name="camera" />
+              ) : (
+                <img src={galleryImage} alt="" width={24} height={24} />
+              )}
+            </span>
+            {label}
+            <Icon name="prev" size={18} className="ml-auto rotate-180" />
+          </button>
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="mt-3 text-body2-ko text-[#8b3440]">
+          {error}
+        </p>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {inline && <section className="mt-auto pt-14 pb-13">{sources}</section>}
+      {createPortal(
+        <dialog
+          ref={dialogRef}
+          aria-labelledby={`${id}-${source ? 'guide' : 'sources'}`}
+          aria-describedby={`${id}-${source ? 'instructions' : 'prompt'}`}
+          onCancel={(event) => {
+            // A native file input also emits a bubbling cancel event.
+            if (event.target !== event.currentTarget) return;
+            event.preventDefault();
+            handleClose();
+          }}
+          onClick={(event) => {
+            if (event.target !== event.currentTarget) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (
+              event.clientX < rect.left ||
+              event.clientX > rect.right ||
+              event.clientY < rect.top ||
+              event.clientY > rect.bottom
+            ) {
+              handleClose();
+            }
+          }}
+          className={[
+            'fixed overflow-y-auto overscroll-contain border-0 bg-white p-0 text-black backdrop:bg-black/30',
+            source
+              ? 'm-auto max-h-[calc(100dvh-32px)] w-[min(311px,calc(100%-32px))] max-w-none rounded-[18px]'
+              : 'inset-x-0 top-auto bottom-0 mx-auto my-0 h-[410px] max-h-[calc(100dvh-24px)] w-full max-w-none rounded-t-[24px]',
+          ].join(' ')}
+        >
+          <input
+            ref={cameraInput}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            aria-label="카메라 사진"
+            hidden
+            onChange={handleFileChange}
+          />
+          <input
+            ref={galleryInput}
+            type="file"
+            accept="image/*"
+            aria-label="갤러리 사진"
+            hidden
+            onChange={handleFileChange}
+          />
+          {source ? (
+            <div className="grid gap-4 px-5 pt-7 pb-6 text-center">
+              <h2
+                id={`${id}-guide`}
+                ref={guideTitle}
+                tabIndex={-1}
+                className="text-subheading1-ko outline-none!"
+              >
+                사진을 선택하기 전에
+              </h2>
+              <p id={`${id}-instructions`} className="text-body2-ko break-keep text-black/60">
+                옷이 서로 겹치지 않도록 한 벌씩 펼쳐서 사진을 찍거나, 그렇게 찍은 사진을 골라
+                주세요.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <Button variant="secondary" onClick={handleClose}>
+                  취소
+                </Button>
+                <Button state="selected" aria-pressed={undefined} onClick={handleConfirm}>
+                  확인
+                </Button>
+              </div>
+            </div>
+          ) : (
+            !inline && (
+              <div className="relative min-h-full px-5 pt-[70px] pb-[max(24px,env(safe-area-inset-bottom))]">
+                <span
+                  aria-hidden="true"
+                  className="absolute top-3.5 left-1/2 h-[5px] w-[45px] -translate-x-1/2 rounded-full bg-gray/60"
+                />
+                <button
+                  type="button"
+                  aria-label="옷 등록 닫기"
+                  onClick={handleClose}
+                  className="absolute top-[58px] right-3 grid size-11 place-items-center"
+                >
+                  <Icon name="delete" size={20} />
+                </button>
+                {sources}
+              </div>
+            )
+          )}
+        </dialog>,
+        document.body,
+      )}
+    </>
+  );
+}
