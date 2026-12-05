@@ -1,3 +1,4 @@
+import ClothingColorChip from '@/components/closet/ClothingColorChip';
 import editIcon from '@/assets/images/closet/review-edit.svg';
 import Icon from '@/components/common/Icon';
 import { CLOTHING_THICKNESS_OPTIONS } from '@/constants/clothingThickness';
@@ -7,6 +8,7 @@ type ClothingReviewCardProps = {
   name: string;
   imageUrl: string;
   categoryLabel: string;
+  colorHex?: string;
   thickness: ClothingThickness | null;
   onExclude: () => void;
   onEdit: () => void;
@@ -17,6 +19,7 @@ export default function ClothingReviewCard({
   name,
   imageUrl,
   categoryLabel,
+  colorHex,
   thickness,
   onExclude,
   onEdit,
@@ -52,6 +55,10 @@ export default function ClothingReviewCard({
         >
           <img src={editIcon} alt="" width={44} height={44} />
         </button>
+      </div>
+      <div className="flex min-h-6 items-center gap-1.5 px-1 pb-1 text-caption-ko text-black/60">
+        <span>색상</span>
+        <ClothingColorChip colorHex={colorHex} />
       </div>
       {thickness && (
         <fieldset className="min-w-0 px-1 pb-[9px]">

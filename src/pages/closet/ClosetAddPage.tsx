@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import analyzingImage from '@/assets/images/closet/analyzing.png';
 import emptyImage from '@/assets/images/closet/empty.png';
 import errorImage from '@/assets/images/closet/error.png';
-import galleryImage from '@/assets/images/closet/gallery.svg';
 import loadingDot from '@/assets/images/closet/loading-dot.svg';
 import activeLoadingDot from '@/assets/images/closet/loading-dot-active.svg';
 import Button from '@/components/common/Button';
-import Icon from '@/components/common/Icon';
+import ClosetPhotoPicker from '@/components/closet/ClosetPhotoPicker';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { createMockDetectedItems, type ClosetMockOutcome } from '@/mocks/closetPhotoAnalysis';
 import {
   completedRegistrationKeys,
-  type ClosetRegistrationContext,
+  useClosetRegistration,
   type RegistrationEntryState,
 } from './closetRegistration';
+
+import './closetAnalysis.css';
 
 type AnalysisState = { status: 'preview' | 'analyzing' | 'empty' | 'error' };
 
@@ -31,37 +32,28 @@ const ANALYSIS_MESSAGES = {
     description: '잠시 후 다시 시도하거나 다른 사진을 선택해 주세요',
   },
 };
-const PHOTO_SOURCES = [
-  { name: '촬영하기', source: 'camera' },
-  { name: '불러오기', source: 'gallery' },
-] as const;
-
 export default function ClosetAddPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { key, state } = useLocation();
-  const fromCloset = (state as RegistrationEntryState | null)?.fromCloset === true;
+  const { key, pathname, search, hash, state } = useLocation();
+  const entryState = state as RegistrationEntryState | null;
+  const fromCloset = entryState?.fromCloset === true;
+  const isChoosing = entryState?.chooseAnotherPhoto === true;
   const {
     photo,
-    setPhoto,
+    selectPhoto,
+    clearPhoto,
     analysis: savedAnalysis,
     setAnalysis: setSavedAnalysis,
-  } = useOutletContext<ClosetRegistrationContext>();
+  } = useClosetRegistration();
   const photoUrl = photo?.previewUrl;
   const [photoError, setPhotoError] = useState('');
-  const [canPreviewPhoto, setCanPreviewPhoto] = useState(true);
-  const [isChoosing, setIsChoosing] = useState(false);
-  const [pickerSource, setPickerSource] = useState<(typeof PHOTO_SOURCES)[number]['source'] | null>(
-    null,
-  );
+  const [canPreviewPhoto, setCanPreviewPhoto] = useState(false);
   const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'preview' });
   const analysisTimer = useRef<number | null>(null);
   const hasShownMockError = useRef(false);
-  const cameraInput = useRef<HTMLInputElement>(null);
-  const galleryInput = useRef<HTMLInputElement>(null);
   const screenHeading = useRef<HTMLHeadingElement>(null);
-  const showSources = !photoUrl || isChoosing;
-  const screen = pickerSource ? 'guide' : showSources ? 'sources' : analysis.status;
+  const screen = photoUrl ? analysis.status : 'sources';
 
   useHeader({ type: 'back-only', onBack: handleBack });
 
@@ -72,33 +64,12 @@ export default function ClosetAddPage() {
   }, []);
 
   useEffect(() => {
-    const inputs = [cameraInput.current, galleryInput.current];
-    const handlePickerCancel = () => setIsChoosing(false);
-
-    for (const input of inputs) input?.addEventListener('cancel', handlePickerCancel);
-    return () => {
-      for (const input of inputs) input?.removeEventListener('cancel', handlePickerCancel);
-    };
-  }, []);
-
-  useEffect(() => {
     screenHeading.current?.focus({ preventScroll: true });
   }, [screen]);
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    // Allow the same file to be chosen again. Cancellation leaves the current photo intact.
-    event.currentTarget.value = '';
-    setIsChoosing(false);
-    if (!file) return;
-
-    if (file.type && !file.type.startsWith('image/')) {
-      setPhotoError('이미지 파일을 선택해 주세요');
-      return;
-    }
-
-    setPhoto({ file, previewUrl: URL.createObjectURL(file) });
-    setSavedAnalysis(null);
+  function handlePhotoSelected(file: File) {
+    selectPhoto(file);
+    if (isChoosing) closePhotoPicker();
     setPhotoError('');
     setCanPreviewPhoto(false);
     hasShownMockError.current = false;
@@ -145,12 +116,8 @@ export default function ClosetAddPage() {
 
   function handleBack() {
     setPhotoError('');
-    if (pickerSource) {
-      setPickerSource(null);
-      return;
-    }
     if (isChoosing) {
-      setIsChoosing(false);
+      closePhotoPicker();
       return;
     }
     if (analysisTimer.current !== null) {
@@ -164,23 +131,19 @@ export default function ClosetAddPage() {
       return;
     }
     if (analysis.status === 'preview') {
-      setPhoto(null);
-      setSavedAnalysis(null);
+      clearPhoto();
       return;
     }
     setAnalysis({ status: 'preview' });
   }
 
-  function openPhotoPicker() {
-    if (!pickerSource) return;
-    setPickerSource(null);
-    const input = pickerSource === 'camera' ? cameraInput : galleryInput;
-    input.current?.click();
-  }
-
   function handleChooseAnotherPhoto() {
     setPhotoError('');
-    setIsChoosing(true);
+    navigate({ pathname, search, hash }, { state: { ...entryState, chooseAnotherPhoto: true } });
+  }
+
+  function closePhotoPicker() {
+    navigate(-1);
   }
 
   function handlePreviewError() {
@@ -196,71 +159,8 @@ export default function ClosetAddPage() {
 
   return (
     <main className="flex min-h-[calc(100dvh-100px)] w-full flex-col bg-white pb-[max(32px,env(safe-area-inset-bottom))] text-black">
-      <input
-        ref={cameraInput}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        aria-label="카메라 사진"
-        hidden
-        onChange={handleFileChange}
-      />
-      <input
-        ref={galleryInput}
-        type="file"
-        accept="image/*"
-        aria-label="갤러리 사진"
-        hidden
-        onChange={handleFileChange}
-      />
-
-      {pickerSource ? (
-        <section className="mt-auto flex flex-col gap-4 pt-14">
-          <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
-            사진을 선택하기 전에
-          </h1>
-          <p className="text-body2-ko text-black/60">
-            옷이 서로 겹치지 않도록 한 벌씩 펼쳐서 사진을 찍거나, 그렇게 찍은 사진을 골라 주세요.
-          </p>
-          <Button state="selected" aria-pressed={undefined} onClick={openPhotoPicker}>
-            확인
-          </Button>
-        </section>
-      ) : showSources ? (
-        <section className="mt-auto pt-14 pb-13">
-          <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
-            옷 등록하기
-          </h1>
-          <p className="mt-3 text-caption-ko text-black/60">어떤 방법으로 등록할까요?</p>
-          <div className="mt-7 grid gap-3">
-            {PHOTO_SOURCES.map(({ name, source }) => (
-              <button
-                key={source}
-                type="button"
-                onClick={() => {
-                  setPhotoError('');
-                  setPickerSource(source);
-                }}
-                className="flex min-h-[77px] items-center gap-[11px] rounded-2xl border border-gray/40 bg-gray/10 px-[13px] text-left text-body2-ko text-black"
-              >
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pink/60">
-                  {source === 'camera' ? (
-                    <Icon name="camera" />
-                  ) : (
-                    <img src={galleryImage} alt="" width={24} height={24} />
-                  )}
-                </span>
-                {name}
-                <Icon name="prev" size={18} className="ml-auto rotate-180" />
-              </button>
-            ))}
-          </div>
-          {photoError && (
-            <p role="alert" className="mt-3 text-body2-ko text-[#8b3440]">
-              {photoError}
-            </p>
-          )}
-        </section>
+      {!photoUrl ? (
+        <ClosetPhotoPicker inline onSelect={handlePhotoSelected} />
       ) : analysis.status === 'analyzing' ? (
         <section
           className="flex flex-1 flex-col items-center pt-[clamp(48px,calc(100dvh-654px),158px)] text-center"
@@ -271,9 +171,18 @@ export default function ClosetAddPage() {
             AI가 옷을 분리하고 있어요
           </h1>
           <div className="mt-11 flex gap-2.5" aria-hidden="true">
-            <img src={loadingDot} alt="" width={9} height={9} />
-            <img src={activeLoadingDot} alt="" width={9} height={9} />
-            <img src={loadingDot} alt="" width={9} height={9} />
+            {['first', 'second', 'third'].map((dot) => (
+              <span key={dot} className="relative">
+                <img src={loadingDot} alt="" width={9} height={9} />
+                <img
+                  src={activeLoadingDot}
+                  alt=""
+                  width={9}
+                  height={9}
+                  className="closet-analysis-dot absolute inset-0 opacity-0"
+                />
+              </span>
+            ))}
           </div>
           <p className="mt-[clamp(32px,calc(100dvh-706px),106px)] text-caption-ko text-black/60">
             분석이 끝나면 결과를 확인할 수 있어요
@@ -343,6 +252,13 @@ export default function ClosetAddPage() {
             <Button onClick={handleChooseAnotherPhoto}>다른 사진 선택</Button>
           </div>
         </>
+      )}
+      {photoUrl && isChoosing && (
+        <ClosetPhotoPicker
+          onClose={closePhotoPicker}
+          onPickerCancel={closePhotoPicker}
+          onSelect={handlePhotoSelected}
+        />
       )}
     </main>
   );
