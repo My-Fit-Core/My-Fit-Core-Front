@@ -84,6 +84,7 @@ export default function MyPage() {
           <div className="mt-[6px]">
             <MyPageMenuRow icon="like" label="좋아요한 코디" to="/mypage/likes" />
             <MyPageMenuRow icon="archive" label="내가 올린 게시물" to="/mypage/posts" />
+            <MyPageMenuRow icon="closet" label="통계 리포트" to="/mypage/statistics" />
           </div>
         </section>
         <div className="my-4 h-px bg-gray/40" />
