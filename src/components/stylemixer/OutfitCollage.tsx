@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ClothingCategoryId } from '@/constants/clothingCategories';
 import type { ClothingItem } from '@/types/clothing';
 
@@ -38,12 +39,12 @@ const heightOf = (item: ClothingItem) =>
   item.classification.subcategory === 'scarf' ? HEIGHT.bag : HEIGHT[categoryOf(item)];
 const isSmall = (item: ClothingItem) => heightOf(item) <= 0.5;
 
-/** 왼쪽 = 입는 순서대로 상의(없으면 아우터)와 하의, 또는 원피스 / 오른쪽 = 나머지 */
+/** 왼쪽 = 입는 순서대로 상의와 하의, 또는 원피스 / 오른쪽 = 나머지 (아우터는 항상 오른쪽 맨 위) */
 function arrange(items: ClothingItem[]): { main: ClothingItem[][]; side: ClothingItem[][] } {
   const find = (category: ClothingCategoryId) =>
     items.find((item) => categoryOf(item) === category);
   const dress = find('dress');
-  const main = (dress ? [dress] : [find('top') ?? find('outerwear'), find('bottom')]).filter(
+  const main = (dress ? [dress] : [find('top'), find('bottom')]).filter(
     (item) => item !== undefined,
   );
 
@@ -63,10 +64,13 @@ function arrange(items: ClothingItem[]): { main: ClothingItem[][]; side: Clothin
 
 /**
  * 누끼 딴 옷 사진을 입는 순서대로 놓는 콜라주 (배경은 옷장 카드 사진 칸과 같은 gray/12)
- * 아우터는 상의 뒤로 살짝 겹친다
+ * - 아우터는 상의가 있을 때만 상의 뒤로 살짝 겹친다 (원피스·하의만 있으면 겹치지 않는다)
+ * - 사진이 없거나 불러오지 못한 옷도 빼지 않고 분류 자리에 회색 상자로 둔다 (옷 이름은 보여 주지 않는다)
  */
 export default function OutfitCollage({ garments, className }: OutfitCollageProps) {
-  const { main, side } = arrange(garments.filter((item) => item.imageUrl));
+  const [failedUrls, setFailedUrls] = useState<string[]>([]);
+  const { main, side } = arrange(garments);
+  const hasTop = main.some(([item]) => categoryOf(item) === 'top');
   const columns = [
     { key: 'main', rows: main, className: 'z-1 flex-[1.2]' },
     { key: 'side', rows: side, className: 'flex-1' },
@@ -85,17 +89,25 @@ export default function OutfitCollage({ garments, className }: OutfitCollageProp
               style={{ flexGrow: heightOf(row[0]) }}
             >
               {row.map((item) => {
-                const behind =
-                  column.key === 'side' && main.length > 0 && categoryOf(item) === 'outerwear';
+                const behind = column.key === 'side' && hasTop && categoryOf(item) === 'outerwear';
+                const url = item.imageUrl;
                 return (
                   <div key={item.id} className="relative min-w-0 flex-1">
-                    <img
-                      src={item.imageUrl ?? undefined}
-                      alt=""
-                      className={`absolute inset-y-0 right-0 h-full object-contain py-[2%] ${
-                        behind ? 'w-[135%] max-w-none' : 'w-full'
-                      } ${categoryOf(item) === 'shoes' ? 'object-bottom' : ''}`}
-                    />
+                    {url && !failedUrls.includes(url) ? (
+                      <img
+                        src={url}
+                        alt=""
+                        onError={() => setFailedUrls((urls) => [...urls, url])}
+                        className={`absolute inset-y-0 right-0 h-full object-contain py-[2%] ${
+                          behind ? 'w-[135%] max-w-none' : 'w-full'
+                        } ${categoryOf(item) === 'shoes' ? 'object-bottom' : ''}`}
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-x-[4%] inset-y-[4%] rounded-codi bg-gray/20"
+                      />
+                    )}
                   </div>
                 );
               })}
