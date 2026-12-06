@@ -77,7 +77,7 @@ export default function ConfirmDialog({
       className="m-auto max-h-[calc(100dvh-32px)] w-[min(311px,calc(100vw-32px))] max-w-none overflow-y-auto rounded-[18px] border-0 bg-white p-0 text-black shadow-xl backdrop:bg-black/30"
     >
       <div
-        className={`flex flex-col items-center gap-[10px] px-5 pb-7 text-center break-keep ${icon ? 'pt-[18px]' : 'pt-7'}`}
+        className={`flex flex-col items-center gap-[10px] px-5 text-center break-keep ${icon ? 'pt-[18px] pb-[37px]' : 'py-7'}`}
       >
         {icon && (
           <span
