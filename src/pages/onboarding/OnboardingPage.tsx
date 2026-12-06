@@ -16,11 +16,8 @@ import { savePursuitPreferences } from '@/mocks/pursuitPreferences';
 
 type StyleId = PursuitStyleId;
 
-/* Figma 순서·배치 (500:1825): 위 줄 3개는 양 끝까지, 아래 줄 2개는 왼쪽을 30 들여서 */
-const STYLE_ROWS: { styles: StyleId[]; className: string }[] = [
-  { styles: ['y2k', 'feminine', 'casual'], className: 'justify-between px-[5px]' },
-  { styles: ['minimal', 'vintage_layered'], className: 'justify-between pl-[30px]' },
-];
+/* Figma(500:1825)는 5종을 흩어 놓았지만, 7종은 세로 한 줄로 나열 */
+const STYLE_IDS = Object.keys(PURSUIT_STYLES) as StyleId[];
 
 const MAX_SECONDARY = 2;
 const DIAGNOSIS_MIN = 3;
@@ -204,27 +201,22 @@ export default function OnboardingPage() {
             ? '가장 좋아하는 스타일을 1개 선택하세요'
             : `추가로 좋아하는 스타일을 최대 ${MAX_SECONDARY}개 선택하세요`}
         </p>
-        <div className="flex flex-1 flex-col justify-center gap-[24px]">
-          {STYLE_ROWS.map((row) => (
-            <div key={row.styles.join()} className={`flex ${row.className}`}>
-              {row.styles.map((style) => {
-                const selected = isPrimary ? primary === style : secondary.includes(style);
-                const disabled =
-                  !isPrimary &&
-                  (style === primary || (secondary.length >= MAX_SECONDARY && !selected));
-                return (
-                  <StyleTag
-                    key={style}
-                    state={selected ? 'selected' : 'default'}
-                    disabled={disabled}
-                    onClick={() => (isPrimary ? choosePrimary(style) : toggleSecondary(style))}
-                  >
-                    {PURSUIT_STYLES[style]}
-                  </StyleTag>
-                );
-              })}
-            </div>
-          ))}
+        <div className="flex flex-1 flex-col items-center justify-center gap-[10px]">
+          {STYLE_IDS.map((style) => {
+            const selected = isPrimary ? primary === style : secondary.includes(style);
+            const disabled =
+              !isPrimary && (style === primary || (secondary.length >= MAX_SECONDARY && !selected));
+            return (
+              <StyleTag
+                key={style}
+                state={selected ? 'selected' : 'default'}
+                disabled={disabled}
+                onClick={() => (isPrimary ? choosePrimary(style) : toggleSecondary(style))}
+              >
+                {PURSUIT_STYLES[style]}
+              </StyleTag>
+            );
+          })}
         </div>
         <BottomAction>
           <Button
