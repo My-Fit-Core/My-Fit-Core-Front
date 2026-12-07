@@ -29,7 +29,11 @@ export default function LoginPage() {
       try {
         const { error } = await auth.signInWithOAuth({
           provider: 'kakao',
-          options: { redirectTo: location.origin + '/auth/callback' },
+          options: {
+            redirectTo: location.origin + '/auth/callback',
+            // Kakao accepts the profile scopes configured for this app.
+            queryParams: { scope: 'profile_nickname profile_image' },
+          },
         });
         if (error) throw error;
       } catch {
