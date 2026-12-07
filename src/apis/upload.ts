@@ -49,33 +49,42 @@ function expiredError(status: number) {
   });
 }
 
+/** 저장소 오류 응답에 만료를 뜻하는 말이 있는지 ("exp" claim, expired 등) */
+const EXPIRED_TEXT = /\bexp\b|expired/i;
+
 /**
  * 서버가 준 주소로 사진 파일을 보낸다 (옷장 등록·피드 사진에서도 사용)
  * - 보내기 전에 사진 형식·크기를 확인한다 (PR #60 리뷰)
- * - 주소가 만료됐으면 보내지 않고 UPLOAD_URL_EXPIRED. 저장소의 403도 같은 오류로 본다
- *   (서명 주소의 403은 만료·서명 문제라 같은 주소로는 풀리지 않는다)
+ * - 주소가 만료됐으면 보내지 않고 UPLOAD_URL_EXPIRED
+ * - 저장소가 거절하면(400·401·403): expires_at이 지났거나 응답에 만료를 뜻하는 말이 있을 때만
+ *   UPLOAD_URL_EXPIRED. 그 밖의 거절(권한 오류 등)은 UPLOAD_FAILED로 두고 다시 시도하지 않는다 (PR #60 리뷰)
  * 저장소로 바로 보내는 요청이라 로그인 토큰은 넣지 않는다
  */
 export async function putSignedUpload(upload: SignedUpload, file: Blob, signal?: AbortSignal) {
   checkPhoto(file);
   const expiresAt = Date.parse(upload.expires_at);
-  if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) throw expiredError(0);
+  const isExpired = () => !Number.isNaN(expiresAt) && expiresAt <= Date.now();
+  if (isExpired()) throw expiredError(0);
 
-  const { response } = await sendRequest(upload.url, {
+  const { response, text } = await sendRequest(upload.url, {
     method: upload.method,
     headers: upload.headers,
     body: file,
     signal,
   });
-  if (response.status === 403) throw expiredError(403);
-  if (!response.ok) {
-    throw new ApiError({
-      status: response.status,
-      code: 'UPLOAD_FAILED',
-      message: '사진을 올리지 못했어요. 다시 시도해 주세요.',
-      retryable: true,
-    });
+  if (response.ok) return;
+
+  const { status } = response;
+  if ([400, 401, 403].includes(status) && (isExpired() || EXPIRED_TEXT.test(text))) {
+    throw expiredError(status);
   }
+  throw new ApiError({
+    status,
+    code: 'UPLOAD_FAILED',
+    message: '사진을 올리지 못했어요. 다시 시도해 주세요.',
+    /* 서버 쪽 일시 문제만 다시 시도할 만하다 */
+    retryable: status === 408 || status === 429 || status >= 500,
+  });
 }
 
 /**
@@ -87,12 +96,25 @@ export type MediaUploadTask = {
   uploadId?: string;
   upload?: SignedUpload;
   fileSent: boolean;
+  /**
+   * 파일을 보냈는데 응답을 못 받음(연결 끊김·취소). 저장소에는 올라갔을 수도 있다.
+   * 다시 시도할 때 같은 주소로 또 보내면 "이미 있음"으로 실패하니 완료 확인부터 해 본다 (PR #60 리뷰)
+   */
+  sendUncertain: boolean;
 };
 
 /** 사진을 고를 때(또는 저장 버튼을 처음 누를 때) 하나 만든다 */
 export function createMediaUploadTask(): MediaUploadTask {
-  return { idempotencyKey: createIdempotencyKey(), fileSent: false };
+  return { idempotencyKey: createIdempotencyKey(), fileSent: false, sendUncertain: false };
 }
+
+/** 서버가 "파일이 아직 없음"이라고 답한 것 (백엔드: 409 UPLOAD_NOT_FOUND) */
+const isUploadNotFound = (error: unknown) =>
+  error instanceof ApiError && error.code === 'UPLOAD_NOT_FOUND';
+
+/** 보낸 뒤 응답을 받지 못한 실패 (연결 끊김·취소). 요청이 저장소에 닿았는지 알 수 없다 */
+const isNoResponse = (error: unknown) =>
+  !(error instanceof ApiError) || error.code === 'NETWORK_ERROR';
 
 /**
  * 사진 올리기: 업로드 주소 받기 → 파일 보내기 → 완료 확인
@@ -120,11 +142,31 @@ export async function uploadMedia(
     task.uploadId = id;
     task.upload = upload;
   }
+  /* 완료 확인은 다시 불러도 결과가 같다 (명세) */
+  const completePath = `/media-uploads/${task.uploadId}/complete-upload`;
+
+  /* 지난번에 보냈는지 모르면 완료 확인부터. 파일이 없다는 답(UPLOAD_NOT_FOUND)일 때만 다시 보낸다 */
+  if (!task.fileSent && task.sendUncertain) {
+    try {
+      await apiRequest(completePath, { method: 'POST', signal });
+      task.fileSent = true;
+      task.sendUncertain = false;
+      return task.uploadId;
+    } catch (error) {
+      if (!isUploadNotFound(error)) throw error;
+      task.sendUncertain = false;
+    }
+  }
+
   if (!task.fileSent) {
-    await putSignedUpload(task.upload, file, signal);
+    try {
+      await putSignedUpload(task.upload, file, signal);
+    } catch (error) {
+      if (isNoResponse(error)) task.sendUncertain = true;
+      throw error;
+    }
     task.fileSent = true;
   }
-  /* 완료 확인은 다시 불러도 결과가 같다 (명세) */
-  await apiRequest(`/media-uploads/${task.uploadId}/complete-upload`, { method: 'POST', signal });
+  await apiRequest(completePath, { method: 'POST', signal });
   return task.uploadId;
 }
