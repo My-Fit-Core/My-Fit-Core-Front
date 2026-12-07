@@ -1,3 +1,11 @@
+import samplePost1 from '@/assets/images/samples/outfit-09.jpg';
+import samplePost2 from '@/assets/images/samples/outfit-10.jpg';
+import samplePost3 from '@/assets/images/samples/outfit-11.jpg';
+import samplePost4 from '@/assets/images/samples/outfit-12.jpg';
+import samplePost5 from '@/assets/images/samples/outfit-13.jpg';
+import samplePost6 from '@/assets/images/samples/outfit-14.jpg';
+import samplePost7 from '@/assets/images/samples/outfit-15.jpg';
+import samplePost8 from '@/assets/images/samples/outfit-16.jpg';
 import { getClosetItems } from '@/mocks/closetItems';
 import type { FeedFilter, FeedItem, FeedPost, FollowWearResult, NewFeedPost } from '@/types/feed';
 
@@ -17,28 +25,31 @@ function delay<T>(value: T, ms = MOCK_DELAY_MS): Promise<T> {
 const items = (postId: string, count: number): FeedItem[] =>
   Array.from({ length: count }, (_, i) => ({ id: `${postId}-item-${i + 1}` }));
 
-/* Figma 피드 기본 화면의 사진 비율과 비슷하게 */
+/* 예시 사진과 그 사진의 실제 세로/가로 비율 (PR #58 리뷰: 저장·확대 보기를 확인할 수 있게) */
 const posts: FeedPost[] = [
-  ['p1', 1.53, 'yjinny_ch', '2026-10-06', 'casual', 'hot', 169, 3],
-  ['p2', 1.53, 'mapiko_01', '2026-10-05', 'minimal', 'cold', 42, 2],
-  ['p3', 0.93, 'daily_fit', '2026-10-05', 'feminine', 'sunny', 88, 4],
-  ['p4', 1.54, 'y2k_lover', '2026-10-04', 'y2k', 'cloudy', 12, 2],
-  ['p5', 1.54, 'layer_kim', '2026-10-03', 'vintage_layered', 'rain', 57, 3],
-  ['p6', 0.93, 'ootd_park', '2026-10-02', 'casual', 'humid', 23, 1],
-  ['p7', 1.3, 'snow_day', '2026-10-01', 'minimal', 'snow', 31, 2],
-  ['p8', 1.1, 'mapiko_02', '2026-09-30', 'feminine', 'hot', 9, 3],
-].map(([id, imageRatio, authorName, createdAt, style, weather, likeCount, itemCount]) => ({
-  id: id as string,
-  imageRatio: imageRatio as number,
-  authorName: authorName as string,
-  createdAt: createdAt as string,
-  style: style as FeedPost['style'],
-  weather: weather as FeedPost['weather'],
-  likeCount: likeCount as number,
-  liked: false,
-  saved: false,
-  items: items(id as string, itemCount as number),
-}));
+  ['p1', samplePost1, 1.24, 'yjinny_ch', '2026-10-06', 'casual', 'hot', 169, 3],
+  ['p2', samplePost2, 1.33, 'mapiko_01', '2026-10-05', 'minimal', 'cold', 42, 2],
+  ['p3', samplePost3, 1.65, 'daily_fit', '2026-10-05', 'feminine', 'sunny', 88, 4],
+  ['p4', samplePost4, 1.48, 'y2k_lover', '2026-10-04', 'y2k', 'cloudy', 12, 2],
+  ['p5', samplePost5, 1.7, 'layer_kim', '2026-10-03', 'vintage_layered', 'rain', 57, 3],
+  ['p6', samplePost6, 1.77, 'ootd_park', '2026-10-02', 'casual', 'humid', 23, 1],
+  ['p7', samplePost7, 1.23, 'snow_day', '2026-10-01', 'minimal', 'snow', 31, 2],
+  ['p8', samplePost8, 1, 'mapiko_02', '2026-09-30', 'feminine', 'hot', 9, 3],
+].map(
+  ([id, imageUrl, imageRatio, authorName, createdAt, style, weather, likeCount, itemCount]) => ({
+    id: id as string,
+    imageUrl: imageUrl as string,
+    imageRatio: imageRatio as number,
+    authorName: authorName as string,
+    createdAt: createdAt as string,
+    style: style as FeedPost['style'],
+    weather: weather as FeedPost['weather'],
+    likeCount: likeCount as number,
+    liked: false,
+    saved: false,
+    items: items(id as string, itemCount as number),
+  }),
+);
 
 /** 내 옷장 옷 (옷장 화면과 같은 Mock) */
 function myClosetItems(): FeedItem[] {
