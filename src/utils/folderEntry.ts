@@ -26,15 +26,23 @@ export function outfitParts(outfit: SavedOutfit): {
   return { garments, missingCount };
 }
 
-/** 저장한 게시물의 작성자("@yjinny_ch")와 게시일("2026.10.06") */
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * 저장한 게시물의 작성자("@yjinny_ch")와 게시 시각("2026.10.06 14:32", 휴대폰 시간대 기준)
+ * 같은 사람이 같은 날 올린 게시물도 구분되게 시각까지 보여 준다 (PR #58 리뷰)
+ */
 export function postBylineParts(post: SavedPostSummary): { author: string; date: string } {
+  const d = new Date(post.created_at);
   return {
     author: `@${post.author.display_name ?? '알 수 없는 사용자'}`,
-    date: post.created_at.slice(0, 10).replaceAll('-', '.'),
+    date: Number.isNaN(d.getTime())
+      ? post.created_at
+      : `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
   };
 }
 
-/** 저장한 게시물의 작성자·게시일 한 줄 (예: "@yjinny_ch · 2026.10.06") */
+/** 저장한 게시물의 작성자·게시 시각 한 줄 (예: "@yjinny_ch · 2026.10.06 14:32") */
 export function postByline(post: SavedPostSummary): string {
   const { author, date } = postBylineParts(post);
   return `${author} · ${date}`;

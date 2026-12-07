@@ -27,14 +27,34 @@ const items = (postId: string, count: number): FeedItem[] =>
 
 /* 예시 사진과 그 사진의 실제 세로/가로 비율 (PR #58 리뷰: 저장·확대 보기를 확인할 수 있게) */
 const posts: FeedPost[] = [
-  ['p1', samplePost1, 1.24, 'yjinny_ch', '2026-10-06', 'casual', 'hot', 169, 3],
-  ['p2', samplePost2, 1.33, 'mapiko_01', '2026-10-05', 'minimal', 'cold', 42, 2],
-  ['p3', samplePost3, 1.65, 'daily_fit', '2026-10-05', 'feminine', 'sunny', 88, 4],
-  ['p4', samplePost4, 1.48, 'y2k_lover', '2026-10-04', 'y2k_vintage', 'cloudy', 12, 2],
-  ['p5', samplePost5, 1.7, 'layer_kim', '2026-10-03', 'bohemian', 'rain', 57, 3],
-  ['p6', samplePost6, 1.77, 'ootd_park', '2026-10-02', 'casual', 'humid', 23, 1],
-  ['p7', samplePost7, 1.23, 'snow_day', '2026-10-01', 'office_classic', 'snow', 31, 2],
-  ['p8', samplePost8, 1, 'mapiko_02', '2026-09-30', 'street', 'hot', 9, 3],
+  ['p1', samplePost1, 1.24, 'yjinny_ch', '2026-10-06T14:32:00+09:00', 'casual', 'hot', 169, 3],
+  ['p2', samplePost2, 1.33, 'mapiko_01', '2026-10-05T19:05:00+09:00', 'minimal', 'cold', 42, 2],
+  ['p3', samplePost3, 1.65, 'daily_fit', '2026-10-05T08:47:00+09:00', 'feminine', 'sunny', 88, 4],
+  [
+    'p4',
+    samplePost4,
+    1.48,
+    'y2k_lover',
+    '2026-10-04T21:10:00+09:00',
+    'y2k_vintage',
+    'cloudy',
+    12,
+    2,
+  ],
+  ['p5', samplePost5, 1.7, 'layer_kim', '2026-10-03T12:20:00+09:00', 'bohemian', 'rain', 57, 3],
+  ['p6', samplePost6, 1.77, 'ootd_park', '2026-10-02T17:55:00+09:00', 'casual', 'humid', 23, 1],
+  [
+    'p7',
+    samplePost7,
+    1.23,
+    'snow_day',
+    '2026-10-01T09:30:00+09:00',
+    'office_classic',
+    'snow',
+    31,
+    2,
+  ],
+  ['p8', samplePost8, 1, 'mapiko_02', '2026-09-30T22:15:00+09:00', 'street', 'hot', 9, 3],
 ].map(
   ([id, imageUrl, imageRatio, authorName, createdAt, style, weather, likeCount, itemCount]) => ({
     id: id as string,
@@ -122,7 +142,7 @@ export function createFeedPost(input: NewFeedPost): Promise<FeedPost> {
     /* 올린 사진의 실제 세로/가로 비율. 못 읽었으면 기본 1.25 (PR #47 리뷰) */
     imageRatio: input.imageRatio ?? 1.25,
     authorName: '나',
-    createdAt: new Date().toISOString().slice(0, 10),
+    createdAt: new Date().toISOString(),
     style: input.style,
     weather: input.weather,
     likeCount: 0,
