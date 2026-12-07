@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import StyleTag from '@/components/common/StyleTag';
+import FolderPicker from '@/components/feed/FolderPicker';
 import TodayCodiCarousel from '@/components/home/TodayCodiCarousel';
 import WeatherBar from '@/components/home/WeatherBar';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getTodayRecommendations, getTodayWeather } from '@/mocks/home';
 import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
 import type { CodiRecommendation, TodayWeather } from '@/types/home';
+import type { OutfitFolder } from '@/types/stylemixer';
 import { toDateKey } from '@/utils/calendarDate';
 
 /**
@@ -52,9 +54,18 @@ export default function HomePage() {
     navigate(`/calendar/${toDateKey(new Date())}/edit`, { state: { wearToday: codi } });
   }
 
-  /* 임시: 스타일믹서 첫 화면으로 고른 코디를 넘긴다 */
-  function handleStyleMore(codi: CodiRecommendation) {
-    navigate('/stylemixer', { state: { baseCodi: codi } });
+  /*
+   * 나만의 스타일로 추가 스타일링: 폴더 고르기 → 스타일믹서 "코디에 사용할 옷" (추천 코디의 옷을 미리 선택)
+   * 소셜 따라입기(못 찾음 → 네)와 같은 순서
+   */
+  const [styleMoreCodi, setStyleMoreCodi] = useState<CodiRecommendation | null>(null);
+
+  function handlePickFolder(folder: OutfitFolder) {
+    const preselectedIds = styleMoreCodi?.items.map((item) => item.id) ?? [];
+    setStyleMoreCodi(null);
+    navigate(`/stylemixer/folders/${folder.id}/pick`, {
+      state: { preselectedIds, from: 'home' },
+    });
   }
 
   return (
@@ -86,9 +97,13 @@ export default function HomePage() {
           key={selectedStyle}
           recommendations={recommendations[selectedStyle] ?? null}
           onWearToday={handleWearToday}
-          onStyleMore={handleStyleMore}
+          onStyleMore={setStyleMoreCodi}
         />
       </div>
+
+      {styleMoreCodi && (
+        <FolderPicker onPick={handlePickFolder} onClose={() => setStyleMoreCodi(null)} />
+      )}
     </main>
   );
 }
