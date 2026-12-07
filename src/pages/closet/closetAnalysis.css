@@ -1,0 +1,30 @@
+@media (prefers-reduced-motion: no-preference) {
+  .closet-analysis-dot {
+    animation: closet-analysis-dot 900ms steps(1) infinite;
+  }
+
+  :nth-child(2) > .closet-analysis-dot {
+    animation-delay: 300ms;
+  }
+
+  :nth-child(3) > .closet-analysis-dot {
+    animation-delay: 600ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :nth-child(2) > .closet-analysis-dot {
+    opacity: 1;
+  }
+}
+
+@keyframes closet-analysis-dot {
+  0% {
+    opacity: 1;
+  }
+
+  33.333%,
+  100% {
+    opacity: 0;
+  }
+}

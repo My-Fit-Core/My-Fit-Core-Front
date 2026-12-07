@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ClosetItemScreen, { ClosetItemUnavailable } from '@/components/closet/ClosetItemScreen';
+import ClothingColorChip from '@/components/closet/ClothingColorChip';
 import ClothingImage from '@/components/closet/ClothingImage';
 import DeleteClothingDialog from '@/components/closet/DeleteClothingDialog';
 import PhotoModeTabs, { type PhotoMode } from '@/components/closet/PhotoModeTabs';
@@ -72,6 +73,9 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
         <ClothingDetailInfoRow label="이름">{item.name}</ClothingDetailInfoRow>
         <ClothingDetailInfoRow label="카테고리">
           {`${category.label} > ${getClothingSubcategoryLabel(item.classification)}`}
+        </ClothingDetailInfoRow>
+        <ClothingDetailInfoRow label="색상">
+          <ClothingColorChip colorHex={item.colorHex} />
         </ClothingDetailInfoRow>
         {category.supportsThickness && (
           <ClothingDetailInfoRow label="두께">

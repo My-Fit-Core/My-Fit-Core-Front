@@ -12,18 +12,21 @@ let closetItems: ClothingItem[] = [
   {
     id: 'mock-striped-shirt',
     name: '스트라이프 셔츠',
+    colorHex: '#B2CBD6',
     imageUrl: shirtImage,
     classification: { category: 'top', subcategory: 'shirt' },
   },
   {
     id: 'mock-wide-denim',
     name: '와이드 데님',
+    colorHex: '#839AB5',
     imageUrl: wideDenimImage,
     classification: { category: 'bottom', subcategory: 'jeans' },
   },
   {
     id: 'mock-cream-cardigan',
     name: '크림 가디건',
+    colorHex: '#E8D7B8',
     imageUrl: creamCardiganImage,
     classification: { category: 'outerwear', subcategory: 'cardigan' },
   },
