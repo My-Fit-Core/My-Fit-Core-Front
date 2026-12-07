@@ -14,7 +14,7 @@ export type FeedPost = {
   /** 사진 세로 ÷ 가로 (벽돌 배치 높이 계산용) */
   imageRatio: number;
   authorName: string;
-  /** 'YYYY-MM-DD' */
+  /** 게시 시각 (ISO 날짜·시각, 명세 created_at과 같음. 예: '2026-10-06T14:32:00+09:00') */
   createdAt: string;
   style: PursuitStyleId;
   weather: WeatherTagId;

@@ -109,6 +109,11 @@ export default function FeedUploadPage() {
     return (
       <main className="flex flex-col">
         <h1 className="sr-only">옷장에서 아이템 선택하기</h1>
+        {closetItems?.length === 0 && (
+          <p className="mt-[80px] text-center text-body1-ko text-black">
+            옷장에 등록한 옷이 없어요
+          </p>
+        )}
         <ul className="mt-[50px] grid grid-cols-2 gap-x-[15px] gap-y-[21px] px-[11px]">
           {(closetItems ?? []).map((item, i) => {
             const selected = itemIds.includes(item.id);

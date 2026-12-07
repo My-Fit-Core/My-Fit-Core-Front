@@ -20,6 +20,7 @@ const ITEM_SLOT_COUNT = 3;
  * - 큰 카드는 옆으로 스와이프해서 넘긴다. 아래 점으로 몇 번째인지 표시 (Figma에 없음, 추가)
  * - 오른쪽 칸 3개 = 지금 보이는 코디에 쓰인 내 옷장 아이템. 넘길 때마다 바뀐다
  * - 큰 카드를 누르면 진해지고 선택 메뉴(오늘입기 / 추가 스타일링)가 뜬다
+ *   사진이 있으면 사진 위에 회색 40% 막 + 회색 테두리 2px로 선택을 표시한다 (Figma에 없음)
  */
 export default function TodayCodiCarousel({
   recommendations,
@@ -95,6 +96,13 @@ export default function TodayCodiCarousel({
               >
                 {codi.imageUrl && (
                   <img src={codi.imageUrl} alt="" className="h-full w-full object-cover" />
+                )}
+                {/* 선택됨: 사진 위에 회색 반투명 막 + 회색 테두리 (사진이 배경을 덮어도 보이게) */}
+                {menuOpen && i === index && codi.imageUrl && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-codi border-2 border-gray bg-gray/40"
+                  />
                 )}
               </button>
             ))

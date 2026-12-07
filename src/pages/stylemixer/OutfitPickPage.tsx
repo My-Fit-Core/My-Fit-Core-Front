@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import Button from '@/components/common/Button';
 import StyleTag from '@/components/common/StyleTag';
@@ -13,26 +13,39 @@ const MAX_SELECT = 10;
 
 type Filter = 'all' | ClothingCategoryId;
 
+/** 홈 "나만의 스타일로 추가 스타일링"이 넘겨주는 미리 선택할 옷과 출발 화면 */
+type PickState = { preselectedIds?: string[]; from?: 'home' } | null;
+
 /**
  * 코디에 사용할 옷 (Figma 925:16340·622:11214·622:11325·873:15068)
  * - 헤더는 뒤로 가기만 (= 저장 안 하고 폴더로). Figma 622:11325의 X는 같은 일이라 뺐다
  * - 카테고리 칩: 전체 + 내 옷장에 있는 대분류만 (공통 StyleTag pill)
  * - 옷 카드: 옷장 ClosetItemCard select 모드 (누른 순서대로 저장)
  * - 저장하기: 코디를 만들고 이 폴더에 함께 넣은 뒤 폴더 안으로 (NavBar 없음)
+ * - 홈 "추가 스타일링"(폴더 고르기 → 여기)으로 오면 추천 코디의 옷이 미리 선택되어 있고, 뒤로 가기는 홈으로
  */
 export default function OutfitPickPage() {
   const { folderId = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const folderPath = `/stylemixer/folders/${folderId}`;
 
   /* 옷장 Mock을 옷장 화면과 같이 쓴다 (옷장에서 새로 등록한 옷도 보인다) */
   const [garments] = useState(getClosetItems);
   const [filter, setFilter] = useState<Filter>('all');
-  const [selected, setSelected] = useState<string[]>([]);
+  /* 홈 "추가 스타일링"에서 오면 추천 코디의 옷이 미리 선택된 채로 시작 (옷장에 있는 옷만, 최대 개수까지) */
+  const [selected, setSelected] = useState<string[]>(() => {
+    const ids = (location.state as PickState)?.preselectedIds ?? [];
+    return [...new Set(ids)]
+      .filter((id) => garments.some((item) => item.id === id))
+      .slice(0, MAX_SELECT);
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useHeader({ type: 'back-only', backTo: folderPath });
+  /* 홈에서 왔으면 뒤로 가기는 홈으로, 아니면 폴더 안으로 */
+  const fromHome = (location.state as PickState)?.from === 'home';
+  useHeader({ type: 'back-only', backTo: fromHome ? '/home' : folderPath });
 
   /* 저장 중에 뒤로 가기 등으로 화면을 떠났으면, 저장이 끝나도 폴더로 이동하지 않는다 */
   const mounted = useRef(true);

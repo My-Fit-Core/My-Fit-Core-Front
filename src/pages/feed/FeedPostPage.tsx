@@ -8,9 +8,10 @@ import { getFeedPost, setPostLiked } from '@/mocks/feed';
 import type { FeedPost } from '@/types/feed';
 
 /** '2026-10-06' → '2026년 10월 6일' */
-function formatDate(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return `${y}년 ${m}월 ${d}일`;
+/** 게시 시각(ISO)을 휴대폰 시간대 기준 "2026년 10월 6일"로 */
+function formatDate(createdAt: string): string {
+  const date = new Date(createdAt);
+  return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`;
 }
 
 /**
