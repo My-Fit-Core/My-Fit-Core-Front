@@ -102,7 +102,7 @@ export default function ClosetPhotoPicker({
         id={`${id}-sources`}
         ref={sourcesTitle}
         tabIndex={-1}
-        className="pr-11 text-subheading1-ko outline-none!"
+        className="text-subheading1-ko outline-none!"
       >
         옷 등록하기
       </SourcesTitle>
@@ -227,14 +227,6 @@ export default function ClosetPhotoPicker({
                   aria-hidden="true"
                   className="absolute top-3.5 left-1/2 h-[5px] w-[45px] -translate-x-1/2 rounded-full bg-gray/60"
                 />
-                <button
-                  type="button"
-                  aria-label="옷 등록 닫기"
-                  onClick={handleClose}
-                  className="absolute top-[58px] right-3 grid size-11 place-items-center"
-                >
-                  <Icon name="delete" size={20} />
-                </button>
                 {sources}
               </div>
             )

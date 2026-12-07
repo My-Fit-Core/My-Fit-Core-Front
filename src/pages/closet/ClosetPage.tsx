@@ -6,7 +6,6 @@ import CategoryFilterTrigger from '@/components/closet/CategoryFilterTrigger';
 import ClosetEmptyState from '@/components/closet/ClosetEmptyState';
 import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import ClosetPhotoPicker from '@/components/closet/ClosetPhotoPicker';
-import Icon from '@/components/common/Icon';
 import { useHeader } from '@/components/layout/HeaderContext';
 import {
   CLOTHING_CATEGORY_IDS,
@@ -52,7 +51,11 @@ export default function ClosetPage() {
   const { pathname, search, hash, state } = useLocation();
   const { selectPhoto } = useClosetRegistration();
   const isRegisterOpen = state?.registerOpen === true;
-  useHeader({ type: 'logo', showBack: true });
+  useHeader({
+    type: 'logo',
+    showBack: true,
+    add: { label: '옷 등록하기', onClick: openRegistration },
+  });
   // This total comes from the complete Mock collection, independent of the current filter.
   const items = getClosetItems();
   const totalItemCount = items.length;
@@ -100,23 +103,12 @@ export default function ClosetPage() {
       <h1 className="sr-only">디지털 옷장</h1>
       {hasItems ? (
         <>
-          {/* #56 병합 전까지 기존 등록 진입점을 유지한다. */}
-          <div className="flex justify-end">
-            <button
-              type="button"
-              aria-label="옷 등록하기"
-              aria-haspopup="dialog"
-              onClick={openRegistration}
-              className="-mr-[7px] grid size-11 place-items-center"
-            >
-              <Icon name="add" />
-            </button>
-          </div>
           <CategoryFilterTrigger
             value={filter}
             onOpen={() => setIsFilterOpen(true)}
             showClosetIcon={false}
             totalItemCount={totalItemCount}
+            className="mt-[27px]"
           />
           <CategoryBottomSheet
             mode="filter"
