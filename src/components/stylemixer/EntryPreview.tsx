@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import Icon from '@/components/common/Icon';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { FolderEntry } from '@/types/stylemixer';
-import { entryLabel, outfitGarments } from '@/utils/folderEntry';
+import { entryLabel, outfitParts } from '@/utils/folderEntry';
 import OutfitCollage from './OutfitCollage';
 
 export type EntryPreviewProps = {
@@ -68,10 +68,7 @@ export default function EntryPreview({ entry, onClose }: EntryPreviewProps) {
             />
           )
         ) : (
-          <OutfitCollage
-            className="aspect-[2/3]"
-            garments={outfitGarments(entry.saved_outfit.garment_ids)}
-          />
+          <OutfitCollage className="aspect-[2/3]" {...outfitParts(entry.saved_outfit)} />
         )}
       </div>
     </div>

@@ -1,5 +1,5 @@
 import type { FolderEntry } from '@/types/stylemixer';
-import { entryLabel, outfitGarments } from '@/utils/folderEntry';
+import { entryLabel, outfitParts } from '@/utils/folderEntry';
 import OutfitCollage from './OutfitCollage';
 
 export type FolderEntryCardProps = {
@@ -32,10 +32,7 @@ export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps)
           )}
         </span>
       ) : (
-        <OutfitCollage
-          className="aspect-square"
-          garments={outfitGarments(entry.saved_outfit.garment_ids)}
-        />
+        <OutfitCollage className="aspect-square" {...outfitParts(entry.saved_outfit)} />
       )}
     </button>
   );

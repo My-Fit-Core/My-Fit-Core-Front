@@ -5,6 +5,8 @@ import type { ClothingItem } from '@/types/clothing';
 export type OutfitCollageProps = {
   /** 코디에 쓴 옷 (고른 순서) */
   garments: ClothingItem[];
+  /** 옷장에서 삭제되어 볼 수 없는 옷 개수. 오른쪽 맨 아래에 "삭제된 옷" 상자로 보여 준다 */
+  missingCount?: number;
   /** 카드 비율 (예: aspect-square) */
   className: string;
 };
@@ -66,15 +68,20 @@ function arrange(items: ClothingItem[]): { main: ClothingItem[][]; side: Clothin
  * 누끼 딴 옷 사진을 입는 순서대로 놓는 콜라주 (배경은 옷장 카드 사진 칸과 같은 gray/12)
  * - 아우터는 상의가 있을 때만 상의 뒤로 살짝 겹친다 (원피스·하의만 있으면 겹치지 않는다)
  * - 사진이 없거나 불러오지 못한 옷도 빼지 않고 분류 자리에 회색 상자로 둔다 (옷 이름은 보여 주지 않는다)
+ * - 옷장에서 삭제된 옷은 오른쪽 맨 아래에 회색 상자 + "삭제된 옷" (PR #54 리뷰)
  */
-export default function OutfitCollage({ garments, className }: OutfitCollageProps) {
+export default function OutfitCollage({
+  garments,
+  missingCount = 0,
+  className,
+}: OutfitCollageProps) {
   const [failedUrls, setFailedUrls] = useState<string[]>([]);
   const { main, side } = arrange(garments);
   const hasTop = main.some(([item]) => categoryOf(item) === 'top');
   const columns = [
-    { key: 'main', rows: main, className: 'z-1 flex-[1.2]' },
-    { key: 'side', rows: side, className: 'flex-1' },
-  ].filter((column) => column.rows.length > 0);
+    { key: 'main', rows: main, missing: 0, className: 'z-1 flex-[1.2]' },
+    { key: 'side', rows: side, missing: missingCount, className: 'flex-1' },
+  ].filter((column) => column.rows.length > 0 || column.missing > 0);
 
   return (
     <div
@@ -111,6 +118,18 @@ export default function OutfitCollage({ garments, className }: OutfitCollageProp
                   </div>
                 );
               })}
+            </div>
+          ))}
+          {/* 옷장에서 삭제된 옷: 분류를 알 수 없어 오른쪽 맨 아래에 가방 크기 회색 상자 + 글자 */}
+          {Array.from({ length: column.missing }, (_, i) => (
+            <div
+              key={`missing-${i}`}
+              className="relative min-h-0 basis-0"
+              style={{ flexGrow: HEIGHT.bag }}
+            >
+              <div className="absolute inset-x-[4%] inset-y-[4%] flex items-center justify-center rounded-codi bg-gray/20 text-center text-caption-ko text-black/50">
+                삭제된 옷
+              </div>
             </div>
           ))}
         </div>
