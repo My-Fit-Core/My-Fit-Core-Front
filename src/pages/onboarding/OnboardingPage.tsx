@@ -14,6 +14,9 @@ import {
 } from '@/mocks/pursuitDiagnosis';
 import { savePursuitPreferences } from '@/mocks/pursuitPreferences';
 
+import { apiRequest } from '@/apis/client';
+import { auth } from '@/services/auth';
+
 type StyleId = PursuitStyleId;
 
 /* Figma(500:1825)는 5종을 흩어 놓았지만, 7종은 세로 한 줄로 나열 */
@@ -80,6 +83,9 @@ export default function OnboardingPage() {
   const [secondary, setSecondary] = useState<StyleId[]>([]);
   const [picks, setPicks] = useState<string[]>([]);
   const [result, setResult] = useState<PursuitDiagnosisResult | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnosisCards, setDiagnosisCards] = useState<CodiImage[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,6 +95,7 @@ export default function OnboardingPage() {
   /* 진단용 코디 목록은 백엔드에서 받아 온다 (지금은 Mock) */
   useEffect(() => {
     let active = true;
+    if (auth) return;
     getDiagnosisCards().then((cards) => {
       if (active) setDiagnosisCards(cards);
     });
@@ -158,7 +165,39 @@ export default function OnboardingPage() {
    * - 추구미를 아는 경우: 대표 = 1순위, 보조 = 2순위
    * - 진단한 경우: 백엔드(지금은 Mock)가 정한 대표·보조
    */
-  function finish() {
+  async function finish() {
+    if (auth) {
+      if (!primary || savingRef.current) return;
+      savingRef.current = true;
+      setSaving(true);
+      setSaveError('');
+      try {
+        const catalog = await apiRequest<{ items: { id: string; code: string }[] }>('/aesthetics', {
+          auth: false,
+        });
+        const preferences = [primary, ...secondary].map((code, index) => {
+          const item = catalog.items.find((style) => style.code === code);
+          if (!item)
+            throw new Error(
+              '선택한 추구미를 서버에서 찾을 수 없습니다. 다른 추구미를 선택해 주세요.',
+            );
+          return { aesthetic_id: item.id, role: index === 0 ? 'main' : 'sub' };
+        });
+        await apiRequest('/me/aesthetics', { method: 'PUT', body: { preferences } });
+        const state = await apiRequest<{ completed: boolean }>('/me/onboarding', {
+          method: 'PUT',
+          body: { knows_aesthetic: true, tutorial_seen: false, completed: true },
+        });
+        if (!state.completed) throw new Error('온보딩 저장을 다시 시도해 주세요.');
+        navigate('/home', { replace: true });
+      } catch (err) {
+        setSaveError(err instanceof Error ? err.message : '추구미를 저장하지 못했습니다.');
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+      return;
+    }
     if (path === 'find' && result) {
       savePursuitPreferences({
         primaryStyle: result.primaryStyle,
@@ -179,7 +218,12 @@ export default function OnboardingPage() {
         <p aria-hidden="true" className="mt-[21px] mb-[29px] font-en text-heading1-en">
           vs
         </p>
-        <OnboardingChoice selected={path === 'find'} onClick={() => choosePath('find')}>
+        {auth && <p role="status">사진 진단을 준비 중입니다. 추구미를 직접 선택해 주세요.</p>}
+        <OnboardingChoice
+          disabled={Boolean(auth)}
+          selected={path === 'find'}
+          onClick={() => choosePath('find')}
+        >
           {'당신의 추구미를 찾고\n싶나요?'}
         </OnboardingChoice>
       </main>
@@ -194,7 +238,9 @@ export default function OnboardingPage() {
       <main className="flex min-h-dvh flex-col bg-white px-5">
         <StepTitle
           title={isPrimary ? '1순위 추구미 선택' : '2순위 추구미 선택'}
-          onBack={() => setStep(isPrimary ? 'question' : 'primary')}
+          onBack={() => {
+            if (!saving) setStep(isPrimary ? 'question' : 'primary');
+          }}
         />
         <p className="mt-[10px] text-body2-ko text-black">
           {isPrimary
@@ -210,7 +256,7 @@ export default function OnboardingPage() {
               <StyleTag
                 key={style}
                 state={selected ? 'selected' : 'default'}
-                disabled={disabled}
+                disabled={disabled || saving}
                 onClick={() => (isPrimary ? choosePrimary(style) : toggleSecondary(style))}
               >
                 {PURSUIT_STYLES[style]}
@@ -219,8 +265,9 @@ export default function OnboardingPage() {
           })}
         </div>
         <BottomAction>
+          {saveError && <p role="alert">{saveError}</p>}
           <Button
-            disabled={!canConfirm}
+            disabled={!canConfirm || saving}
             onClick={() => (isPrimary ? setStep('secondary') : finish())}
           >
             확인

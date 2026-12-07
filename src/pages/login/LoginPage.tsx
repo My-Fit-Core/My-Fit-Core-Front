@@ -1,3 +1,4 @@
+import { auth, demoLogin } from '@/services/auth';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -10,7 +11,9 @@ type LoginState = 'idle' | 'loading' | 'failure' | 'cancel';
 export default function LoginPage() {
   const { search } = useLocation();
   const navigate = useNavigate();
-  const [state, setState] = useState<LoginState>('idle');
+  const [state, setState] = useState<LoginState>(() =>
+    new URLSearchParams(search).get('oauth') === 'incomplete' ? 'failure' : 'idle',
+  );
   const requestTimer = useRef<number | null>(null);
 
   useLayoutEffect(() => {
@@ -19,8 +22,22 @@ export default function LoginPage() {
     };
   }, []);
 
-  function handleLogin() {
-    if (!import.meta.env.DEV || requestTimer.current !== null) return;
+  async function handleLogin() {
+    if (state === 'loading') return;
+    if (auth) {
+      setState('loading');
+      try {
+        const { error } = await auth.signInWithOAuth({
+          provider: 'kakao',
+          options: { redirectTo: location.origin + '/auth/callback' },
+        });
+        if (error) throw error;
+      } catch {
+        setState('failure');
+      }
+      return;
+    }
+    if ((!auth && !demoLogin) || requestTimer.current !== null) return;
     const result = getMockKakaoLoginResult(search);
     setState('loading');
     requestTimer.current = window.setTimeout(() => {
@@ -68,12 +85,12 @@ export default function LoginPage() {
           <KakaoLoginButton
             onClick={handleLogin}
             isLoading={state === 'loading'}
-            disabled={!import.meta.env.DEV}
+            disabled={!auth && !demoLogin}
           />
           <p role="status" className="sr-only">
             {state === 'loading' && '로그인 중입니다.'}
             {state === 'cancel' && '로그인이 취소되었습니다.'}
-            {!import.meta.env.DEV && '로그인 기능은 준비 중입니다.'}
+            {!auth && !demoLogin && '로그인 기능은 준비 중입니다.'}
           </p>
         </div>
       </div>
