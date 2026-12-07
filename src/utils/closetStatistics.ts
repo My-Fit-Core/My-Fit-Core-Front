@@ -15,12 +15,17 @@ function rankCategory(items: RankedClothing[]) {
     return first.item.id < second.item.id ? -1 : 1;
   }
 
+  const most = items
+    .filter(({ wearCount }) => wearCount > 0)
+    .sort((first, second) => second.wearCount - first.wearCount || compareId(first, second))
+    .slice(0, 3);
+  const mostIds = new Set(most.map(({ item }) => item.id));
+
   return {
-    most: items
-      .toSorted((first, second) => second.wearCount - first.wearCount || compareId(first, second))
-      .slice(0, 3),
+    most,
     least: items
-      .toSorted((first, second) => first.wearCount - second.wearCount || compareId(first, second))
+      .filter(({ item }) => !mostIds.has(item.id))
+      .sort((first, second) => first.wearCount - second.wearCount || compareId(first, second))
       .slice(0, 3),
   };
 }

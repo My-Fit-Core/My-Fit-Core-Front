@@ -19,19 +19,29 @@ export default function StatisticsReportPage() {
   }
 
   const sections = [
-    { id: 'most-worn-tops', title: '가장 잘 활용하는 상의', items: tops.most, category: '상의' },
+    {
+      id: 'most-worn-tops',
+      title: '가장 잘 활용하는 상의',
+      items: tops.most,
+      emptyMessage: '이 기간에 입은 상의가 없어요.',
+    },
     {
       id: 'most-worn-bottoms',
       title: '가장 잘 활용하는 하의',
       items: bottoms.most,
-      category: '하의',
+      emptyMessage: '이 기간에 입은 하의가 없어요.',
     },
-    { id: 'least-worn-tops', title: '가장 적게 입은 상의', items: tops.least, category: '상의' },
+    {
+      id: 'least-worn-tops',
+      title: '가장 적게 입은 상의',
+      items: tops.least,
+      emptyMessage: '이 목록에 표시할 상의가 없어요.',
+    },
     {
       id: 'least-worn-bottoms',
       title: '가장 적게 입은 하의',
       items: bottoms.least,
-      category: '하의',
+      emptyMessage: '이 목록에 표시할 하의가 없어요.',
     },
   ];
 
@@ -52,7 +62,7 @@ export default function StatisticsReportPage() {
         <p className="text-body2-ko text-black/60">이 기간에 상의·하의 착용 기록이 없어요.</p>
       )}
       {hasClothing &&
-        sections.map(({ id, title, items, category }) => (
+        sections.map(({ id, title, items, emptyMessage }) => (
           <section
             key={id}
             aria-labelledby={id}
@@ -64,7 +74,7 @@ export default function StatisticsReportPage() {
               {title}
             </h3>
             {items.length === 0 ? (
-              <p className="text-body2-ko text-black/60">등록된 {category}가 없어요.</p>
+              <p className="text-body2-ko text-black/60">{emptyMessage}</p>
             ) : (
               <div className="grid grid-cols-3 items-start gap-3">
                 {items.map(({ item, wearCount }) => (
