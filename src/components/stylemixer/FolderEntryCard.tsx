@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FolderEntry, SavedPostSummary } from '@/types/stylemixer';
-import { entryLabel, outfitImages, postBylineParts } from '@/utils/folderEntry';
+import { entryLabel, outfitParts, postBylineParts } from '@/utils/folderEntry';
 import OutfitCollage from './OutfitCollage';
 
 export type FolderEntryCardProps = {
@@ -55,7 +55,7 @@ export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps)
           )}
         </span>
       ) : (
-        <OutfitCollage images={outfitImages(entry.saved_outfit.garment_ids)} />
+        <OutfitCollage className="aspect-square" {...outfitParts(entry.saved_outfit)} />
       )}
     </button>
   );
