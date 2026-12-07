@@ -112,16 +112,30 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   if (!auth) return readResponse<T>(await send(null));
 
-  const token = (await authProvider?.getAccessToken()) ?? null;
+  /* 토큰을 가져오다 실패해도 ApiError로 (PR #60 리뷰) */
+  let token: string | null;
+  try {
+    token = (await authProvider?.getAccessToken()) ?? null;
+  } catch (cause) {
+    throw new ApiError({
+      status: 401,
+      code: 'SESSION_ERROR',
+      message: '로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.',
+      details: cause,
+    });
+  }
   if (!token) {
     throw new ApiError({ status: 401, code: 'NO_SESSION', message: '로그인이 필요해요.' });
   }
   signal?.throwIfAborted();
 
   let result = await send(token);
-  /* 토큰이 만료됐으면 새로 받아 한 번만 다시 보낸다 */
+  /*
+   * 토큰이 만료됐으면 새로 받아 한 번만 다시 보낸다.
+   * 새로 받지 못하면(null이든 실패든) 서버가 처음 준 401 오류(코드·요청 ID)를 그대로 낸다 (PR #60 리뷰)
+   */
   if (result.response.status === 401) {
-    const newToken = await refreshToken();
+    const newToken = await refreshToken().catch(() => null);
     signal?.throwIfAborted();
     if (newToken) result = await send(newToken);
   }
@@ -129,14 +143,18 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 }
 
 /** 여러 요청이 동시에 401을 받아도 토큰은 한 번만 새로 받는다 */
-function refreshToken() {
+function refreshToken(): Promise<string | null> {
   if (!refreshing && authProvider) {
-    const current = authProvider.refreshAccessToken().finally(() => {
-      if (refreshing === current) refreshing = null;
-    });
+    const provider = authProvider;
+    /* then 안에서 불러서, 함수가 바로 예외를 던져도 거절된 Promise로 받는다 */
+    const current = Promise.resolve()
+      .then(() => provider.refreshAccessToken())
+      .finally(() => {
+        if (refreshing === current) refreshing = null;
+      });
     refreshing = current;
   }
-  return refreshing;
+  return refreshing ?? Promise.resolve(null);
 }
 
 function buildUrl(path: string, query: ApiRequestOptions['query'] = {}) {
