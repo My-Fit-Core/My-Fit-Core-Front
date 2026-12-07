@@ -15,6 +15,14 @@ export type HeaderRightAction = {
   onClick: () => void;
 } & ({ icon: IconName; variant?: never } | { icon?: never; variant: 'destructive-text' });
 
+export type HeaderAddAction = {
+  /** 화면 읽기용 이름. menu면 아래에 뜨는 버튼 글자 */
+  label: string;
+  onClick: () => void;
+  /** true면 바로 실행하지 않고, 아래에 작은 버튼을 먼저 띄운다 */
+  menu?: boolean;
+};
+
 export type HeaderOptions = {
   type?: HeaderType;
   /** title 타입에서 보여 줄 제목 */
@@ -27,6 +35,8 @@ export type HeaderOptions = {
   showBack?: boolean;
   /** 오른쪽 버튼. 없으면 기본값(logo: 마이페이지 아이콘 / 그 외: 없음), null이면 없음 */
   right?: HeaderRightAction | null;
+  /** 마이페이지 아이콘 왼쪽의 + (logo 타입에서 right가 기본값일 때만) */
+  add?: HeaderAddAction;
 };
 
 export const HeaderOptionsContext = createContext<HeaderOptions>({});
@@ -56,6 +66,8 @@ export function useHeader(options: HeaderOptions): void {
   const rightIcon = options.right?.icon;
   const rightLabel = options.right?.label;
   const rightVariant = options.right?.variant;
+  const addLabel = options.add?.label;
+  const addMenu = options.add?.menu;
 
   /* 화면이 그려지기 전에 적용해서 기본 헤더가 잠깐 보이는 깜빡임을 막는다 */
   useLayoutEffect(() => {
@@ -75,6 +87,9 @@ export function useHeader(options: HeaderOptions): void {
                 onClick: () => latest.current.right?.onClick(),
               }
             : undefined,
+      add: addLabel
+        ? { label: addLabel, menu: addMenu, onClick: () => latest.current.add?.onClick() }
+        : undefined,
     });
     return () => setOptions({});
   }, [
@@ -88,5 +103,7 @@ export function useHeader(options: HeaderOptions): void {
     rightIcon,
     rightLabel,
     rightVariant,
+    addLabel,
+    addMenu,
   ]);
 }
