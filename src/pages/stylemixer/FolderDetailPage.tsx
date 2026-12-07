@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
-import AddMenu from '@/components/stylemixer/AddMenu';
 import EntryPreview from '@/components/stylemixer/EntryPreview';
 import FolderEntryCard from '@/components/stylemixer/FolderEntryCard';
 import { getFolderEntries, getOutfitFolder } from '@/mocks/outfitFolders';
@@ -23,7 +22,18 @@ export default function FolderDetailPage() {
   /** 크게 보고 있는 항목 (다른 화면으로 가지 않고 위에 띄움) */
   const [preview, setPreview] = useState<FolderEntry | null>(null);
 
-  useHeader({ backTo: '/stylemixer' });
+  useHeader({
+    backTo: '/stylemixer',
+    /* 없는 폴더에는 코디를 추가할 수 없다 */
+    add:
+      state.status === 'error'
+        ? undefined
+        : {
+            label: '코디 추가',
+            menu: true,
+            onClick: () => navigate(`/stylemixer/folders/${folderId}/pick`),
+          },
+  });
 
   useEffect(() => {
     let active = true;
@@ -56,13 +66,7 @@ export default function FolderDetailPage() {
   const { folder, entries } = state;
   return (
     <main>
-      <div className="mt-[37px] flex items-center justify-between gap-[12px]">
-        <h1 className="min-w-0 truncate text-subheading1-ko text-black">{folder.name}</h1>
-        <AddMenu
-          actionLabel="코디 추가"
-          onSelect={() => navigate(`/stylemixer/folders/${folder.id}/pick`)}
-        />
-      </div>
+      <h1 className="mt-[37px] truncate text-body1-ko text-black">{folder.name}</h1>
 
       {entries.length === 0 ? (
         <p className="mt-[120px] text-center text-caption-ko text-black/50">

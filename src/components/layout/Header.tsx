@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import logo from '@/assets/images/logo-myfitcore.png';
 import Icon from '@/components/common/Icon';
+import HeaderAddButton from './HeaderAddButton';
 import { useHeaderOptions } from './HeaderContext';
 
 /* NavBar로 바로 가는 첫 화면. logo 헤더에서는 여기서 뒤로 가기를 숨긴다. */
@@ -18,7 +19,7 @@ const ICON_BUTTON = 'flex size-[44px] shrink-0 items-center justify-center';
 /**
  * 공통 헤더 (높이 100: 위 48은 휴대폰 상태 표시줄 자리, 아래 52px 줄에 요소를 놓는다)
  * 화면마다 useHeader()로 모양을 정한다. 기본은 logo. 좌우 여백 20은 AppLayout에 있다.
- * - logo (Figma 캘린더상세정보1 652:2388): 뒤로 가기 · 로고(→ 홈) · 메뉴 모양 아이콘(→ 마이페이지)
+ * - logo (Figma 캘린더상세정보1 652:2388): 뒤로 가기 · 로고(→ 홈) · (+) · 메뉴 모양 아이콘(→ 마이페이지)
  * - title (Figma 마이페이지 Header 443:10341): 뒤로 가기 · 제목
  * - back-only (Figma 옷장 사진 확인 727:3777): 뒤로 가기만
  */
@@ -75,13 +76,21 @@ export default function Header() {
         )}
 
         {options.right === undefined && type === 'logo' && (
-          <Link
-            to="/mypage"
-            aria-label="마이페이지"
-            className={`${ICON_BUTTON} -mr-[10px] ml-auto`}
-          >
-            <Icon name="menu" />
-          </Link>
+          <>
+            {options.add && <HeaderAddButton key={pathname} {...options.add} />}
+            {/* +가 있으면 누르는 영역을 오른쪽으로 옮겨 겹치지 않게 한다 (아이콘 위치는 같음) */}
+            <Link
+              to="/mypage"
+              aria-label="마이페이지"
+              className={
+                options.add
+                  ? 'mr-[-17px] ml-[3px] flex size-[44px] shrink-0 items-center pl-[3px]'
+                  : `${ICON_BUTTON} -mr-[10px] ml-auto`
+              }
+            >
+              <Icon name="menu" />
+            </Link>
+          </>
         )}
 
         {options.right && (

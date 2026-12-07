@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import AddMenu from '@/components/stylemixer/AddMenu';
+import { useHeader } from '@/components/layout/HeaderContext';
 import FolderCard from '@/components/stylemixer/FolderCard';
 import { getOutfitFolders } from '@/mocks/outfitFolders';
 import type { OutfitFolder } from '@/types/stylemixer';
 
 /**
  * 스타일믹서 첫 화면 = 코디 보관함 폴더 목록 (Figma 649:5258, + 누름 649:5428)
- * 헤더는 기본 로고형 (NavBar 첫 화면이라 뒤로 가기 없음)
+ * 헤더는 로고형 + 폴더 추가 (NavBar 첫 화면이라 뒤로 가기 없음)
  */
 export default function StyleMixerPage() {
   const navigate = useNavigate();
   const [folders, setFolders] = useState<OutfitFolder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useHeader({
+    add: { label: '폴더 추가', menu: true, onClick: () => navigate('/stylemixer/folders/new') },
+  });
 
   useEffect(() => {
     let active = true;
@@ -26,10 +30,7 @@ export default function StyleMixerPage() {
 
   return (
     <main>
-      <div className="mt-[30px] flex items-center justify-between">
-        <h1 className="text-subheading1-ko text-black">내가 저장한 코디</h1>
-        <AddMenu actionLabel="폴더 추가" onSelect={() => navigate('/stylemixer/folders/new')} />
-      </div>
+      <h1 className="sr-only">내가 저장한 코디</h1>
 
       {error && <p className="mt-[30px] text-body2-ko text-black">{error}</p>}
 
