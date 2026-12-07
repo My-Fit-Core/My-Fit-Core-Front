@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { FolderEntry } from '@/types/stylemixer';
-import { entryLabel, outfitImages } from '@/utils/folderEntry';
+import type { FolderEntry, SavedPostSummary } from '@/types/stylemixer';
+import { entryLabel, outfitImages, postBylineParts } from '@/utils/folderEntry';
 import OutfitCollage from './OutfitCollage';
 
 export type FolderEntryCardProps = {
@@ -9,9 +9,21 @@ export type FolderEntryCardProps = {
   onOpen: (entry: FolderEntry) => void;
 };
 
+/** 작성자·게시일 한 줄. 긴 이름만 줄바꿈되고 날짜는 끊기지 않는다 (크게 보기에서도 사용) */
+export function PostByline({ post }: { post: SavedPostSummary }) {
+  const { author, date } = postBylineParts(post);
+  return (
+    <span className="block text-black/50">
+      <span className="break-all">{author}</span> ·{' '}
+      <span className="whitespace-nowrap">{date}</span>
+    </span>
+  );
+}
+
 /**
  * 폴더 안 항목 카드 (Figma 649:5685: 모서리 10, 높이가 제각각인 2열)
  * - 저장한 게시물: 첫 사진을 원래 비율 그대로. 사진이 없거나 깨지면 회색 3:4 상자에 "사진이 없는 게시물"
+ *   + 작성자·게시일 한 줄 (여러 개여도 구분되게, PR #58 리뷰)
  * - 내가 만든 코디: 고른 옷 사진 묶음 (Figma에 없음, design-notes에 기록)
  */
 export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps) {
@@ -36,8 +48,9 @@ export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps)
               className="block w-full"
             />
           ) : (
-            <span className="flex aspect-[3/4] w-full items-center justify-center text-caption-ko text-black/60">
-              사진이 없는 게시물
+            <span className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-[4px] px-[8px] text-center text-caption-ko">
+              <span className="text-black/60">사진이 없는 게시물</span>
+              <PostByline post={entry.post} />
             </span>
           )}
         </span>

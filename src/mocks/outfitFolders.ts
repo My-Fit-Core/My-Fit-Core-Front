@@ -267,7 +267,7 @@ export function createSavedOutfit(body: SavedOutfitCreate): Promise<SavedOutfit>
 /** 피드 게시물을 폴더에 넣기 (예정 API: 폴더에 게시물 저장). 이미 있으면 그대로 둔다 */
 export function addPostToFolder(
   folderId: string,
-  post: { id: string; imageUrl?: string },
+  post: { id: string; imageUrl?: string; authorName: string; createdAt: string },
 ): Promise<OutfitFolder> {
   let folder: FolderRecord;
   try {
@@ -284,6 +284,8 @@ export function addPostToFolder(
         id: newId('saved-post'),
         post_id: post.id,
         media: post.imageUrl ? [{ url: post.imageUrl, expires_at: expiresAt() }] : [],
+        author: { id: `user-${post.authorName}`, display_name: post.authorName },
+        created_at: post.createdAt,
       },
     });
     folder.version += 1;

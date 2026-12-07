@@ -63,6 +63,9 @@ export type SavedPostSummary = {
   id: string;
   post_id: string;
   media: { url: string; expires_at: string }[];
+  /** 사진이 없을 때 어느 게시물인지 알 수 있게 작성자·게시일도 보여 준다 (PR #58 리뷰) */
+  author: { id: string; display_name: string | null };
+  created_at: string;
 };
 
 /** 폴더 안 항목: 저장한 게시물 또는 내가 만든 코디 */
