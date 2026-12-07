@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
-import notificationBell from '@/assets/images/mypage/notification-bell.svg';
 import Icon from '@/components/common/Icon';
 import AccountConfirmationDialog, {
   type AccountIntent,
@@ -84,6 +83,7 @@ export default function MyPage() {
           <div className="mt-[6px]">
             <MyPageMenuRow icon="like" label="좋아요한 코디" to="/mypage/likes" />
             <MyPageMenuRow icon="archive" label="내가 올린 게시물" to="/mypage/posts" />
+            <MyPageMenuRow icon="closet" label="통계 리포트" to="/mypage/statistics" />
           </div>
         </section>
         <div className="my-4 h-px bg-gray/40" />
@@ -92,12 +92,6 @@ export default function MyPage() {
             설정
           </h2>
           <div className="mt-[6px]">
-            <MyPageMenuRow
-              icon={<img src={notificationBell} alt="" width={24} height={24} />}
-              label="알림 설정"
-              description="코디 추천 알림 및 수신 시간"
-              to="/mypage/notifications"
-            />
             <MyPageMenuRow
               icon="logout"
               label="로그아웃"

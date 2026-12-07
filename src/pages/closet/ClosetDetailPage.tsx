@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ClosetItemScreen, { ClosetItemUnavailable } from '@/components/closet/ClosetItemScreen';
+import ClothingColorChip from '@/components/closet/ClothingColorChip';
 import ClothingImage from '@/components/closet/ClothingImage';
 import DeleteClothingDialog from '@/components/closet/DeleteClothingDialog';
 import PhotoModeTabs, { type PhotoMode } from '@/components/closet/PhotoModeTabs';
@@ -21,10 +22,10 @@ function ClothingDetailInfoRow({ label, children }: { label: string; children: R
 function ClothingDetail({ item }: { item: ClothingItem }) {
   const navigate = useNavigate();
   const { state } = useLocation();
-  const fromCloset = state?.fromCloset === true;
+  const hasListHistory = state?.fromCloset === true || state?.fromStatistics === true;
 
-  function returnToCloset() {
-    if (fromCloset) navigate(-1);
+  function returnToList() {
+    if (hasListHistory) navigate(-1);
     else navigate('/closet', { replace: true });
   }
   const photoId = useId();
@@ -37,7 +38,7 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
     <ClosetItemScreen
       header={{
         type: 'back-only',
-        onBack: returnToCloset,
+        onBack: returnToList,
         right: { variant: 'destructive-text', label: '삭제', onClick: () => setIsDeleting(true) },
       }}
     >
@@ -72,6 +73,9 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
         <ClothingDetailInfoRow label="이름">{item.name}</ClothingDetailInfoRow>
         <ClothingDetailInfoRow label="카테고리">
           {`${category.label} > ${getClothingSubcategoryLabel(item.classification)}`}
+        </ClothingDetailInfoRow>
+        <ClothingDetailInfoRow label="색상">
+          <ClothingColorChip colorHex={item.colorHex} />
         </ClothingDetailInfoRow>
         {category.supportsThickness && (
           <ClothingDetailInfoRow label="두께">
@@ -108,7 +112,7 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
             if (confirmedDeletion.current) return;
             confirmedDeletion.current = true;
             deleteClosetItem(item.id);
-            returnToCloset();
+            returnToList();
           }}
         />
       )}

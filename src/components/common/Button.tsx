@@ -1,11 +1,11 @@
 import type { ComponentPropsWithoutRef } from 'react';
 
-type ButtonVariant = 'primary' | 'secondary';
+type ButtonVariant = 'primary' | 'secondary' | 'danger';
 type ButtonSize = 'short' | 'long';
 type ButtonState = 'default' | 'selected';
 
 export type ButtonProps = Omit<ComponentPropsWithoutRef<'button'>, 'className'> & {
-  /** primary = 초록, secondary = 회색 */
+  /** primary = 초록, secondary = 회색, danger = 분홍 (삭제·탈퇴) */
   variant?: ButtonVariant;
   /** short = 62×23, long = 부모 폭 × 43 */
   size?: ButtonSize;
@@ -16,7 +16,7 @@ export type ButtonProps = Omit<ComponentPropsWithoutRef<'button'>, 'className'> 
 };
 
 const BASE =
-  'inline-flex shrink-0 items-center justify-center px-[10px] rounded-btn border text-body2-ko text-black whitespace-nowrap';
+  'inline-flex shrink-0 items-center justify-center px-[10px] rounded-btn border text-body2-ko whitespace-nowrap';
 
 const SIZE: Record<ButtonSize, string> = {
   short: 'h-[23px] w-[62px]',
@@ -38,6 +38,11 @@ const VARIANT: Record<ButtonVariant, Record<ButtonState, string>> = {
     default: 'border-gray inset-shadow-btn-secondary',
     selected: 'border-gray bg-gray inset-shadow-btn-secondary',
   },
+  /* Figma에 없음. 초록·회색과 같은 디자인에 분홍 토큰 + 오류 색 글자 */
+  danger: {
+    default: 'border-pink inset-shadow-btn-danger',
+    selected: 'border-pink bg-pink inset-shadow-btn-danger',
+  },
 };
 
 /* 임시: Figma에 "누를 수 없음" 디자인이 없어서 미리보기로 확인 후 결정 */
@@ -52,7 +57,16 @@ export default function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const classes = [BASE, SIZE[size], OVERLAY[state], VARIANT[variant][state], DISABLED, className]
+  const textColor = variant === 'danger' ? 'text-error' : 'text-black';
+  const classes = [
+    BASE,
+    textColor,
+    SIZE[size],
+    OVERLAY[state],
+    VARIANT[variant][state],
+    DISABLED,
+    className,
+  ]
     .filter(Boolean)
     .join(' ');
 

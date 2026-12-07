@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import ClothingReviewCard from '@/components/closet/ClothingReviewCard';
 import SaveFailureDialog from '@/components/closet/SaveFailureDialog';
@@ -15,7 +15,7 @@ import { addClosetItems } from '@/mocks/closetItems';
 import type { ClothingClassification, ClothingItem } from '@/types/clothing';
 import {
   completedRegistrationKeys,
-  type ClosetRegistrationContext,
+  useClosetRegistration,
   type RegistrationEntryState,
   type ReviewItem,
 } from './closetRegistration';
@@ -60,6 +60,7 @@ function readReviewItems(state: unknown): ReviewItem[] {
       id: item.id,
       name: item.name,
       imageUrl: item.imageUrl,
+      colorHex: typeof item.colorHex === 'string' ? item.colorHex : undefined,
       classification: readClassification(item.classification),
       thickness: '보통',
     });
@@ -121,12 +122,13 @@ function ReviewForm({
   function handleSave() {
     if (!canSave || pendingSave.current !== null) return;
     const confirmed: ClothingItem[] = [];
-    for (const { id, name, imageUrl, classification, thickness } of items) {
+    for (const { id, name, imageUrl, colorHex, classification, thickness } of items) {
       if (!classification) return;
       confirmed.push({
         id,
         name,
         imageUrl,
+        colorHex,
         originalPhoto,
         classification,
         ...(CLOTHING_CATEGORIES[classification.category].supportsThickness && { thickness }),
@@ -178,6 +180,7 @@ function ReviewForm({
                 key={item.id}
                 name={item.name}
                 imageUrl={item.imageUrl}
+                colorHex={item.colorHex}
                 categoryLabel={
                   category && item.classification
                     ? `${category.label} > ${getClothingSubcategoryLabel(item.classification)}`
@@ -241,7 +244,7 @@ function ReturnToPreviousPhoto() {
 export default function ClosetReviewPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { photo, analysis, setAnalysis } = useOutletContext<ClosetRegistrationContext>();
+  const { photo, analysis, setAnalysis } = useClosetRegistration();
   const finishing = useRef(false);
   const { fromCloset, addKey } = (location.state as RegistrationEntryState | null) ?? {};
   const initialItems = readReviewItems(location.state);

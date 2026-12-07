@@ -9,11 +9,17 @@ export type CategoryFilterTriggerProps = {
   value: ClothingCategoryFilter;
   onOpen: () => void;
   disabled?: boolean;
+  showClosetIcon?: boolean;
+  totalItemCount?: number;
   className?: string;
 };
 
-function getFilterLabel(value: ClothingCategoryFilter): string {
-  if (value.kind === 'all') return '전체 카테고리';
+function getFilterLabel(value: ClothingCategoryFilter, totalItemCount?: number): string {
+  if (value.kind === 'all') {
+    return totalItemCount === undefined
+      ? '전체 카테고리'
+      : `전체 카테고리 (총 ${totalItemCount}벌)`;
+  }
   if (value.kind === 'category') return `${getClothingCategoryLabel(value.category)} 전체`;
   return `${getClothingCategoryLabel(value.classification.category)} > ${getClothingSubcategoryLabel(value.classification)}`;
 }
@@ -22,6 +28,8 @@ export default function CategoryFilterTrigger({
   value,
   onOpen,
   disabled = false,
+  showClosetIcon = true,
+  totalItemCount,
   className,
 }: CategoryFilterTriggerProps) {
   return (
@@ -36,8 +44,10 @@ export default function CategoryFilterTrigger({
         .filter(Boolean)
         .join(' ')}
     >
-      <Icon name="closet" size={20} className="shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-body2-ko">{getFilterLabel(value)}</span>
+      {showClosetIcon && <Icon name="closet" size={20} className="shrink-0" />}
+      <span className="min-w-0 flex-1 truncate text-body2-ko">
+        {getFilterLabel(value, totalItemCount)}
+      </span>
       <Icon name="prev" size={24} className="shrink-0 -rotate-90" />
     </button>
   );

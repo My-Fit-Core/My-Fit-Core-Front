@@ -10,8 +10,16 @@ export type FeedFilterBarProps = {
   onChange: (value: FeedFilter) => void;
 };
 
-/* 추구미 줄 순서 (Figma: 캐주얼 · 미니멀 · 페미닌 · Y2K · 빈티지 레이어드) */
-const STYLE_ORDER: PursuitStyleId[] = ['casual', 'minimal', 'feminine', 'y2k', 'vintage_layered'];
+/* 추구미 줄 순서 (앞 4개는 Figma 순서, 새로 생긴 3개는 뒤에. 넘치면 옆으로 밀어서 보기) */
+const STYLE_ORDER: PursuitStyleId[] = [
+  'casual',
+  'minimal',
+  'feminine',
+  'y2k_vintage',
+  'street',
+  'office_classic',
+  'bohemian',
+];
 
 function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -44,7 +52,7 @@ function FilterRow({
       <div
         role="group"
         aria-label={label}
-        className="-ml-[2px] flex min-w-0 -space-x-[9px] overflow-x-auto"
+        className="-ml-[2px] flex min-w-0 -space-x-[9px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </div>

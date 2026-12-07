@@ -22,5 +22,6 @@ export type ClothingItem = {
   originalPhoto?: Blob;
   classification: ClothingClassification;
   thickness?: ClothingThickness;
+  colorHex?: string;
   memo?: string;
 };

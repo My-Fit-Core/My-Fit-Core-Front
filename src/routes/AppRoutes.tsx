@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
 import MainLayout from '@/components/layout/MainLayout';
 import CalendarDayPage from '@/pages/calendar/CalendarDayPage';
@@ -20,10 +20,10 @@ import LoginPage from '@/pages/login/LoginPage';
 import ArchivePage from '@/pages/mypage/ArchivePage';
 import MyPage from '@/pages/mypage/MyPage';
 import MyStylesPage from '@/pages/mypage/MyStylesPage';
-import NotificationsPage from '@/pages/mypage/NotificationsPage';
 import ProfileEditPage from '@/pages/mypage/ProfileEditPage';
 import ProfilePage from '@/pages/mypage/ProfilePage';
 import SocialLinksPage from '@/pages/mypage/SocialLinksPage';
+import StatisticsReportPage from '@/pages/mypage/StatisticsReportPage';
 import OnboardingPage from '@/pages/onboarding/OnboardingPage';
 import SplashPage from '@/pages/splash/SplashPage';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -67,12 +67,16 @@ export function AppRoutes() {
         <Route path="/mypage/profile/edit" element={<ProfileEditPage />} />
         <Route path="/mypage/social-links" element={<SocialLinksPage />} />
         <Route path="/mypage/styles" element={<MyStylesPage />} />
-        <Route path="/mypage/notifications" element={<NotificationsPage />} />
+        <Route path="/mypage/notifications" element={<Navigate to="/mypage" replace />} />
         <Route path="/mypage/likes" element={<ArchivePage kind="likes" />} />
         <Route path="/mypage/posts" element={<ArchivePage kind="posts" />} />
+        <Route path="/mypage/statistics" element={<StatisticsReportPage />} />
         <Route path="/stylemixer/folders/:folderId/pick" element={<OutfitPickPage />} />
 
         <Route element={<ClosetRegistrationLayout />}>
+          <Route element={<MainLayout />}>
+            <Route path="/closet" element={<ClosetPage />} />
+          </Route>
           <Route path="/closet/add" element={<ClosetAddPage />} />
           <Route path="/closet/review" element={<ClosetReviewPage />} />
         </Route>
@@ -82,7 +86,6 @@ export function AppRoutes() {
         {/* NavBar 있음 (MainLayout: + NavBar + 아래 여백 90) */}
         <Route element={<MainLayout />}>
           <Route path="/home" element={<HomePage />} />
-          <Route path="/closet" element={<ClosetPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/calendar/:date" element={<CalendarDayPage />} />
           <Route path="/calendar/:date/edit" element={<CalendarRecordPage />} />
