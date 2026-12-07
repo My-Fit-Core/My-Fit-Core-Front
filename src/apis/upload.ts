@@ -97,7 +97,7 @@ export type MediaUploadTask = {
   upload?: SignedUpload;
   fileSent: boolean;
   /**
-   * 파일을 보냈는데 응답을 못 받음(연결 끊김·취소). 저장소에는 올라갔을 수도 있다.
+   * 파일을 보냈는데 결과를 알 수 없음(연결 끊김·취소·504 같은 일시 오류). 저장소에는 올라갔을 수도 있다.
    * 다시 시도할 때 같은 주소로 또 보내면 "이미 있음"으로 실패하니 완료 확인부터 해 본다 (PR #60 리뷰)
    */
   sendUncertain: boolean;
@@ -112,9 +112,16 @@ export function createMediaUploadTask(): MediaUploadTask {
 const isUploadNotFound = (error: unknown) =>
   error instanceof ApiError && error.code === 'UPLOAD_NOT_FOUND';
 
-/** 보낸 뒤 응답을 받지 못한 실패 (연결 끊김·취소). 요청이 저장소에 닿았는지 알 수 없다 */
-const isNoResponse = (error: unknown) =>
-  !(error instanceof ApiError) || error.code === 'NETWORK_ERROR';
+/**
+ * 저장소에 반영됐는지 알 수 없는 실패
+ * - 응답을 받지 못함 (연결 끊김·취소)
+ * - 다시 시도할 만한 실패 (408·429·5xx): 504처럼 중간 서버가 대신 실패를 알려도 저장은 됐을 수 있다 (PR #60 리뷰)
+ * 400·403처럼 저장소가 확실히 거절한 경우는 저장되지 않았다
+ */
+const isSendUncertain = (error: unknown) =>
+  !(error instanceof ApiError) ||
+  error.code === 'NETWORK_ERROR' ||
+  (error.code === 'UPLOAD_FAILED' && error.retryable);
 
 /**
  * 사진 올리기: 업로드 주소 받기 → 파일 보내기 → 완료 확인
@@ -162,7 +169,7 @@ export async function uploadMedia(
     try {
       await putSignedUpload(task.upload, file, signal);
     } catch (error) {
-      if (isNoResponse(error)) task.sendUncertain = true;
+      if (isSendUncertain(error)) task.sendUncertain = true;
       throw error;
     }
     task.fileSent = true;
