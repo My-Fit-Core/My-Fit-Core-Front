@@ -23,6 +23,7 @@ import MyStylesPage from '@/pages/mypage/MyStylesPage';
 import ProfileEditPage from '@/pages/mypage/ProfileEditPage';
 import ProfilePage from '@/pages/mypage/ProfilePage';
 import SocialLinksPage from '@/pages/mypage/SocialLinksPage';
+import StatisticsReportPage from '@/pages/mypage/StatisticsReportPage';
 import OnboardingPage from '@/pages/onboarding/OnboardingPage';
 import SplashPage from '@/pages/splash/SplashPage';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -69,6 +70,7 @@ export function AppRoutes() {
         <Route path="/mypage/notifications" element={<Navigate to="/mypage" replace />} />
         <Route path="/mypage/likes" element={<ArchivePage kind="likes" />} />
         <Route path="/mypage/posts" element={<ArchivePage kind="posts" />} />
+        <Route path="/mypage/statistics" element={<StatisticsReportPage />} />
         <Route path="/stylemixer/folders/:folderId/pick" element={<OutfitPickPage />} />
 
         <Route element={<ClosetRegistrationLayout />}>

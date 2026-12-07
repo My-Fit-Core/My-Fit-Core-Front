@@ -22,10 +22,10 @@ function ClothingDetailInfoRow({ label, children }: { label: string; children: R
 function ClothingDetail({ item }: { item: ClothingItem }) {
   const navigate = useNavigate();
   const { state } = useLocation();
-  const fromCloset = state?.fromCloset === true;
+  const hasListHistory = state?.fromCloset === true || state?.fromStatistics === true;
 
-  function returnToCloset() {
-    if (fromCloset) navigate(-1);
+  function returnToList() {
+    if (hasListHistory) navigate(-1);
     else navigate('/closet', { replace: true });
   }
   const photoId = useId();
@@ -38,7 +38,7 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
     <ClosetItemScreen
       header={{
         type: 'back-only',
-        onBack: returnToCloset,
+        onBack: returnToList,
         right: { variant: 'destructive-text', label: '삭제', onClick: () => setIsDeleting(true) },
       }}
     >
@@ -112,7 +112,7 @@ function ClothingDetail({ item }: { item: ClothingItem }) {
             if (confirmedDeletion.current) return;
             confirmedDeletion.current = true;
             deleteClosetItem(item.id);
-            returnToCloset();
+            returnToList();
           }}
         />
       )}
