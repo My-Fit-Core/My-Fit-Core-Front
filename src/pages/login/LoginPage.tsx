@@ -8,16 +8,43 @@ import { getMockKakaoLoginResult, MOCK_KAKAO_LOGIN_DELAY_MS } from '@/mocks/kaka
 
 type LoginState = 'idle' | 'loading' | 'failure' | 'cancel';
 
+async function startKakaoLogin() {
+  if (!auth) throw new Error('카카오 로그인 설정을 확인해 주세요.');
+  const { error } = await auth.signInWithOAuth({
+    provider: 'kakao',
+    options: {
+      redirectTo: location.origin + '/auth/callback',
+      queryParams: { scope: 'profile_nickname profile_image' },
+    },
+  });
+  if (error) throw error;
+}
+
 export default function LoginPage() {
   const { search } = useLocation();
   const navigate = useNavigate();
-  const [state, setState] = useState<LoginState>(() =>
-    new URLSearchParams(search).get('oauth') === 'incomplete' ? 'failure' : 'idle',
-  );
+  const [state, setState] = useState<LoginState>(() => {
+    const action = new URLSearchParams(search).get('oauth');
+    if (action === 'incomplete') return 'failure';
+    if (action === 'start' && auth && window.top === window) return 'loading';
+    return 'idle';
+  });
   const requestTimer = useRef<number | null>(null);
 
   useLayoutEffect(() => {
+    function restoreLogin(event: PageTransitionEvent) {
+      if (event.persisted) setState('idle');
+    }
+    window.addEventListener('pageshow', restoreLogin);
+    const entry = new URL(window.location.href);
+    if (auth && window.top === window && entry.searchParams.get('oauth') === 'start') {
+      // 인증을 한 번만 시작한다. 뒤로 가면 로그인 버튼을 다시 표시한다.
+      entry.searchParams.delete('oauth');
+      window.history.replaceState(window.history.state, '', entry);
+      void startKakaoLogin().catch(() => setState('failure'));
+    }
     return () => {
+      window.removeEventListener('pageshow', restoreLogin);
       if (requestTimer.current !== null) window.clearTimeout(requestTimer.current);
     };
   }, []);
@@ -25,17 +52,14 @@ export default function LoginPage() {
   async function handleLogin() {
     if (state === 'loading') return;
     if (auth) {
-      setState('loading');
       try {
-        const { error } = await auth.signInWithOAuth({
-          provider: 'kakao',
-          options: {
-            redirectTo: location.origin + '/auth/callback',
-            // Kakao accepts the profile scopes configured for this app.
-            queryParams: { scope: 'profile_nickname profile_image' },
-          },
-        });
-        if (error) throw error;
+        if (window.top && window.top !== window) {
+          // 팀 앱을 같은 탭에 먼저 열어 인증 시작과 복귀에 같은 저장소를 사용한다.
+          window.top.location.href = new URL('/login?oauth=start', location.origin).href;
+          return;
+        }
+        setState('loading');
+        await startKakaoLogin();
       } catch {
         setState('failure');
       }
