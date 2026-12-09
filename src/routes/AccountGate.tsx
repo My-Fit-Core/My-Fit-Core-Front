@@ -1,20 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { apiRequest, ApiError } from '@/apis/client';
 import AccountCheckScreen from '@/components/login/AccountCheckScreen';
 import { auth, demoLogin } from '@/services/auth';
+import { RefreshAccountProfileContext } from './AccountProfileContext';
 
 export default function AccountGate({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [user, setUser] = useState<string | null | undefined>(undefined);
-  const [attempt, retry] = useState(0);
+  const [reauthRequired, setReauthRequired] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; completed?: boolean; error?: string }>();
-  const entry = ['/', '/login', '/splash', '/auth/callback'].includes(pathname);
-  const phase = entry ? 'entry' : pathname === '/onboarding' ? 'onboarding' : 'app';
-  const key = JSON.stringify([user, phase, attempt]);
+  const refreshProfile = useCallback(() => setAttempt((current) => current + 1), []);
+  const key = JSON.stringify([user, attempt]);
+
   useEffect(() => {
     if (!auth) return;
-    const { data } = auth.onAuthStateChange((_event, session) => setUser(session?.user.id ?? null));
+    const { data } = auth.onAuthStateChange((event, session) => {
+      setUser(session?.user.id ?? null);
+      if (!session) setResult(undefined);
+      if (event === 'SIGNED_IN' && session) setReauthRequired(false);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
@@ -29,7 +35,10 @@ export default function AccountGate({ children }: { children: ReactNode }) {
       .catch((e: Error) => {
         if (!active) return;
         if (e instanceof ApiError && e.status === 401) {
+          setReauthRequired(true);
+          setResult({ key, error: '로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.' });
           void auth?.signOut({ scope: 'local' });
+          return;
         }
         setResult({ key, error: e.message });
       });
@@ -38,6 +47,13 @@ export default function AccountGate({ children }: { children: ReactNode }) {
     };
   }, [key, user]);
   if (demoLogin) return children;
+  if (
+    user === null &&
+    reauthRequired &&
+    (pathname !== '/login' || new URLSearchParams(search).get('oauth') !== 'reauth')
+  ) {
+    return <Navigate replace to="/login?oauth=reauth" />;
+  }
   if (pathname === '/auth/callback' && user === null)
     return <Navigate replace to="/login?oauth=incomplete" />;
   if (!auth || user === null)
@@ -50,7 +66,7 @@ export default function AccountGate({ children }: { children: ReactNode }) {
   if (result.error)
     return (
       <div role="alert">
-        {result.error} <button onClick={() => retry(attempt + 1)}>다시 시도</button>{' '}
+        {result.error} <button onClick={refreshProfile}>다시 시도</button>{' '}
         <button onClick={() => auth?.signOut({ scope: 'local' })}>로그아웃</button>
       </div>
     );
@@ -60,5 +76,9 @@ export default function AccountGate({ children }: { children: ReactNode }) {
     ['/', '/login', '/splash', '/auth/callback', '/onboarding'].includes(pathname)
   )
     return <Navigate replace to="/home" />;
-  return children;
+  return (
+    <RefreshAccountProfileContext.Provider value={refreshProfile}>
+      {children}
+    </RefreshAccountProfileContext.Provider>
+  );
 }

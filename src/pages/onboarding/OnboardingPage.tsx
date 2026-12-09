@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
@@ -15,6 +15,7 @@ import {
 import { savePursuitPreferences } from '@/mocks/pursuitPreferences';
 
 import { apiRequest } from '@/apis/client';
+import { RefreshAccountProfileContext } from '@/routes/AccountProfileContext';
 import { auth } from '@/services/auth';
 
 type StyleId = PursuitStyleId;
@@ -76,6 +77,7 @@ function BottomAction({ children, sticky = false }: { children: ReactNode; stick
  */
 export default function OnboardingPage() {
   const navigate = useNavigate();
+  const refreshAccountProfile = useContext(RefreshAccountProfileContext);
 
   const [step, setStep] = useState<Step>('question');
   const [path, setPath] = useState<Path | null>(null);
@@ -189,6 +191,7 @@ export default function OnboardingPage() {
           body: { knows_aesthetic: true, tutorial_seen: false, completed: true },
         });
         if (!state.completed) throw new Error('온보딩 저장을 다시 시도해 주세요.');
+        refreshAccountProfile();
         navigate('/home', { replace: true });
       } catch (err) {
         setSaveError(err instanceof Error ? err.message : '추구미를 저장하지 못했습니다.');

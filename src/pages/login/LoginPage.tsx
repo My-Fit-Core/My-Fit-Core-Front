@@ -23,6 +23,7 @@ async function startKakaoLogin() {
 export default function LoginPage() {
   const { search } = useLocation();
   const navigate = useNavigate();
+  const reauthRequired = new URLSearchParams(search).get('oauth') === 'reauth';
   const [state, setState] = useState<LoginState>(() => {
     const action = new URLSearchParams(search).get('oauth');
     if (action === 'incomplete') return 'failure';
@@ -101,12 +102,14 @@ export default function LoginPage() {
         />
         <div className="mt-auto pt-2">
           <div className="min-h-8 pb-4">
-            {state === 'failure' && (
+            {(state === 'failure' || (state === 'idle' && reauthRequired)) && (
               <p
                 role="alert"
                 className="mx-auto max-w-[254px] text-center text-caption-ko break-words text-[#616161]"
               >
-                로그인하지 못했어요 잠시 후 다시 시도해주세요
+                {state === 'failure'
+                  ? '로그인하지 못했어요 잠시 후 다시 시도해주세요'
+                  : '로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.'}
               </p>
             )}
           </div>
