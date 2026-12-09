@@ -9,14 +9,14 @@ import AccountConfirmationDialog, {
 import MyPageMenuRow from '@/components/mypage/MyPageMenuRow';
 import ProfileAvatar from '@/components/mypage/ProfileAvatar';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
-import { getProfile } from '@/mocks/profile';
+import { useMyProfile } from '@/hooks/useMyProfile';
 import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
 
 export default function MyPage() {
   useHeader({ type: 'title', title: '마이페이지', backTo: '/home' });
 
   const navigate = useNavigate();
-  const [profile] = useState(getProfile);
+  const { profile } = useMyProfile();
   const [preferences] = useState(getPursuitPreferences);
   const [accountIntent, setAccountIntent] = useState<AccountIntent | null>(null);
   const submittingRef = useRef(false);

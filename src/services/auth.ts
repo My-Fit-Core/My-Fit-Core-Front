@@ -17,12 +17,16 @@ if (auth) {
     async getAccessToken() {
       const { data, error } = await client.getSession();
       if (error) throw error;
-      return data.session?.access_token ?? null;
+      return data.session
+        ? { token: data.session.access_token, userId: data.session.user.id }
+        : null;
     },
     async refreshAccessToken() {
       const { data, error } = await client.refreshSession();
       if (error) throw error;
-      return data.session?.access_token ?? null;
+      return data.session
+        ? { token: data.session.access_token, userId: data.session.user.id }
+        : null;
     },
   });
 }
