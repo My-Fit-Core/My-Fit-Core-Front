@@ -38,3 +38,49 @@
   width: calc(100% + 1px);
   margin-block-start: clamp(20px, 25dvh - 136px, 67px);
 }
+
+.account-check-page {
+  padding-block: max(16px, env(safe-area-inset-top, 0px)) max(16px, var(--entry-safe-bottom));
+}
+
+.account-check-content {
+  position: relative;
+  inset-block-start: 8px;
+}
+
+.account-check-dots {
+  --account-check-dot-spacing: 19px;
+  --account-check-dot-art: url('../assets/images/account-check-dots.svg');
+
+  position: relative;
+  width: 47px;
+  height: 9px;
+  background: var(--account-check-dot-art) no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .account-check-dots::before,
+  .account-check-dots::after {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 9px;
+    content: '';
+    background: var(--account-check-dot-art) no-repeat white;
+  }
+
+  /* Cover the original active dot with the first neutral dot from the same asset. */
+  .account-check-dots::before {
+    left: var(--account-check-dot-spacing);
+  }
+
+  .account-check-dots::after {
+    background-position: calc(-1 * var(--account-check-dot-spacing)) 0;
+    animation: account-check-progress 900ms steps(3, end) infinite;
+  }
+}
+
+@keyframes account-check-progress {
+  to {
+    transform: translateX(calc(3 * var(--account-check-dot-spacing)));
+  }
+}

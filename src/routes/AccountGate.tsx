@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { apiRequest, ApiError } from '@/apis/client';
+import AccountCheckScreen from '@/components/login/AccountCheckScreen';
 import { auth, demoLogin } from '@/services/auth';
 
 export default function AccountGate({ children }: { children: ReactNode }) {
@@ -45,7 +46,7 @@ export default function AccountGate({ children }: { children: ReactNode }) {
     ) : (
       <Navigate replace to="/login" />
     );
-  if (!user || result?.key !== key) return <p role="status">계정 확인 중…</p>;
+  if (!user || result?.key !== key) return <AccountCheckScreen />;
   if (result.error)
     return (
       <div role="alert">
