@@ -36,7 +36,7 @@ export function checkPhoto(file: Blob) {
 /**
  * 업로드 주소가 만료됨. 같은 주소로 다시 보내도 소용없으니 새 주소가 필요하다
  * - 옷장 배치: 같은 배치의 upload-url로 새 주소를 받아 다시 보낸다
- * - uploadMedia: 새 주소를 받는 API가 없으니 새 작업(createMediaUploadTask)으로 처음부터
+ * - uploadMedia: 같은 키로 주소를 다시 발급받는다
  */
 export const UPLOAD_URL_EXPIRED = 'UPLOAD_URL_EXPIRED';
 
@@ -127,16 +127,17 @@ const isSendUncertain = (error: unknown) =>
  * 사진 올리기: 업로드 주소 받기 → 파일 보내기 → 완료 확인
  * 돌려받은 ID를 프로필·기록·폴더를 저장할 때 함께 보낸다
  * 예: const task = createMediaUploadTask();  … await uploadMedia('avatar', file, task);
- *     실패하면 같은 task로 다시 부른다. UPLOAD_URL_EXPIRED면 새 task로 처음부터
+ *     실패하면 같은 task로 다시 부른다. 다른 파일을 선택할 때만 새 작업을 만든다
  */
 export async function uploadMedia(
   purpose: MediaPurpose,
   file: Blob,
   task: MediaUploadTask,
   signal?: AbortSignal,
+  userId?: string,
 ) {
   checkPhoto(file);
-  if (!task.uploadId || !task.upload) {
+  async function issueUpload() {
     const { id, upload } = await apiRequest<{ id: string; upload: SignedUpload }>(
       '/media-uploads',
       {
@@ -144,21 +145,28 @@ export async function uploadMedia(
         body: { purpose, content_type: file.type, file_size: file.size },
         idempotencyKey: task.idempotencyKey,
         signal,
+        userId,
       },
     );
+    if (task.uploadId && task.uploadId !== id)
+      throw Error('업로드 작업이 만료되었습니다. 파일을 다시 선택해 주세요.');
     task.uploadId = id;
     task.upload = upload;
+    return upload;
   }
+  const upload = task.upload ?? (await issueUpload());
   /* 완료 확인은 다시 불러도 결과가 같다 (명세) */
-  const completePath = `/media-uploads/${task.uploadId}/complete-upload`;
+  const uploadId = task.uploadId;
+  if (!uploadId) throw Error('업로드 ID를 확인할 수 없습니다.');
+  const completePath = `/media-uploads/${uploadId}/complete-upload`;
 
   /* 지난번에 보냈는지 모르면 완료 확인부터. 파일이 없다는 답(UPLOAD_NOT_FOUND)일 때만 다시 보낸다 */
   if (!task.fileSent && task.sendUncertain) {
     try {
-      await apiRequest(completePath, { method: 'POST', signal });
+      await apiRequest(completePath, { method: 'POST', signal, userId });
       task.fileSent = true;
       task.sendUncertain = false;
-      return task.uploadId;
+      return uploadId;
     } catch (error) {
       if (!isUploadNotFound(error)) throw error;
       task.sendUncertain = false;
@@ -167,13 +175,18 @@ export async function uploadMedia(
 
   if (!task.fileSent) {
     try {
-      await putSignedUpload(task.upload, file, signal);
+      try {
+        await putSignedUpload(upload, file, signal);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== UPLOAD_URL_EXPIRED) throw error;
+        await putSignedUpload(await issueUpload(), file, signal);
+      }
     } catch (error) {
       if (isSendUncertain(error)) task.sendUncertain = true;
       throw error;
     }
     task.fileSent = true;
   }
-  await apiRequest(completePath, { method: 'POST', signal });
-  return task.uploadId;
+  await apiRequest(completePath, { method: 'POST', signal, userId });
+  return uploadId;
 }

@@ -4,7 +4,7 @@ import { useHeader } from '@/components/layout/HeaderContext';
 import Button from '@/components/common/Button';
 import ProfileAvatar from '@/components/mypage/ProfileAvatar';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
-import { getProfile } from '@/mocks/profile';
+import { useMyProfile } from '@/hooks/useMyProfile';
 import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
 import { getHttpUrl } from '@/utils/socialLinks';
 
@@ -12,7 +12,7 @@ export default function ProfilePage() {
   useHeader({ type: 'title', title: '내 프로필', backTo: '/mypage' });
 
   const navigate = useNavigate();
-  const [profile] = useState(getProfile);
+  const { profile } = useMyProfile();
   const [preferences] = useState(getPursuitPreferences);
   return (
     <main className="min-w-0 pt-4 pb-[max(32px,env(safe-area-inset-bottom,0px))]">
