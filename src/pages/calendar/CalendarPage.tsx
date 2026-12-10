@@ -26,7 +26,8 @@ function MonthArrow({ direction, onClick }: { direction: 'prev' | 'next'; onClic
 /**
  * 캘린더 월 보기 (Issue #44, Figma 925:16197)
  * 공통 틀이 로고 헤더·NavBar·좌우 여백을 붙여 준다. 처음엔 이번 달.
- * 기록한 날은 착장 사진, 오늘은 숫자를 검정 원으로 표시. 날짜를 누르면 일 상세(/calendar/YYYY-MM-DD)
+ * 기록한 날은 착장 사진(여러 건이면 4등분, Day 참고), 오늘은 숫자를 검정 원으로 표시.
+ * 날짜를 누르면 일 상세(/calendar/YYYY-MM-DD)
  */
 export default function CalendarPage() {
   const navigate = useNavigate();
@@ -62,7 +63,11 @@ export default function CalendarPage() {
     });
   }
 
-  const records = new Map((recordsByMonth[monthKey] ?? []).map((r) => [r.date, r]));
+  /* 날짜별 기록 목록. 같은 날 여러 건을 모두 모은다 (받을 때 이미 기록한 순서, Issue #66) */
+  const records = new Map<string, CalendarRecord[]>();
+  for (const record of recordsByMonth[monthKey] ?? []) {
+    records.set(record.date, [...(records.get(record.date) ?? []), record]);
+  }
   const todayKey = toDateKey(today);
   const cells = getMonthCells(month.year, month.index);
 
@@ -94,16 +99,17 @@ export default function CalendarPage() {
         {cells.map((day, i) => {
           if (day === null) return <span key={`empty-${i}`} aria-hidden="true" />;
           const dateKey = toDateKey(new Date(month.year, month.index, day));
-          const record = records.get(dateKey);
+          const dayRecords = records.get(dateKey) ?? [];
           const isToday = dateKey === todayKey;
           return (
             <Day
               key={dateKey}
               day={day}
-              hasRecord={Boolean(record)}
-              imageUrl={record?.imageUrl}
+              photos={dayRecords.map((record) => record.imageUrl)}
               isToday={isToday}
-              label={`${month.index + 1}월 ${day}일${isToday ? ', 오늘' : ''}${record ? ', 기록 있음' : ''}`}
+              label={`${month.index + 1}월 ${day}일${isToday ? ', 오늘' : ''}${
+                dayRecords.length ? `, 기록 ${dayRecords.length}건` : ''
+              }`}
               onClick={() => navigate(`/calendar/${dateKey}`)}
             />
           );

@@ -1,9 +1,13 @@
 /** 'YYYY-MM-DD' 형식의 날짜 */
 export type DateKey = string;
 
-/** 하루의 OOTD 기록 (하루 한 장) */
+/** OOTD 기록 한 건. 같은 날에 여러 건을 남길 수 있다 (Issue #66) */
 export type CalendarRecord = {
+  /** 기록 ID. 같은 날의 기록끼리 구분한다 */
+  id: string;
   date: DateKey;
+  /** 기록한 시각 (ISO). 같은 날 기록을 이 순서로 보여 준다 */
+  createdAt: string;
   /** 착장 사진 */
   imageUrl?: string;
   /** "날씨는 어땠나요?" */
@@ -13,3 +17,6 @@ export type CalendarRecord = {
   /** "추가로 기록하고 싶은 내용이 있나요?" */
   memo: string;
 };
+
+/** 저장할 때 넘기는 값. id가 없으면 새 기록 */
+export type CalendarRecordInput = Omit<CalendarRecord, 'id' | 'createdAt'> & { id?: string };
