@@ -121,8 +121,12 @@ export default function FolderDetailPage() {
       getFolderEntries(folderId, nextCursor)
         .then((page) => {
           if (!active()) return;
+          /*
+           * 받는 사이 첫 묶음을 새로 받아 이어 받을 위치가 바뀌었으면 이 응답은 버린다.
+           * 붙이면 그 사이 항목이 빠질 수 있다. 바뀐 위치부터 다시 이어 받는다 (PR #82 2차 리뷰)
+           */
           setState((current) =>
-            current.status === 'ready'
+            current.status === 'ready' && current.nextCursor === nextCursor
               ? {
                   ...current,
                   /* 이어 받는 사이 같은 항목이 다시 와도 한 번만 */
