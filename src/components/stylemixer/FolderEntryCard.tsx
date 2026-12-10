@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FolderEntry, SavedPostSummary } from '@/types/stylemixer';
-import { entryLabel, outfitParts, postBylineParts } from '@/utils/folderEntry';
+import { entryLabel, outfitParts, postBylineParts, PRIVATE_POST_TEXT } from '@/utils/folderEntry';
 import OutfitCollage from './OutfitCollage';
 
 export type FolderEntryCardProps = {
@@ -24,12 +24,18 @@ export function PostByline({ post }: { post: SavedPostSummary }) {
  * 폴더 안 항목 카드 (Figma 649:5685: 모서리 10, 높이가 제각각인 2열)
  * - 저장한 게시물: 첫 사진을 원래 비율 그대로. 사진이 없거나 깨지면 회색 3:4 상자에 "사진이 없는 게시물"
  *   + 작성자·게시일 한 줄 (여러 개여도 구분되게, PR #58 리뷰)
+ * - 저장한 뒤 비공개로 바뀐 게시물: 같은 회색 3:4 상자에 "비공개 처리되었습니다"만 (Issue #79)
  * - 내가 만든 코디: 고른 옷 사진 묶음 (Figma에 없음, design-notes에 기록)
  */
 export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps) {
-  const photo = entry.type === 'post' ? entry.post.media[0] : undefined;
-  /* 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다 */
-  const [photoFailed, setPhotoFailed] = useState(false);
+  const post = entry.type === 'post' ? entry.post : undefined;
+  const photo = post?.status === 'available' ? post.media[0] : undefined;
+  /*
+   * 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다.
+   * 실패는 주소별로 기억한다: 다시 받아 새 주소(만료 후 재발급)가 오면 다시 불러온다 (PR #82 리뷰)
+   */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const photoFailed = photo !== undefined && photo.url === failedUrl;
 
   return (
     <button
@@ -38,24 +44,30 @@ export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps)
       onClick={() => onOpen(entry)}
       className="mb-[12px] block w-full break-inside-avoid"
     >
-      {entry.type === 'post' ? (
+      {post ? (
         <span className="block overflow-hidden rounded-codi bg-gray/70">
-          {photo && !photoFailed ? (
+          {post.status === 'private' ? (
+            <span className="flex aspect-[3/4] w-full items-center justify-center px-[8px] text-center text-caption-ko text-black/60">
+              {PRIVATE_POST_TEXT}
+            </span>
+          ) : photo && !photoFailed ? (
             <img
               src={photo.url}
               alt=""
-              onError={() => setPhotoFailed(true)}
+              onError={() => setFailedUrl(photo.url)}
               className="block w-full"
             />
           ) : (
             <span className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-[4px] px-[8px] text-center text-caption-ko">
               <span className="text-black/60">사진이 없는 게시물</span>
-              <PostByline post={entry.post} />
+              <PostByline post={post} />
             </span>
           )}
         </span>
       ) : (
-        <OutfitCollage className="aspect-square" {...outfitParts(entry.saved_outfit)} />
+        entry.type === 'saved_outfit' && (
+          <OutfitCollage className="aspect-square" {...outfitParts(entry.saved_outfit)} />
+        )
       )}
     </button>
   );

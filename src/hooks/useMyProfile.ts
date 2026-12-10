@@ -5,6 +5,7 @@ import {
   type ProfilePatch,
   type SocialService,
 } from '@/apis/profile';
+import type { Preference } from '@/apis/aesthetics';
 import { getProfile } from '@/mocks/profile';
 
 export const MyProfileContext = createContext<{
@@ -12,6 +13,7 @@ export const MyProfileContext = createContext<{
   signal: AbortSignal;
   save: (patch: ProfilePatch) => Promise<void>;
   refreshAvatar: () => void;
+  updatePreferences: (preferences: Preference[]) => void;
 } | null>(null);
 
 export function useMyProfile() {

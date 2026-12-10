@@ -58,8 +58,9 @@ export type SavedOutfitCreate = {
   source_mimic_job_id?: string | null;
 };
 
-/** 폴더에 저장한 피드 게시물 (SavedPostView 중 화면에 쓰는 필드만) */
+/** 폴더에 저장한 피드 게시물 중 지금 볼 수 있는 것 (SavedPostView 중 화면에 쓰는 필드만) */
 export type SavedPostSummary = {
+  status: 'available';
   id: string;
   post_id: string;
   media: { url: string; expires_at: string }[];
@@ -68,9 +69,12 @@ export type SavedPostSummary = {
   created_at: string;
 };
 
+/** 저장한 뒤 작성자가 비공개로 바꾼 게시물. 서버는 post_id만 준다 (명세 SavedPostView) */
+export type PrivateSavedPost = { status: 'private'; post_id: string };
+
 /** 폴더 안 항목: 저장한 게시물 또는 내가 만든 코디 */
 export type FolderEntry =
-  | { id: string; added_at: string; type: 'post'; post: SavedPostSummary }
+  | { id: string; added_at: string; type: 'post'; post: SavedPostSummary | PrivateSavedPost }
   | { id: string; added_at: string; type: 'saved_outfit'; saved_outfit: SavedOutfit };
 
 /** GET /api/v1/outfit-folders/{folderId}/entries */

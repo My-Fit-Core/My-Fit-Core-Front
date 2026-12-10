@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '@/components/common/Icon';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { FolderEntry } from '@/types/stylemixer';
-import { entryLabel, outfitParts } from '@/utils/folderEntry';
+import { entryLabel, outfitParts, PRIVATE_POST_TEXT } from '@/utils/folderEntry';
 import { PostByline } from './FolderEntryCard';
 import OutfitCollage from './OutfitCollage';
 
@@ -17,6 +17,7 @@ export type EntryPreviewProps = {
  * - 그림은 화면에 들어가는 가장 큰 크기 (네 방향 여백 최소 20px). 코디는 2:3 비율
  * - 제목·옷 이름은 보여 주지 않는다 (제목은 저장 때 옷 이름으로 자동으로 만든 값이라 같이 뺐다)
  * - 사진이 없거나 깨진 게시물은 3:4 회색 상자에 "사진이 없는 게시물" + 작성자·게시 시각 (PR #58 리뷰)
+ * - 비공개로 바뀐 게시물은 같은 상자에 "비공개 처리되었습니다"만 (Issue #79)
  * - 아무 곳이나 누르거나 Esc를 누르면 닫힌다
  * - 키보드: 열리면 닫기 버튼으로 포커스, Tab은 창 안에서만, 닫히면 연 카드로 돌아간다.
  *   닫기 버튼은 키보드 포커스일 때만 보인다 (터치는 아무 곳이나 눌러 닫으니 화면 디자인 그대로)
@@ -34,9 +35,17 @@ export default function EntryPreview({ entry, onClose }: EntryPreviewProps) {
   }, [onClose]);
 
   const label = entryLabel(entry);
-  const photo = entry.type === 'post' ? entry.post.media[0] : undefined;
-  /* 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다 */
-  const [photoFailed, setPhotoFailed] = useState(false);
+  const post = entry.type === 'post' ? entry.post : undefined;
+  const photo = post?.status === 'available' ? post.media[0] : undefined;
+  /* 사진 크기가 없을 때 쓰는 상자: 화면에 들어가는 가장 큰 3:4 (여백 20px) */
+  const box =
+    'flex aspect-[3/4] w-[min(calc(100vw-40px),calc((100dvh-40px)*3/4))] flex-col items-center justify-center gap-[6px] bg-gray/70 px-[16px] text-center text-body2-ko';
+  /*
+   * 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다.
+   * 실패는 주소별로 기억한다: 다시 받아 새 주소(만료 후 재발급)가 오면 다시 불러온다 (PR #82 리뷰)
+   */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const photoFailed = photo !== undefined && photo.url === failedUrl;
 
   return (
     <div
@@ -63,23 +72,28 @@ export default function EntryPreview({ entry, onClose }: EntryPreviewProps) {
         >
           <Icon name="delete" />
         </button>
-        {entry.type === 'post' ? (
-          photo && !photoFailed ? (
+        {post ? (
+          post.status === 'private' ? (
+            <div className={box}>
+              <p className="text-black/60">{PRIVATE_POST_TEXT}</p>
+            </div>
+          ) : photo && !photoFailed ? (
             <img
               src={photo.url}
               alt=""
-              onError={() => setPhotoFailed(true)}
+              onError={() => setFailedUrl(photo.url)}
               className="block max-h-[calc(100dvh-40px)] max-w-[calc(100vw-40px)] object-contain"
             />
           ) : (
-            /* 사진 크기가 없으니 폭을 직접 정한다: 화면에 들어가는 가장 큰 3:4 (여백 20px) */
-            <div className="flex aspect-[3/4] w-[min(calc(100vw-40px),calc((100dvh-40px)*3/4))] flex-col items-center justify-center gap-[6px] bg-gray/70 px-[16px] text-center text-body2-ko">
+            <div className={box}>
               <p className="text-black/60">사진이 없는 게시물</p>
-              <PostByline post={entry.post} />
+              <PostByline post={post} />
             </div>
           )
         ) : (
-          <OutfitCollage className="aspect-[2/3]" {...outfitParts(entry.saved_outfit)} />
+          entry.type === 'saved_outfit' && (
+            <OutfitCollage className="aspect-[2/3]" {...outfitParts(entry.saved_outfit)} />
+          )
         )}
       </div>
     </div>

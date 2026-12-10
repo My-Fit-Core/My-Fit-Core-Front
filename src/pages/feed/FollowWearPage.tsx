@@ -6,7 +6,7 @@ import FolderPicker from '@/components/feed/FolderPicker';
 import SavedOverlay from '@/components/feed/SavedOverlay';
 import Button from '@/components/common/Button';
 import { requestFollowWear } from '@/mocks/feed';
-import { autoOutfitTitle, createSavedOutfit } from '@/mocks/outfitFolders';
+import { autoOutfitTitle, canSaveOutfits, createSavedOutfit } from '@/mocks/outfitFolders';
 import type { FollowWearResult } from '@/types/feed';
 import type { OutfitFolder } from '@/types/stylemixer';
 
@@ -132,7 +132,13 @@ export default function FollowWearPage() {
         네
       </Button>
 
-      {picking && <FolderPicker onPick={handlePickFolder} onClose={() => setPicking(false)} />}
+      {picking && (
+        <FolderPicker
+          onPick={handlePickFolder}
+          onClose={() => setPicking(false)}
+          blockedMessage={canSaveOutfits ? undefined : '옷장이 연결되면 코디를 저장할 수 있어요'}
+        />
+      )}
 
       {saved && (
         <SavedOverlay message="저장되었습니다!" onDismiss={backToPost}>

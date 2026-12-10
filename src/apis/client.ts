@@ -42,6 +42,7 @@ export class ApiError extends Error {
 }
 
 export type ApiRequestOptions = {
+  expectedStatus?: number;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** 주소 뒤에 붙는 값. undefined는 빼고 보낸다 */
   query?: Record<string, string | number | boolean | undefined>;
@@ -115,7 +116,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     });
   };
 
-  if (!auth) return readResponse<T>(await send(null));
+  if (!auth) return readResponse<T>(await send(null), options.expectedStatus);
 
   /* 토큰을 가져오다 실패해도 ApiError로 (PR #60 리뷰) */
   let token: AccessToken | null;
@@ -144,7 +145,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     signal?.throwIfAborted();
     if (newToken) result = await send(newToken);
   }
-  return readResponse<T>(result);
+  return readResponse<T>(result, options.expectedStatus);
 }
 
 /** 여러 요청이 동시에 401을 받아도 토큰은 한 번만 새로 받는다 */
@@ -189,8 +190,17 @@ type ErrorBody = {
   };
 };
 
-function readResponse<T>({ response, text }: { response: Response; text: string }): T {
+function readResponse<T>(
+  { response, text }: { response: Response; text: string },
+  expectedStatus?: number,
+): T {
   const { status, headers } = response;
+  if (response.ok && expectedStatus !== undefined && status !== expectedStatus)
+    throw new ApiError({
+      status,
+      code: 'UNEXPECTED_STATUS',
+      message: '서버의 요청 수락을 확인하지 못했어요.',
+    });
   /* 204: 본문이 없는 성공 */
   if (status === 204) return undefined as T;
 
