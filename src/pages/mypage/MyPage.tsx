@@ -1,6 +1,7 @@
+import { ApiError, apiRequest, createIdempotencyKey } from '@/apis/client';
 import { auth } from '@/services/auth';
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useHref, useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
 import Icon from '@/components/common/Icon';
 import AccountConfirmationDialog, {
@@ -16,10 +17,43 @@ export default function MyPage() {
   useHeader({ type: 'title', title: '마이페이지', backTo: '/home' });
 
   const navigate = useNavigate();
+  const loginHref = useHref('/login');
   const { profile } = useMyProfile();
   const { main, secondary } = useAesthetics();
   const [accountIntent, setAccountIntent] = useState<AccountIntent | null>(null);
   const submittingRef = useRef(false);
+
+  const [isSubmitting, setSubmitting] = useState(false);
+  const [withdrawalError, setWithdrawalError] = useState('');
+  const withdrawal = useRef<{
+    userId: string;
+    key: string;
+    accepted: boolean;
+    hasUncertainOutcome: boolean;
+  } | null>(null);
+
+  async function openWithdrawal() {
+    if (auth) {
+      try {
+        const { data, error } = await auth.getSession();
+        if (error || !data.session) throw Error('로그인 정보를 확인해 주세요.');
+        const userId = data.session.user.id;
+        if (withdrawal.current?.userId !== userId) {
+          withdrawal.current = {
+            userId,
+            key: createIdempotencyKey(),
+            accepted: false,
+            hasUncertainOutcome: false,
+          };
+        }
+      } catch {
+        window.alert('로그인 정보를 확인하지 못했어요. 다시 시도해 주세요.');
+        return;
+      }
+    }
+    setWithdrawalError('');
+    setAccountIntent('withdrawal');
+  }
 
   async function handleAccountConfirm() {
     if (submittingRef.current) return;
@@ -35,9 +69,58 @@ export default function MyPage() {
       }
     }
     if (auth && accountIntent === 'withdrawal') {
-      submittingRef.current = false;
-      setAccountIntent(null);
-      window.alert('계정 탈퇴는 준비 중입니다.');
+      setSubmitting(true);
+      setWithdrawalError('');
+      const request = withdrawal.current;
+      try {
+        if (!request) throw Error('탈퇴 요청을 다시 열어 주세요.');
+        if (!request.accepted) {
+          try {
+            const result = await apiRequest<{ id: string; status: string }>('/me', {
+              method: 'DELETE',
+              idempotencyKey: request.key,
+              userId: request.userId,
+              expectedStatus: 202,
+            });
+            if (result?.id !== request.userId || result.status !== 'deletion_pending')
+              throw Error('탈퇴 요청의 수락을 확인하지 못했어요.');
+          } catch (error) {
+            if (!(error instanceof ApiError)) throw error;
+            // 응답 유실 후 같은 키로 재시도하면 이미 삭제된 사용자는 서버에서 401을 받는다.
+            const isServerUnauthorized =
+              error.status === 401 && error.code !== 'SESSION_ERROR' && error.code !== 'NO_SESSION';
+            if (!request.hasUncertainOutcome || !isServerUnauthorized) {
+              request.hasUncertainOutcome ||=
+                error.code === 'NETWORK_ERROR' || error.status === 408 || error.status >= 500;
+              throw error;
+            }
+          }
+          request.accepted = true;
+        }
+        const { data, error } = await auth.getSession();
+        if (error) throw error;
+        if (data.session && data.session.user.id !== request.userId) {
+          setAccountIntent(null);
+          return;
+        }
+        if (data.session) {
+          const { error } = await auth.signOut({ scope: 'local' });
+          if (error && (await auth.getSession()).data.session) throw error;
+        }
+        // 새 문서에서 시작해 모듈 메모리의 계정별 화면 상태도 해제한다.
+        window.location.replace(loginHref);
+      } catch (err) {
+        setWithdrawalError(
+          request?.accepted
+            ? '탈퇴 요청이 수락됐어요. 세션 정리를 다시 시도해 주세요.'
+            : err instanceof Error
+              ? err.message
+              : '탈퇴 요청에 실패했어요. 다시 시도해 주세요.',
+        );
+      } finally {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
       return;
     }
     setAccountIntent(null);
@@ -124,7 +207,7 @@ export default function MyPage() {
               icon="delete"
               label="회원탈퇴"
               description="탈퇴 전 안내를 확인하세요"
-              onClick={() => setAccountIntent('withdrawal')}
+              onClick={openWithdrawal}
             />
           </div>
         </section>
@@ -132,7 +215,11 @@ export default function MyPage() {
       <AccountConfirmationDialog
         intent={accountIntent ?? 'logout'}
         open={accountIntent !== null}
-        onCancel={() => setAccountIntent(null)}
+        isSubmitting={isSubmitting}
+        error={accountIntent === 'withdrawal' ? withdrawalError : undefined}
+        onCancel={() => {
+          if (!submittingRef.current) setAccountIntent(null);
+        }}
         onConfirm={handleAccountConfirm}
       />
     </>

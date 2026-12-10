@@ -11,6 +11,7 @@ type AccountConfirmationDialogProps = {
   onCancel: () => void;
   onConfirm: () => void;
   isSubmitting?: boolean;
+  error?: string;
 };
 
 export default function AccountConfirmationDialog({
@@ -19,6 +20,7 @@ export default function AccountConfirmationDialog({
   onCancel,
   onConfirm,
   isSubmitting = false,
+  error,
 }: AccountConfirmationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const isWithdrawal = intent === 'withdrawal';
@@ -75,6 +77,11 @@ export default function AccountConfirmationDialog({
             ? '탈퇴 시 계정과 관련 데이터가 삭제될 수 있으며, 복구가 어려울 수 있어요.'
             : '다시 로그인해야 서비스를 이용할 수 있어요'}
         </p>
+        {error && (
+          <p role="alert" className="text-caption-ko text-center">
+            {error}
+          </p>
+        )}
         <div className="mt-3 flex w-full gap-3">
           <Button
             variant="secondary"
