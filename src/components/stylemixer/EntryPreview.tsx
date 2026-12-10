@@ -40,8 +40,12 @@ export default function EntryPreview({ entry, onClose }: EntryPreviewProps) {
   /* 사진 크기가 없을 때 쓰는 상자: 화면에 들어가는 가장 큰 3:4 (여백 20px) */
   const box =
     'flex aspect-[3/4] w-[min(calc(100vw-40px),calc((100dvh-40px)*3/4))] flex-col items-center justify-center gap-[6px] bg-gray/70 px-[16px] text-center text-body2-ko';
-  /* 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다 */
-  const [photoFailed, setPhotoFailed] = useState(false);
+  /*
+   * 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다.
+   * 실패는 주소별로 기억한다: 다시 받아 새 주소(만료 후 재발급)가 오면 다시 불러온다 (PR #82 리뷰)
+   */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const photoFailed = photo !== undefined && photo.url === failedUrl;
 
   return (
     <div
@@ -77,7 +81,7 @@ export default function EntryPreview({ entry, onClose }: EntryPreviewProps) {
             <img
               src={photo.url}
               alt=""
-              onError={() => setPhotoFailed(true)}
+              onError={() => setFailedUrl(photo.url)}
               className="block max-h-[calc(100dvh-40px)] max-w-[calc(100vw-40px)] object-contain"
             />
           ) : (

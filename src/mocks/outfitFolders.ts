@@ -192,10 +192,16 @@ let cachedFolders: OutfitFolderList | null = null;
 const cachedFolder = new Map<string, OutfitFolder>();
 const cachedEntries = new Map<string, FolderEntryPage>();
 let cachedUserId: string | null = null;
+/**
+ * 계정이 바뀔 때마다 1씩 늘어난다. 요청을 보낼 때의 값과 응답을 받을 때의 값이 다르면
+ * 그 사이 계정이 바뀐 것이라 기억하지 않는다 (A 계정 응답이 B 계정 기억에 들어가지 않게, PR #82 리뷰)
+ */
+let cacheGeneration = 0;
 auth?.onAuthStateChange((_event, session) => {
   const userId = session?.user.id ?? null;
   if (userId === cachedUserId) return;
   cachedUserId = userId;
+  cacheGeneration += 1;
   cachedFolders = null;
   cachedFolder.clear();
   cachedEntries.clear();
@@ -218,8 +224,9 @@ export function peekFolderView(
 /** GET /api/v1/outfit-folders (position 순서) */
 export async function getOutfitFolders(): Promise<OutfitFolderList> {
   if (auth) {
+    const generation = cacheGeneration;
     const list = await apiRequest<OutfitFolderList>('/outfit-folders');
-    cachedFolders = list;
+    if (generation === cacheGeneration) cachedFolders = list;
     return list;
   }
   const items = [...folders].sort((a, b) => a.position - b.position).map(toFolder);
@@ -229,10 +236,11 @@ export async function getOutfitFolders(): Promise<OutfitFolderList> {
 /** GET /api/v1/outfit-folders/{folderId} */
 export async function getOutfitFolder(folderId: string): Promise<OutfitFolder> {
   if (auth) {
+    const generation = cacheGeneration;
     const folder = await apiRequest<OutfitFolder>(
       `/outfit-folders/${encodeURIComponent(folderId)}`,
     );
-    cachedFolder.set(folderId, folder);
+    if (generation === cacheGeneration) cachedFolder.set(folderId, folder);
     return folder;
   }
   try {
@@ -266,13 +274,18 @@ export async function createOutfitFolder(
   idempotencyKey: string,
 ): Promise<OutfitFolder> {
   if (auth) {
+    const generation = cacheGeneration;
     const folder = await apiRequest<OutfitFolder>('/outfit-folders', {
       method: 'POST',
       body: { ...body, name: body.name.trim() },
       idempotencyKey,
     });
     /* 서버가 저장했다고 돌려준 폴더를 기억해 둔 목록에 바로 넣는다 (목록 화면에 바로 보이게) */
-    if (cachedFolders && !cachedFolders.items.some((item) => item.id === folder.id)) {
+    if (
+      generation === cacheGeneration &&
+      cachedFolders &&
+      !cachedFolders.items.some((item) => item.id === folder.id)
+    ) {
       cachedFolders = {
         items: [...cachedFolders.items, folder].sort((a, b) => a.position - b.position),
       };
@@ -313,12 +326,13 @@ export async function getFolderEntries(
   cursor?: string,
 ): Promise<FolderEntryPage> {
   if (auth) {
+    const generation = cacheGeneration;
     const page = await apiRequest<FolderEntryPage>(
       `/outfit-folders/${encodeURIComponent(folderId)}/entries`,
       { query: { cursor } },
     );
     /* 첫 묶음만 기억한다 (다시 들어오면 첫 묶음부터 보여 준다) */
-    if (!cursor) cachedEntries.set(folderId, page);
+    if (!cursor && generation === cacheGeneration) cachedEntries.set(folderId, page);
     return page;
   }
   try {
@@ -361,6 +375,12 @@ export function createSavedOutfit(body: SavedOutfitCreate): Promise<SavedOutfit>
   }
   return delay(entry.saved_outfit);
 }
+
+/**
+ * 피드 게시물을 폴더에 저장할 수 있는지. 피드가 아직 예시 데이터라, 로그인 상태(서버 폴더)에서는
+ * 저장할 수 없다 → 폴더 고르기 창이 안내를 보여 준다 (PR #82 리뷰). 피드 API 연결 때 없앤다
+ */
+export const canSavePosts = !auth;
 
 /** 피드 게시물을 폴더에 넣기 (예정 API: 폴더에 게시물 저장). 이미 있으면 그대로 둔다 */
 export function addPostToFolder(

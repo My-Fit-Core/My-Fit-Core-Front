@@ -30,8 +30,12 @@ export function PostByline({ post }: { post: SavedPostSummary }) {
 export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps) {
   const post = entry.type === 'post' ? entry.post : undefined;
   const photo = post?.status === 'available' ? post.media[0] : undefined;
-  /* 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다 */
-  const [photoFailed, setPhotoFailed] = useState(false);
+  /*
+   * 사진 주소가 깨졌으면 사진 없는 게시물과 같게 보여 준다.
+   * 실패는 주소별로 기억한다: 다시 받아 새 주소(만료 후 재발급)가 오면 다시 불러온다 (PR #82 리뷰)
+   */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const photoFailed = photo !== undefined && photo.url === failedUrl;
 
   return (
     <button
@@ -50,7 +54,7 @@ export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps)
             <img
               src={photo.url}
               alt=""
-              onError={() => setPhotoFailed(true)}
+              onError={() => setFailedUrl(photo.url)}
               className="block w-full"
             />
           ) : (

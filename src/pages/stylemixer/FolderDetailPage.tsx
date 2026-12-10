@@ -39,7 +39,8 @@ export default function FolderDetailPage() {
       : { status: 'loading' };
   });
   /** 크게 보고 있는 항목 (다른 화면으로 가지 않고 위에 띄움) */
-  const [preview, setPreview] = useState<FolderEntry | null>(null);
+  /* id로 기억해서, 다시 받아 항목이 바뀌면(예: 비공개로 바뀜) 크게 보기도 새 항목을 보여 준다 (PR #82 리뷰) */
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -62,12 +63,26 @@ export default function FolderDetailPage() {
     Promise.all([getOutfitFolder(folderId), getFolderEntries(folderId)])
       .then(([folder, page]) => {
         if (!active) return;
-        setState((prev) =>
-          /* 기다리는 사이 다음 묶음까지 내려 봤으면, 첫 묶음으로 되돌려 목록이 줄지 않게 폴더 정보만 바꾼다 */
-          prev.status === 'ready' && prev.entries.length > page.items.length
-            ? { ...prev, folder }
-            : { status: 'ready', folder, entries: page.items, nextCursor: page.next_cursor },
-        );
+        setState((prev) => {
+          const fresh = {
+            status: 'ready' as const,
+            folder,
+            entries: page.items,
+            nextCursor: page.next_cursor,
+          };
+          /*
+           * 기다리는 사이 다음 묶음까지 내려 봤으면: 첫 묶음은 새 응답으로 바꾸고(비공개 전환 등 반영),
+           * 새 첫 묶음의 마지막 항목 뒤에 이어 받은 항목은 그대로 둔다 (목록이 줄지 않게, PR #82 리뷰)
+           */
+          if (prev.status !== 'ready' || prev.entries.length <= page.items.length) return fresh;
+          const last = page.items.at(-1);
+          const lastIndex = last ? prev.entries.findIndex((e) => e.id === last.id) : -1;
+          if (lastIndex < 0) return fresh;
+          const later = prev.entries
+            .slice(lastIndex + 1)
+            .filter((e) => !page.items.some((item) => item.id === e.id));
+          return { ...fresh, entries: [...page.items, ...later], nextCursor: prev.nextCursor };
+        });
       })
       .catch((e: unknown) => {
         /* 전에 받은 폴더를 보여 주는 중이면 그대로 둔다 */
@@ -147,6 +162,7 @@ export default function FolderDetailPage() {
   }
 
   const { folder, entries } = state;
+  const preview = previewId ? (entries.find((e) => e.id === previewId) ?? null) : null;
   return (
     <main>
       <h1 className="mt-[37px] truncate text-body1-ko text-black">{folder.name}</h1>
@@ -158,7 +174,11 @@ export default function FolderDetailPage() {
       ) : (
         <div className="mt-[14px] columns-2 gap-[12px]">
           {entries.map((entry) => (
-            <FolderEntryCard key={entry.id} entry={entry} onOpen={setPreview} />
+            <FolderEntryCard
+              key={entry.id}
+              entry={entry}
+              onOpen={(opened) => setPreviewId(opened.id)}
+            />
           ))}
         </div>
       )}
@@ -176,7 +196,7 @@ export default function FolderDetailPage() {
         </button>
       )}
 
-      {preview && <EntryPreview entry={preview} onClose={() => setPreview(null)} />}
+      {preview && <EntryPreview entry={preview} onClose={() => setPreviewId(null)} />}
     </main>
   );
 }

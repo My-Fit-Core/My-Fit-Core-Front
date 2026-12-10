@@ -25,7 +25,7 @@ export type FolderCreateFormProps = {
  * - 가운데 회색 칸을 누르면 대표 사진을 고를 수 있다 (고르지 않으면 최신 코디 사진이 자동 대표)
  * - 이름 1~30자, 같은 이름 불가 (명세 FolderCreate)
  * - 저장에 실패해 다시 누르면 같은 업로드 작업·같은 중복 방지 키로 보낸다 (사진·폴더가 두 번 생기지 않게, Issue #79).
- *   사진을 새로 고르거나 이름을 바꾸면 새 키
+ *   사진을 새로 고르거나 이름을 바꾸면 새 키. 저장하는 동안에는 사진·이름을 바꿀 수 없다 (PR #82 리뷰)
  */
 export default function FolderCreateForm({ onCreated }: FolderCreateFormProps) {
   const nameId = useId();
@@ -56,7 +56,7 @@ export default function FolderCreateForm({ onCreated }: FolderCreateFormProps) {
   function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (!file || saving) return;
     try {
       checkPhoto(file);
     } catch (e) {
@@ -70,14 +70,16 @@ export default function FolderCreateForm({ onCreated }: FolderCreateFormProps) {
   }
 
   async function handleSave() {
+    if (saving) return;
     setSaving(true);
     setError(null);
-    saveKey.current ??= createIdempotencyKey();
+    /* 이번 요청에 쓸 키를 여기서 고정한다 (저장 중 입력이 바뀌어도 키가 빠지지 않게) */
+    const idempotencyKey = (saveKey.current ??= createIdempotencyKey());
     try {
       const upload = cover ? await uploadFolderCover(cover.file, cover.task) : null;
       const folder = await createOutfitFolder(
         { name, cover_upload_id: upload?.id ?? null },
-        saveKey.current,
+        idempotencyKey,
       );
       if (!mounted.current) return;
       onCreated(folder);
@@ -93,6 +95,7 @@ export default function FolderCreateForm({ onCreated }: FolderCreateFormProps) {
       <button
         type="button"
         onClick={() => fileRef.current?.click()}
+        disabled={saving}
         aria-label={coverPreview ? '대표 사진 바꾸기' : '대표 사진 고르기'}
         className="mx-auto mt-[73px] flex size-[160px] items-center justify-center overflow-hidden rounded-codi bg-gray"
       >
@@ -117,6 +120,7 @@ export default function FolderCreateForm({ onCreated }: FolderCreateFormProps) {
         id={nameId}
         value={name}
         maxLength={MAX_NAME}
+        disabled={saving}
         onChange={(event) => {
           setName(event.target.value);
           saveKey.current = null;
