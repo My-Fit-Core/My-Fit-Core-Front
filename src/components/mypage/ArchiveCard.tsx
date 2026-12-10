@@ -3,9 +3,13 @@ import { Link } from 'react-router-dom';
 import type { ArchiveItem, ArchiveKind } from '@/apis/archive';
 import Icon from '@/components/common/Icon';
 
-type ArchiveCardProps = { item: ArchiveItem; kind: ArchiveKind };
+type ArchiveCardProps = {
+  item: ArchiveItem;
+  kind: ArchiveKind;
+  onExpiredImage: (expiresAt: number, failedAt: number) => void;
+};
 
-export default function ArchiveCard({ item, kind }: ArchiveCardProps) {
+export default function ArchiveCard({ item, kind, onExpiredImage }: ArchiveCardProps) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
   if (item.status === 'unavailable') {
@@ -18,7 +22,7 @@ export default function ArchiveCard({ item, kind }: ArchiveCardProps) {
     );
   }
 
-  const { id, imageUrl, author, isPrivate } = item;
+  const { id, image, author, isPrivate } = item;
   return (
     <article className="min-w-0">
       <Link
@@ -28,12 +32,17 @@ export default function ArchiveCard({ item, kind }: ArchiveCardProps) {
         className="block focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden bg-gray/15">
-          {imageUrl && imageUrl !== failedImageUrl ? (
+          {image && image.url !== failedImageUrl ? (
             <img
-              src={imageUrl}
+              src={image.url}
               alt="코디 이미지"
               className="h-full w-full object-cover"
-              onError={() => setFailedImageUrl(imageUrl)}
+              onError={() => {
+                setFailedImageUrl(image.url);
+                const expiry = Date.parse(image.expires_at);
+                const failedAt = Date.now();
+                if (expiry <= failedAt) onExpiredImage(expiry, failedAt);
+              }}
             />
           ) : (
             <span className="text-center text-caption-ko text-black">이미지 준비 중</span>

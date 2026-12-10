@@ -8,7 +8,7 @@ export type ArchiveItem =
   | {
       id: string;
       status: 'available';
-      imageUrl: string | null;
+      image: FeedPostResponse['media'][number] | null;
       author: string | null;
       isPrivate: boolean;
     };
@@ -22,7 +22,7 @@ function availablePost(post: FeedPostResponse, id: string): ArchiveItem {
   return {
     id,
     status: 'available',
-    imageUrl: post.media[0]?.url ?? null,
+    image: post.media[0] ?? null,
     author: post.author.display_name,
     isPrivate: post.visibility === 'private',
   };
