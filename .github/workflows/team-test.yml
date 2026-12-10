@@ -1,4 +1,4 @@
-﻿name: 팀 테스트 배포
+name: 팀 테스트 배포
 
 on:
   push:
@@ -30,6 +30,7 @@ jobs:
       - run: npm ci
       - name: React 앱 빌드
         env:
+          VITE_ROUTER_BASE: /
           VITE_API_BASE_URL: /api/v1
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}

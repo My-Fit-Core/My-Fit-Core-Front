@@ -6,7 +6,7 @@ import '@/styles/global.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
+    <BrowserRouter basename={import.meta.env.VITE_ROUTER_BASE ?? import.meta.env.BASE_URL}>
       <App />
     </BrowserRouter>
   </StrictMode>,
