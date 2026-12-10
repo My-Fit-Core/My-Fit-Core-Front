@@ -42,6 +42,7 @@ export class ApiError extends Error {
 }
 
 export type ApiRequestOptions = {
+  expectedStatus?: number;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** 주소 뒤에 붙는 값. undefined는 빼고 보낸다 */
   query?: Record<string, string | number | boolean | undefined>;
@@ -53,7 +54,6 @@ export type ApiRequestOptions = {
   idempotencyKey?: string;
   signal?: AbortSignal;
   userId?: string;
-  expectedStatus?: number;
 };
 
 let authProvider: AuthProvider | null = null;
