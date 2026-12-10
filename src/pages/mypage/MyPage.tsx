@@ -1,7 +1,7 @@
 import { ApiError, apiRequest, createIdempotencyKey } from '@/apis/client';
 import { auth } from '@/services/auth';
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useHref, useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
 import Icon from '@/components/common/Icon';
 import AccountConfirmationDialog, {
@@ -17,6 +17,7 @@ export default function MyPage() {
   useHeader({ type: 'title', title: '마이페이지', backTo: '/home' });
 
   const navigate = useNavigate();
+  const loginHref = useHref('/login');
   const [profile] = useState(getProfile);
   const [preferences] = useState(getPursuitPreferences);
   const [accountIntent, setAccountIntent] = useState<AccountIntent | null>(null);
@@ -36,12 +37,15 @@ export default function MyPage() {
       try {
         const { data, error } = await auth.getSession();
         if (error || !data.session) throw Error('로그인 정보를 확인해 주세요.');
-        withdrawal.current = {
-          userId: data.session.user.id,
-          key: createIdempotencyKey(),
-          accepted: false,
-          hasUncertainOutcome: false,
-        };
+        const userId = data.session.user.id;
+        if (withdrawal.current?.userId !== userId) {
+          withdrawal.current = {
+            userId,
+            key: createIdempotencyKey(),
+            accepted: false,
+            hasUncertainOutcome: false,
+          };
+        }
       } catch {
         window.alert('로그인 정보를 확인하지 못했어요. 다시 시도해 주세요.');
         return;
@@ -95,13 +99,16 @@ export default function MyPage() {
         }
         const { data, error } = await auth.getSession();
         if (error) throw error;
-        if (data.session && data.session.user.id !== request.userId) return;
+        if (data.session && data.session.user.id !== request.userId) {
+          setAccountIntent(null);
+          return;
+        }
         if (data.session) {
           const { error } = await auth.signOut({ scope: 'local' });
           if (error && (await auth.getSession()).data.session) throw error;
         }
         // 새 문서에서 시작해 모듈 메모리의 계정별 화면 상태도 해제한다.
-        window.location.replace('/login');
+        window.location.replace(loginHref);
       } catch (err) {
         setWithdrawalError(
           request?.accepted
