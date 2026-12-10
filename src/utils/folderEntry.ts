@@ -48,9 +48,13 @@ export function postByline(post: SavedPostSummary): string {
   return `${author} · ${date}`;
 }
 
+/** 비공개로 바뀐 게시물 칸에 보여 줄 문구 (작성자·게시일은 서버가 주지 않는다) */
+export const PRIVATE_POST_TEXT = '비공개 처리되었습니다';
+
 /** 폴더 항목 이름 (화면 읽기·크게 보기 제목). 게시물은 작성자·게시일로 서로 구분한다 */
 export function entryLabel(entry: FolderEntry): string {
-  return entry.type === 'post'
-    ? `저장한 게시물 ${postByline(entry.post)}`
-    : entry.saved_outfit.title;
+  if (entry.type === 'saved_outfit') return entry.saved_outfit.title;
+  return entry.post.status === 'private'
+    ? `저장한 게시물, ${PRIVATE_POST_TEXT}`
+    : `저장한 게시물 ${postByline(entry.post)}`;
 }

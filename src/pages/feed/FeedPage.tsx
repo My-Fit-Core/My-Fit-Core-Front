@@ -6,7 +6,7 @@ import PostTile, { type PostTileAction } from '@/components/feed/PostTile';
 import RegistrationSheet from '@/components/feed/RegistrationSheet';
 import Icon from '@/components/common/Icon';
 import { getFeedPosts, setPostLiked, setPostSaved } from '@/mocks/feed';
-import { addPostToFolder, removePostFromFolders } from '@/mocks/outfitFolders';
+import { addPostToFolder, canSavePosts, removePostFromFolders } from '@/mocks/outfitFolders';
 import type { FeedFilter, FeedPost } from '@/types/feed';
 import type { OutfitFolder } from '@/types/stylemixer';
 
@@ -157,7 +157,13 @@ export default function FeedPage() {
         />
       )}
 
-      {pickerPost && <FolderPicker onPick={handlePickFolder} onClose={() => setPickerPost(null)} />}
+      {pickerPost && (
+        <FolderPicker
+          onPick={handlePickFolder}
+          onClose={() => setPickerPost(null)}
+          blockedMessage={canSavePosts ? undefined : '피드가 연결되면 폴더에 저장할 수 있어요'}
+        />
+      )}
 
       {registering && (
         <RegistrationSheet
