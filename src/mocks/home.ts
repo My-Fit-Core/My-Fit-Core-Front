@@ -6,14 +6,17 @@ import sampleCodi5 from '@/assets/images/samples/outfit-05.jpg';
 import sampleCodi6 from '@/assets/images/samples/outfit-06.jpg';
 import sampleCodi7 from '@/assets/images/samples/outfit-07.jpg';
 import sampleCodi8 from '@/assets/images/samples/outfit-08.jpg';
+import { apiRequest } from '@/apis/client';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getClosetItems } from '@/mocks/closetItems';
-import type { CodiRecommendation, TodayWeather } from '@/types/home';
+import { auth } from '@/services/auth';
+import type { CodiRecommendation, RegionCode, TodayWeather, WeatherLocation } from '@/types/home';
 
 /*
  * 홈 화면 데이터 (UI 개발 전용 Mock)
  * 날씨와 추천 코디는 백엔드에서 받는다. API가 생기면 아래 함수 안쪽만 실제 서버 호출로 바꾼다.
- * (PR 본문의 API 초안 참고)
+ * 날씨는 연결됨 (Issue #83): 로그인 상태면 서버, 데모 모드(Supabase 값 없음)면 예시 값.
+ * 추천 코디는 옷장 연결 후
  */
 
 const MOCK_DELAY_MS = 400;
@@ -34,8 +37,100 @@ function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), MOCK_DELAY_MS));
 }
 
-/** 오늘 날씨 (예정 API: GET /weather/today). 지금은 Figma 예시 값 */
-export function getTodayWeather(): Promise<TodayWeather> {
+/** 시·도 17개 (명세 RegionCode 순서). 지역 고르기 창과 날씨 바 지역 이름에 쓴다 */
+export const REGIONS: { code: RegionCode; name: string }[] = [
+  { code: 'seoul', name: '서울' },
+  { code: 'busan', name: '부산' },
+  { code: 'daegu', name: '대구' },
+  { code: 'incheon', name: '인천' },
+  { code: 'gwangju', name: '광주' },
+  { code: 'daejeon', name: '대전' },
+  { code: 'ulsan', name: '울산' },
+  { code: 'sejong', name: '세종' },
+  { code: 'gyeonggi', name: '경기' },
+  { code: 'gangwon', name: '강원' },
+  { code: 'chungbuk', name: '충북' },
+  { code: 'chungnam', name: '충남' },
+  { code: 'jeonbuk', name: '전북' },
+  { code: 'jeonnam', name: '전남' },
+  { code: 'gyeongbuk', name: '경북' },
+  { code: 'gyeongnam', name: '경남' },
+  { code: 'jeju', name: '제주' },
+];
+
+/** 로그인 상태(서버 날씨)에서만 위치가 필요하다. 데모 모드는 예시 값이라 위치를 묻지 않는다 */
+export const weatherNeedsLocation = Boolean(auth);
+
+/** 명세 WeatherSnapshot 중 화면에 쓰는 값 */
+type WeatherSnapshot = {
+  temperature_c: number;
+  feels_like_c?: number | null;
+  precipitation_probability?: number | null;
+  precipitation_type: 'none' | 'rain' | 'snow' | 'mixed' | 'unknown';
+};
+
+/*
+ * 서버에 하늘 상태(맑음·구름)가 없어서 아이콘·문구를 강수·기온으로 정한다 (Issue #83, 사용자 결정)
+ * 하늘 상태를 받게 되면(backend-requests.md) 구름 아이콘도 쓴다
+ */
+function toTodayWeather(snapshot: WeatherSnapshot, regionName?: string): TodayWeather {
+  const temperature = Math.round(snapshot.temperature_c);
+  const feelsLike = snapshot.feels_like_c == null ? undefined : Math.round(snapshot.feels_like_c);
+  const feels = feelsLike ?? temperature;
+  const type = snapshot.precipitation_type;
+  const probability = snapshot.precipitation_probability ?? 0;
+
+  const condition =
+    type === 'rain'
+      ? 'rainy'
+      : type === 'snow'
+        ? 'snowy'
+        : type === 'mixed'
+          ? 'snowy-rainy'
+          : temperature <= 0
+            ? 'cold'
+            : 'sunny';
+
+  const description =
+    type === 'rain'
+      ? '비가 와요, 우산을 챙기세요'
+      : type === 'snow'
+        ? '눈이 와요, 길이 미끄러워요'
+        : type === 'mixed'
+          ? '눈비가 와요, 우산을 챙기세요'
+          : probability >= 60
+            ? '비 소식이 있어요'
+            : temperature <= 0
+              ? '날씨가 영하로 떨어집니다'
+              : feels <= 5
+                ? '쌀쌀해요, 따뜻하게 입으세요'
+                : temperature >= 28
+                  ? '더워요, 가볍게 입으세요'
+                  : '외출하기 좋은 날씨예요';
+
+  return { condition, temperature, feelsLike, description, regionName };
+}
+
+/**
+ * 오늘 날씨 GET /weather/current
+ * 로그인 상태: 현재 위치(lat·lon) 또는 고른 시·도(region_code) 중 하나로 서버에서 받는다.
+ * 좌표는 소수 둘째 자리(약 1km)까지만 보낸다 (서버도 5km 격자로 줄여 저장)
+ * 데모 모드: Figma 예시 값
+ */
+export async function getTodayWeather(location?: WeatherLocation): Promise<TodayWeather> {
+  if (auth && location) {
+    if ('region' in location) {
+      const snapshot = await apiRequest<WeatherSnapshot>('/weather/current', {
+        query: { region_code: location.region },
+      });
+      const name = REGIONS.find((region) => region.code === location.region)?.name;
+      return toTodayWeather(snapshot, name);
+    }
+    const snapshot = await apiRequest<WeatherSnapshot>('/weather/current', {
+      query: { lat: location.lat.toFixed(2), lon: location.lon.toFixed(2) },
+    });
+    return toTodayWeather(snapshot);
+  }
   return delay({
     condition: 'cold',
     temperature: 5,

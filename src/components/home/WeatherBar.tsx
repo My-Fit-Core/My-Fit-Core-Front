@@ -14,6 +14,12 @@ const WEATHER_ICONS: Record<WeatherCondition, IconName> = {
 export type WeatherBarProps = {
   /** 날씨 데이터. 없으면(불러오는 중) 빈 바만 보인다 */
   weather: TodayWeather | null;
+  /** 날씨 대신 보여 줄 안내 두 줄 (예: 지역 선택 필요, 불러오기 실패) */
+  notice?: { title: string; caption: string };
+  /** 있으면 바 전체를 누를 수 있다 (지역 고르기·다시 시도) */
+  onPress?: () => void;
+  /** 누를 때 화면 읽기 프로그램에 알려 줄 동작 (예: "지역 바꾸기") */
+  pressLabel?: string;
   /** 여백·위치 같은 배치용 클래스만 넘긴다 */
   className?: string;
 };
@@ -24,31 +30,62 @@ const WEATHER_GRADIENT =
 
 /**
  * 날씨 바 (Figma 649:6207). 190×60, 테두리 2px gray/10, 모서리 5
- * Figma와 다른 점: 온도 옆에 체감온도를 caption-ko로 추가
+ * Figma와 다른 점: 온도 옆에 체감온도를 caption-ko로 추가.
+ * 지역으로 본 날씨는 둘째 줄 앞에 "서울 · ", 날씨 대신 안내 두 줄(notice), 누를 수 있는 바(onPress) (Issue #83)
  */
-export default function WeatherBar({ weather, className }: WeatherBarProps) {
+export default function WeatherBar({
+  weather,
+  notice,
+  onPress,
+  pressLabel,
+  className,
+}: WeatherBarProps) {
   const classes = [
-    'relative flex h-[60px] w-[190px] shrink-0 flex-col justify-between rounded-box border-2 border-gray/10 px-[8px] py-[6px] text-black',
+    'relative flex h-[60px] w-[190px] shrink-0 flex-col justify-between rounded-box border-2 border-gray/10 px-[8px] py-[6px] text-left text-black',
     className,
   ]
     .filter(Boolean)
     .join(' ');
 
-  return (
-    <section
-      aria-label="오늘 날씨"
-      className={classes}
-      style={{ backgroundImage: WEATHER_GRADIENT }}
-    >
-      {weather && (
-        <>
-          <div className="flex items-center gap-[4px]">
-            <Icon name={WEATHER_ICONS[weather.condition]} />
-            <span className="text-subheading2-ko">{weather.temperature}°C</span>
+  const content = notice ? (
+    <>
+      <p className="truncate text-body2-ko">{notice.title}</p>
+      <p className="truncate text-caption-ko text-black/60">{notice.caption}</p>
+    </>
+  ) : (
+    weather && (
+      <>
+        <div className="flex items-center gap-[4px]">
+          <Icon name={WEATHER_ICONS[weather.condition]} />
+          <span className="text-subheading2-ko">{weather.temperature}°C</span>
+          {weather.feelsLike !== undefined && (
             <span className="text-caption-ko">체감 {weather.feelsLike}°C</span>
-          </div>
-          <p className="truncate text-caption-ko">{weather.description}</p>
-        </>
+          )}
+        </div>
+        <p className="truncate text-caption-ko">
+          {weather.regionName && `${weather.regionName} · `}
+          {weather.description}
+        </p>
+      </>
+    )
+  );
+
+  return (
+    <section aria-label="오늘 날씨" className="flex">
+      {onPress ? (
+        <button
+          type="button"
+          onClick={onPress}
+          aria-description={pressLabel}
+          className={classes}
+          style={{ backgroundImage: WEATHER_GRADIENT }}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={classes} style={{ backgroundImage: WEATHER_GRADIENT }}>
+          {content}
+        </div>
       )}
     </section>
   );
