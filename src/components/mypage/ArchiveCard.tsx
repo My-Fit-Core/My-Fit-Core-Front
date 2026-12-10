@@ -12,7 +12,7 @@ export default function ArchiveCard({ item, kind }: ArchiveCardProps) {
     return (
       <article className="min-w-0">
         <p className="flex aspect-[3/4] items-center justify-center bg-gray/15 px-2 text-center text-caption-ko text-black">
-          비공개 게시물
+          비공개 처리되었습니다
         </p>
       </article>
     );
