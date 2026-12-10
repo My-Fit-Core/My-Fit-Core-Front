@@ -1,109 +1,296 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ApiError } from '@/apis/client';
+import { getFeedAestheticNames, getFeedPost, type FeedPostResponse } from '@/apis/feedPosts';
 import FollowWearIcon from '@/assets/images/feed/follow-wear.svg?react';
 import Icon from '@/components/common/Icon';
+import { getClothingCategoryLabel } from '@/constants/clothingCategories';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
-import { getFeedPost, setPostLiked } from '@/mocks/feed';
-import type { FeedPost } from '@/types/feed';
+import { getFeedPost as getMockFeedPost, setPostLiked } from '@/mocks/feed';
+import type { FeedItem } from '@/types/feed';
 
-/** '2026-10-06' → '2026년 10월 6일' */
-/** 게시 시각(ISO)을 휴대폰 시간대 기준 "2026년 10월 6일"로 */
 function formatDate(createdAt: string): string {
   const date = new Date(createdAt);
   return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`;
 }
 
-/**
- * 게시물 상세 (Issue #46, Figma 646:4199)
- * 사진 · 좋아요 · 내 옷장으로 따라입기 · 작성자 · 날짜 · 추구미/날씨 · 사용된 아이템
- */
+type DetailPost = {
+  imageUrl?: string;
+  authorName: string;
+  createdAt: string;
+  caption?: string;
+  styleName?: string;
+  weatherName?: string;
+  isPrivate?: boolean;
+  likeCount: number;
+  liked: boolean;
+  items: (FeedItem & { label?: string })[];
+};
+
+type DetailState =
+  | { status: 'loading' }
+  | { status: 'ready'; post: DetailPost; aestheticId?: string }
+  | { status: 'missing' }
+  | { status: 'error'; message: string };
+
+function projectPost(post: FeedPostResponse): DetailState {
+  return {
+    status: 'ready',
+    aestheticId: post.aesthetic_id,
+    post: {
+      imageUrl: post.media[0]?.url,
+      authorName: post.author.display_name ?? '작성자',
+      createdAt: post.created_at,
+      caption: post.caption,
+      weatherName: post.weather_tag ? WEATHER_TAGS[post.weather_tag] : undefined,
+      isPrivate: post.visibility === 'private',
+      likeCount: post.like_count,
+      liked: post.liked_by_me,
+      items: post.linked_items.map(({ id, category }) => ({
+        id,
+        label: getClothingCategoryLabel(category),
+      })),
+    },
+  };
+}
+
+/** 게시물 상세 (Issue #46, Figma 646:4199) */
 export default function FeedPostPage() {
   const { postId = '' } = useParams();
+  const { state } = useLocation();
+  const fromArchive = state?.archiveKind === 'likes' || state?.archiveKind === 'posts';
+  // 기존 피드 목업이 발급하는 ID만 목업에서 읽는다. 아카이브 진입은 항상 서버에서 조회한다.
+  const isMock = !fromArchive && /^p\d+(?:-\d+)?$/.test(postId);
+
+  return (
+    <FeedPostDetail
+      key={`${postId}:${isMock}`}
+      postId={postId}
+      isMock={isMock}
+      fromArchive={fromArchive}
+    />
+  );
+}
+
+function FeedPostDetail({
+  postId,
+  isMock,
+  fromArchive,
+}: {
+  postId: string;
+  isMock: boolean;
+  fromArchive: boolean;
+}) {
   const navigate = useNavigate();
-  /* undefined = 불러오는 중, null = 없음 */
-  const [posts, setPosts] = useState<Record<string, FeedPost | null>>({});
-  const post = posts[postId];
+  const [detail, setDetail] = useState<DetailState>({ status: 'loading' });
+  const [aesthetics, setAesthetics] = useState<Record<string, string>>({});
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (postId in posts) return;
-    let active = true;
-    getFeedPost(postId).then((data) => {
-      if (active) setPosts((prev) => ({ ...prev, [postId]: data }));
-    });
-    return () => {
-      active = false;
-    };
-  }, [postId, posts]);
+    const controller = new AbortController();
+    const { signal } = controller;
 
-  if (post === undefined) return <p className="sr-only">게시물을 불러오는 중</p>;
+    if (isMock) {
+      void getMockFeedPost(postId).then((post) => {
+        if (signal.aborted) return;
+        setDetail(
+          post
+            ? {
+                status: 'ready',
+                post: {
+                  ...post,
+                  styleName: PURSUIT_STYLES[post.style],
+                  weatherName: WEATHER_TAGS[post.weather],
+                },
+              }
+            : { status: 'missing' },
+        );
+      });
+    } else {
+      void getFeedPost(postId, signal)
+        .then((post) => {
+          if (signal.aborted) return;
+          setDetail(projectPost(post));
+          // 추구미 이름은 공개 목록을 사용한다. 목록 조회 실패 시에도 게시물은 표시한다.
+          void getFeedAestheticNames(signal)
+            .then(({ items }) => {
+              if (!signal.aborted) {
+                setAesthetics(
+                  Object.fromEntries(items.map(({ id, display_name }) => [id, display_name])),
+                );
+              }
+            })
+            .catch(() => {});
+        })
+        .catch((error: unknown) => {
+          if (signal.aborted) return;
+          if (error instanceof ApiError && [403, 404].includes(error.status)) {
+            setDetail({ status: 'missing' });
+          } else {
+            setDetail({
+              status: 'error',
+              message:
+                error instanceof ApiError && error.status === 401
+                  ? '게시물을 보려면 다시 로그인해 주세요.'
+                  : '게시물을 불러오지 못했어요.',
+            });
+          }
+        });
+    }
 
-  if (post === null) {
+    return () => controller.abort();
+  }, [attempt, isMock, postId]);
+
+  if (detail.status === 'loading') {
+    return (
+      <p role="status" className="mt-[53px] text-center text-body1-ko">
+        게시물을 불러오는 중이에요
+      </p>
+    );
+  }
+
+  if (detail.status !== 'ready') {
     return (
       <main className="mt-[53px] flex flex-col items-center gap-4 text-center">
-        <p className="text-body1-ko text-black">게시물을 찾을 수 없어요</p>
-        <Link to="/feed" className="text-caption-ko text-black underline">
-          피드로 돌아가기
-        </Link>
+        <p role="alert" className="text-body1-ko text-black">
+          {detail.status === 'missing' ? '게시물을 찾을 수 없어요' : detail.message}
+        </p>
+        {detail.status === 'error' && (
+          <button
+            type="button"
+            className="text-caption-ko text-black underline"
+            onClick={() => {
+              setDetail({ status: 'loading' });
+              setAttempt((value) => value + 1);
+            }}
+          >
+            다시 시도
+          </button>
+        )}
+        {fromArchive ? (
+          <button
+            type="button"
+            className="text-caption-ko text-black underline"
+            onClick={() => navigate(-1)}
+          >
+            목록으로 돌아가기
+          </button>
+        ) : (
+          <Link to="/feed" className="text-caption-ko text-black underline">
+            피드로 돌아가기
+          </Link>
+        )}
       </main>
     );
   }
 
-  async function toggleLike(current: FeedPost) {
-    const updated = await setPostLiked(current.id, !current.liked);
-    setPosts((prev) => ({ ...prev, [current.id]: updated }));
+  const { post, aestheticId } = detail;
+  const styleName = aestheticId ? aesthetics[aestheticId] : post.styleName;
+
+  async function toggleMockLike() {
+    const updated = await setPostLiked(postId, !post.liked);
+    setDetail({
+      status: 'ready',
+      post: { ...post, liked: updated.liked, likeCount: updated.likeCount },
+    });
   }
 
   return (
     <main className="flex flex-col pb-[40px]">
-      <div className="mt-[12px] h-[361px] overflow-hidden rounded-codi bg-gray/20">
-        {post.imageUrl && (
-          <img src={post.imageUrl} alt="게시물 사진" className="size-full object-cover" />
-        )}
-      </div>
+      <PostImage key={post.imageUrl} imageUrl={post.imageUrl} />
 
       <div className="mt-[12px] flex items-center gap-[24px]">
-        <button
-          type="button"
-          onClick={() => toggleLike(post)}
-          aria-pressed={post.liked}
-          aria-label={`좋아요 ${post.likeCount}개`}
-          className="-my-[10px] flex h-[44px] items-center gap-[6px]"
-        >
-          <span
-            className={`flex size-[24px] items-center justify-center rounded-full ${
-              post.liked ? 'bg-black text-white' : 'text-black'
-            }`}
-          >
-            <Icon name="like" size={post.liked ? 18 : 24} />
+        {isMock ? (
+          <>
+            <button
+              type="button"
+              onClick={toggleMockLike}
+              aria-pressed={post.liked}
+              aria-label={`좋아요 ${post.likeCount}개`}
+              className="-my-[10px] flex h-[44px] items-center gap-[6px]"
+            >
+              <LikeCount post={post} />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(`/feed/${postId}/follow`)}
+              className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko text-black"
+            >
+              <FollowWearIcon aria-hidden="true" width={24} height={24} />내 옷장으로 따라입기
+            </button>
+          </>
+        ) : (
+          <span className="flex h-[24px] items-center gap-[6px]">
+            <span className="sr-only">{post.liked ? '좋아요한 게시물, 좋아요' : '좋아요'}</span>
+            <LikeCount post={post} />
           </span>
-          <span className="text-body2-ko text-gray">{post.likeCount}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate(`/feed/${post.id}/follow`)}
-          className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko text-black"
-        >
-          <FollowWearIcon aria-hidden="true" width={24} height={24} />내 옷장으로 따라입기
-        </button>
+        )}
       </div>
 
       <div className="mt-[18px] flex items-baseline gap-[20px]">
         <p className="text-subheading2-ko text-black">{post.authorName}</p>
         <p className="text-caption-ko text-gray">{formatDate(post.createdAt)}</p>
       </div>
-      {/* 추구미 이름에 /가 들어가서 날씨와 줄을 나눈다 */}
-      <p className="mt-[10px] text-body1-ko text-black">{PURSUIT_STYLES[post.style]}</p>
-      <p className="mt-[4px] text-body1-ko text-black">{WEATHER_TAGS[post.weather]}</p>
+      {post.isPrivate && <p className="mt-1 text-caption-ko text-black">비공개 게시물</p>}
+      {styleName && <p className="mt-[10px] text-body1-ko text-black">{styleName}</p>}
+      {post.weatherName && <p className="mt-[4px] text-body1-ko text-black">{post.weatherName}</p>}
+      {post.caption && (
+        <p className="mt-[10px] text-body1-ko wrap-break-word whitespace-pre-wrap text-black">
+          {post.caption}
+        </p>
+      )}
 
-      <p className="mt-[16px] text-caption-ko text-black">사용된 사용자 아이템:</p>
-      <ul className="mt-[7px] grid grid-cols-2 gap-x-[63px] gap-y-[21px]">
-        {post.items.map((item) => (
-          <li key={item.id} className="h-[118px] overflow-hidden rounded-codi bg-gray/20">
-            {item.imageUrl && <img src={item.imageUrl} alt="" className="size-full object-cover" />}
-          </li>
-        ))}
-      </ul>
+      {post.items.length > 0 && (
+        <>
+          <p className="mt-[16px] text-caption-ko text-black">사용된 사용자 아이템:</p>
+          <ul className="mt-[7px] grid grid-cols-2 gap-x-[63px] gap-y-[21px]">
+            {post.items.map((item) => (
+              <li
+                key={item.id}
+                className="flex h-[118px] items-center justify-center overflow-hidden rounded-codi bg-gray/20"
+              >
+                {item.imageUrl && (
+                  <img src={item.imageUrl} alt="" className="size-full object-cover" />
+                )}
+                {item.label && <span className="text-caption-ko text-black">{item.label}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </main>
+  );
+}
+
+function PostImage({ imageUrl }: { imageUrl?: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="mt-[12px] flex h-[361px] items-center justify-center overflow-hidden rounded-codi bg-gray/20">
+      {imageUrl && !failed ? (
+        <img
+          src={imageUrl}
+          alt="게시물 사진"
+          className="size-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="text-caption-ko text-black">이미지 준비 중</span>
+      )}
+    </div>
+  );
+}
+
+function LikeCount({ post }: { post: Pick<DetailPost, 'liked' | 'likeCount'> }) {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className={`flex size-[24px] items-center justify-center rounded-full ${post.liked ? 'bg-black text-white' : 'text-black'}`}
+      >
+        <Icon name="like" size={post.liked ? 18 : 24} />
+      </span>
+      <span className="text-body2-ko text-gray">{post.likeCount}</span>
+    </>
   );
 }
