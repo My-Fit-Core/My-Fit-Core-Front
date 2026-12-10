@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DayNavigator from '@/components/calendar/DayNavigator';
 import Rating from '@/components/calendar/Rating';
 import Button from '@/components/common/Button';
@@ -21,15 +21,21 @@ type WearTodayState = { wearToday?: { imageUrl?: string } } | null;
 /**
  * 캘린더 기록 추가·수정 (Issue #44, Figma 654:4023 · 게시 확인 654:4107)
  * 저장 → "포스트에도 게시할까요?" 네(소셜 업로드) / 아니오(저장 완료 화면 → 3초 후 또는 탭 → 일 상세)
+ * 주소에 ?id=기록ID가 있으면 그 기록 수정, 없으면 같은 날에 새 기록 추가 (Issue #66, 홈 "오늘입기"도 새 기록)
  */
 export default function CalendarRecordPage() {
   const { date = '' } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
   const current = parseDateKey(date);
   const fromHome = (location.state as WearTodayState)?.wearToday;
+  const recordId = searchParams.get('id');
 
-  const [loaded, setLoaded] = useState(false);
+  /* 새 기록이면 불러올 것이 없다 */
+  const [loaded, setLoaded] = useState(!recordId);
+  /* 고치는 기록의 ID. 주소의 ID로 기록을 찾지 못하면 새 기록으로 저장한다 */
+  const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [weather, setWeather] = useState('');
   const [rating, setRating] = useState(0);
   const [memo, setMemo] = useState('');
@@ -43,13 +49,14 @@ export default function CalendarRecordPage() {
   /* 게시 확인창이 열려 있는 동안 Tab이 창 안에서만 돈다 (PR #45 리뷰) */
   useFocusTrap(confirmRef, step === 'confirm-post');
 
-  /* 수정이면 기존 기록을 채운다 */
+  /* 수정이면 기존 기록을 채운다. 다른 날짜의 기록 ID면 쓰지 않는다 */
   useEffect(() => {
-    if (!current || loaded) return;
+    if (!current || loaded || !recordId) return;
     let active = true;
-    getRecord(date).then((record) => {
+    getRecord(recordId).then((record) => {
       if (!active) return;
-      if (record) {
+      if (record && record.date === date) {
+        setEditingId(record.id);
         setWeather(record.weather);
         setRating(record.rating);
         setMemo(record.memo);
@@ -60,14 +67,17 @@ export default function CalendarRecordPage() {
     return () => {
       active = false;
     };
-  }, [current, date, loaded]);
+  }, [current, date, loaded, recordId]);
+
+  /* 일 상세로 돌아갈 때 방금 저장한 기록이 보이게 */
+  const dayPath = saved ? `/calendar/${date}?id=${saved.id}` : `/calendar/${date}`;
 
   /* 저장 완료 화면: 3초 뒤 일 상세로 */
   useEffect(() => {
     if (step !== 'done') return;
-    const timer = setTimeout(() => navigate(`/calendar/${date}`, { replace: true }), DONE_DELAY_MS);
+    const timer = setTimeout(() => navigate(dayPath, { replace: true }), DONE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [step, date, navigate]);
+  }, [step, dayPath, navigate]);
 
   if (!current) {
     return (
@@ -94,6 +104,7 @@ export default function CalendarRecordPage() {
     setSaving(true);
     try {
       const record = await saveRecord({
+        id: editingId,
         date,
         imageUrl,
         weather: weather.trim(),
@@ -108,7 +119,7 @@ export default function CalendarRecordPage() {
   }
 
   function goBackToDay() {
-    navigate(`/calendar/${date}`, { replace: true });
+    navigate(dayPath, { replace: true });
   }
 
   return (
