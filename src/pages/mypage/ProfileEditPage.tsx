@@ -156,6 +156,7 @@ export default function ProfileEditPage() {
               <button
                 type="button"
                 disabled={saving || readingPhoto}
+                className="h-11 text-body2-ko text-black"
                 onClick={() => setPhoto(null)}
               >
                 사진 삭제
@@ -196,7 +197,11 @@ export default function ProfileEditPage() {
         <p id="profile-save-hint" className="mt-4 mb-6 text-caption-ko text-black/65">
           변경한 프로필은 저장 후 반영됩니다.
         </p>
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-2 text-caption-ko font-medium text-error">
+            {error}
+          </p>
+        )}
         <Button
           type="submit"
           state="selected"

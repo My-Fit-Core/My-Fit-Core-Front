@@ -25,7 +25,10 @@ export default function SocialLinksPage() {
   const { saving, error, submit } = useProfileSave('SNS 링크 관리');
   const [original] = useState(() => getDraft(profile.socialLinks, !live));
   const [draft, setDraft] = useState(original);
-  const tooManyBlogs = Boolean(live && draft[platforms.indexOf('blog')].filter(Boolean).length > 1);
+  const trimmedDraft = draft.map((urls) => urls.map((url) => url.trim()));
+  const tooManyBlogs = Boolean(
+    live && trimmedDraft[platforms.indexOf('blog')].filter(Boolean).length > 1,
+  );
   const [submitted, setSubmitted] = useState(false);
 
   function updateRows(platformIndex: number, update: (urls: string[]) => string[]) {
@@ -39,21 +42,21 @@ export default function SocialLinksPage() {
     setSubmitted(true);
     if (
       tooManyBlogs ||
-      draft.some((urls, i) => urls.some((value) => !validSocialUrl(platforms[i], value)))
+      trimmedDraft.some((urls, i) => urls.some((value) => !validSocialUrl(platforms[i], value)))
     )
       return;
     void submit(async () => {
       if (!live) {
         saveSocialLinks(
           platforms.flatMap((service, i) =>
-            draft[i].filter(Boolean).map((url) => ({ label: socialServices[service], url })),
+            trimmedDraft[i].filter(Boolean).map((url) => ({ label: socialServices[service], url })),
           ),
         );
         return;
       }
       const changes: Partial<SocialLinks> = {};
       platforms.forEach((service, i) => {
-        const value = draft[i].find(Boolean) ?? null;
+        const value = trimmedDraft[i].find(Boolean) ?? null;
         if (value !== (original[i].find(Boolean) ?? null)) changes[service] = value;
       });
       if (Object.keys(changes).length) await live.save({ sns_links: changes });
@@ -76,7 +79,8 @@ export default function SocialLinksPage() {
                 <div className="space-y-[10px]">
                   {draft[platformIndex].map((url, rowIndex) => {
                     const id = `sns-${platformIndex}-${rowIndex}`;
-                    const invalid = submitted && !validSocialUrl(service, url);
+                    const invalid =
+                      submitted && !validSocialUrl(service, trimmedDraft[platformIndex][rowIndex]);
                     return (
                       <div key={id}>
                         <label htmlFor={id} className="sr-only">
@@ -122,8 +126,16 @@ export default function SocialLinksPage() {
             );
           })}
         </div>
-        {submitted && tooManyBlogs && <p role="alert">블로그 주소는 한 개만 저장할 수 있어요.</p>}
-        {error && <p role="alert">{error}</p>}
+        {submitted && tooManyBlogs && (
+          <p role="alert" className="mt-2 text-caption-ko font-medium text-error">
+            블로그 주소는 한 개만 저장할 수 있어요.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="mt-2 text-caption-ko font-medium text-error">
+            {error}
+          </p>
+        )}
         <Button
           disabled={saving}
           type="submit"
