@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { getAesthetics, saveAesthetics } from '@/apis/aesthetics';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
@@ -15,6 +16,7 @@ import {
 import { savePursuitPreferences } from '@/mocks/pursuitPreferences';
 
 import { apiRequest } from '@/apis/client';
+import { MyProfileContext } from '@/hooks/useMyProfile';
 import { RefreshAccountProfileContext } from '@/routes/AccountProfileContext';
 import { auth } from '@/services/auth';
 
@@ -77,6 +79,7 @@ function BottomAction({ children, sticky = false }: { children: ReactNode; stick
  */
 export default function OnboardingPage() {
   const navigate = useNavigate();
+  const account = useContext(MyProfileContext);
   const refreshAccountProfile = useContext(RefreshAccountProfileContext);
 
   const [step, setStep] = useState<Step>('question');
@@ -87,7 +90,8 @@ export default function OnboardingPage() {
   const [result, setResult] = useState<PursuitDiagnosisResult | null>(null);
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
+  const saveAttempt = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => saveAttempt.current?.abort(), []);
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnosisCards, setDiagnosisCards] = useState<CodiImage[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -169,35 +173,34 @@ export default function OnboardingPage() {
    */
   async function finish() {
     if (auth) {
-      if (!primary || savingRef.current) return;
-      savingRef.current = true;
+      if (!account || account.signal.aborted || !primary || saveAttempt.current) return;
+      const userId = account.account.id;
+      const controller = new AbortController();
+      saveAttempt.current = controller;
+      const signal = AbortSignal.any([account.signal, controller.signal]);
       setSaving(true);
       setSaveError('');
       try {
-        const catalog = await apiRequest<{ items: { id: string; code: string }[] }>('/aesthetics', {
-          auth: false,
-        });
-        const preferences = [primary, ...secondary].map((code, index) => {
-          const item = catalog.items.find((style) => style.code === code);
-          if (!item)
-            throw new Error(
-              '선택한 추구미를 서버에서 찾을 수 없습니다. 다른 추구미를 선택해 주세요.',
-            );
-          return { aesthetic_id: item.id, role: index === 0 ? 'main' : 'sub' };
-        });
-        await apiRequest('/me/aesthetics', { method: 'PUT', body: { preferences } });
+        const catalog = await getAesthetics(signal);
+        signal.throwIfAborted();
+        await saveAesthetics(catalog, [primary, ...secondary], userId, signal);
+        signal.throwIfAborted();
         const state = await apiRequest<{ completed: boolean }>('/me/onboarding', {
           method: 'PUT',
+          userId,
+          signal,
           body: { knows_aesthetic: true, tutorial_seen: false, completed: true },
         });
+        signal.throwIfAborted();
         if (!state.completed) throw new Error('온보딩 저장을 다시 시도해 주세요.');
         refreshAccountProfile();
         navigate('/home', { replace: true });
       } catch (err) {
-        setSaveError(err instanceof Error ? err.message : '추구미를 저장하지 못했습니다.');
+        if (!signal.aborted)
+          setSaveError(err instanceof Error ? err.message : '추구미를 저장하지 못했습니다.');
       } finally {
-        savingRef.current = false;
-        setSaving(false);
+        saveAttempt.current = null;
+        if (!signal.aborted) setSaving(false);
       }
       return;
     }
