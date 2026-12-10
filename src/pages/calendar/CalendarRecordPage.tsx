@@ -23,6 +23,7 @@ type WearTodayState = { wearToday?: { imageUrl?: string } } | null;
  * 저장 → "포스트에도 게시할까요?" 네(소셜 업로드) / 아니오(저장 완료 화면 → 3초 후 또는 탭 → 일 상세)
  * 주소에 ?id=기록ID가 있으면 그 기록 수정, 없으면 같은 날에 새 기록 추가 (Issue #66, 홈 "오늘입기"도 새 기록)
  * ?id=의 기록이 없거나 다른 날짜 것이면 안내만 보여 주고 저장하지 않는다 (새 기록이 생기지 않게, PR #78 리뷰)
+ * ?id=처럼 값이 비어 있어도 수정 주소로 본다. 새 기록은 id가 아예 없을 때만 (PR #78 2차 리뷰)
  */
 export default function CalendarRecordPage() {
   const { date = '' } = useParams();
@@ -31,7 +32,8 @@ export default function CalendarRecordPage() {
   const location = useLocation();
   const current = parseDateKey(date);
   const fromHome = (location.state as WearTodayState)?.wearToday;
-  const recordId = searchParams.get('id');
+  const hasRecordId = searchParams.has('id');
+  const recordId = searchParams.get('id') ?? '';
 
   /* 새 기록이면 불러올 것이 없다 */
   const [loaded, setLoaded] = useState(!recordId);
@@ -95,7 +97,7 @@ export default function CalendarRecordPage() {
     );
   }
 
-  if (missing) {
+  if (missing || (hasRecordId && !recordId)) {
     return (
       <main className="mt-[53px] flex flex-col items-center gap-4 text-center">
         <p className="text-body1-ko text-black">기록을 찾을 수 없어요</p>
@@ -116,7 +118,7 @@ export default function CalendarRecordPage() {
 
   /* 누르는 즉시 잠가서 연속 저장을 막고, 실패하면 다시 누를 수 있게 푼다 (PR #45 리뷰) */
   async function handleSave() {
-    if (saving || missing || (recordId && !editingId)) return;
+    if (saving || missing || (hasRecordId && !editingId)) return;
     setSaving(true);
     try {
       const record = await saveRecord({
