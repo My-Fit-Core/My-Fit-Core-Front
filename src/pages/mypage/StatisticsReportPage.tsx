@@ -23,25 +23,25 @@ export default function StatisticsReportPage() {
       id: 'most-worn-tops',
       title: '가장 잘 활용하는 상의',
       items: tops.most,
-      emptyMessage: '이 기간에 입은 상의가 없어요.',
+      emptyMessage: '등록된 상의가 없어요.',
     },
     {
       id: 'most-worn-bottoms',
       title: '가장 잘 활용하는 하의',
       items: bottoms.most,
-      emptyMessage: '이 기간에 입은 하의가 없어요.',
+      emptyMessage: '등록된 하의가 없어요.',
     },
     {
       id: 'least-worn-tops',
       title: '가장 적게 입은 상의',
       items: tops.least,
-      emptyMessage: '이 목록에 표시할 상의가 없어요.',
+      emptyMessage: '등록된 상의가 없어요.',
     },
     {
       id: 'least-worn-bottoms',
       title: '가장 적게 입은 하의',
       items: bottoms.least,
-      emptyMessage: '이 목록에 표시할 하의가 없어요.',
+      emptyMessage: '등록된 하의가 없어요.',
     },
   ];
 

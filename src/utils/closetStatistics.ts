@@ -15,17 +15,13 @@ function rankCategory(items: RankedClothing[]) {
     return first.item.id < second.item.id ? -1 : 1;
   }
 
-  const most = items
-    .filter(({ wearCount }) => wearCount > 0)
-    .sort((first, second) => second.wearCount - first.wearCount || compareId(first, second))
-    .slice(0, 3);
-  const mostIds = new Set(most.map(({ item }) => item.id));
-
+  // 목업에서는 동률을 ID 오름차순으로 정렬하고 두 목록을 독립적으로 표시한다.
   return {
-    most,
+    most: items
+      .toSorted((first, second) => second.wearCount - first.wearCount || compareId(first, second))
+      .slice(0, 3),
     least: items
-      .filter(({ item }) => !mostIds.has(item.id))
-      .sort((first, second) => first.wearCount - second.wearCount || compareId(first, second))
+      .toSorted((first, second) => first.wearCount - second.wearCount || compareId(first, second))
       .slice(0, 3),
   };
 }
