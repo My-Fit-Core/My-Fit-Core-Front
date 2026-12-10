@@ -16,7 +16,6 @@ type EditorProps = {
   entries: [string, string][];
   save: (selection: Selection, signal: AbortSignal) => Promise<void>;
   accountSignal?: AbortSignal;
-  onSaved?: () => void;
 };
 
 const styleEntries = Object.entries(PURSUIT_STYLES) as [PursuitStyleId, string][];
@@ -32,7 +31,7 @@ function arePreferencesEqual(first: Selection, second: Selection): boolean {
 export default function MyStylesPage() {
   useHeader({ type: 'title', title: '내 추구미 관리', backTo: '/mypage' });
 
-  const { account, items, main, secondary, error, retry, hasUnmappedPreferences } = useAesthetics();
+  const { live, items, main, secondary, error, retry, hasUnmappedPreferences } = useAesthetics();
   const refresh = useContext(RefreshAccountProfileContext);
   if (demoLogin)
     return (
@@ -61,7 +60,7 @@ export default function MyStylesPage() {
         </button>
       </div>
     );
-  if (!items || !account) return <p role="status">추구미를 불러오는 중이에요.</p>;
+  if (!items || !live) return <p role="status">추구미를 불러오는 중이에요.</p>;
   if (!items.length) return <p role="status">선택할 수 있는 추구미가 없어요.</p>;
   return (
     <StylesEditor
@@ -70,27 +69,22 @@ export default function MyStylesPage() {
         secondaryStyles: secondary.map(({ code }) => code),
       }}
       entries={items.map(({ code, display_name }) => [code, display_name])}
-      accountSignal={account.signal}
-      onSaved={refresh}
+      accountSignal={live.signal}
       save={async (draft, signal) => {
-        await saveAesthetics(
+        const { preferences } = await saveAesthetics(
           items,
           [draft.primaryStyle, ...draft.secondaryStyles],
-          account.profile.id,
+          live.account.id,
           signal,
         );
+        signal.throwIfAborted();
+        live.updatePreferences(preferences);
       }}
     />
   );
 }
 
-function StylesEditor({
-  initial: savedPreferences,
-  entries,
-  save,
-  accountSignal,
-  onSaved,
-}: EditorProps) {
+function StylesEditor({ initial: savedPreferences, entries, save, accountSignal }: EditorProps) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState(savedPreferences);
   const [error, setError] = useState('');
@@ -141,7 +135,6 @@ function StylesEditor({
     try {
       await save(draft, signal);
       signal.throwIfAborted();
-      onSaved?.();
       navigate('/mypage');
     } catch (err) {
       if (!signal.aborted)

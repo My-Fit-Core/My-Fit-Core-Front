@@ -10,13 +10,13 @@ import MyPageMenuRow from '@/components/mypage/MyPageMenuRow';
 import ProfileAvatar from '@/components/mypage/ProfileAvatar';
 import AestheticsStatus from '@/components/mypage/AestheticsStatus';
 import { useAesthetics } from '@/hooks/useAesthetics';
-import { getProfile } from '@/mocks/profile';
+import { useMyProfile } from '@/hooks/useMyProfile';
 
 export default function MyPage() {
   useHeader({ type: 'title', title: '마이페이지', backTo: '/home' });
 
   const navigate = useNavigate();
-  const [profile] = useState(getProfile);
+  const { profile } = useMyProfile();
   const { main, secondary } = useAesthetics();
   const [accountIntent, setAccountIntent] = useState<AccountIntent | null>(null);
   const submittingRef = useRef(false);

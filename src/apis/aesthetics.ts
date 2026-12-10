@@ -25,5 +25,10 @@ export function saveAesthetics(
       throw Error('선택한 추구미를 서버에서 찾을 수 없습니다. 다른 추구미를 선택해 주세요.');
     return { aesthetic_id: item.id, role: index === 0 ? 'main' : 'sub' };
   });
-  return apiRequest('/me/aesthetics', { method: 'PUT', body: { preferences }, userId, signal });
+  return apiRequest<{ preferences: Preference[] }>('/me/aesthetics', {
+    method: 'PUT',
+    body: { preferences },
+    userId,
+    signal,
+  });
 }

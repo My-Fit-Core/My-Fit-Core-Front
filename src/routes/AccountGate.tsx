@@ -3,11 +3,9 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { apiRequest, ApiError } from '@/apis/client';
 import AccountCheckScreen from '@/components/login/AccountCheckScreen';
 import { auth, demoLogin } from '@/services/auth';
-import {
-  AccountProfileContext,
-  RefreshAccountProfileContext,
-  type AccountProfile,
-} from './AccountProfileContext';
+import type { AccountProfile } from '@/apis/profile';
+import { RefreshAccountProfileContext } from './AccountProfileContext';
+import MyProfileProvider from './MyProfileProvider';
 import AestheticsProvider from './AestheticsProvider';
 
 type AccountSession = { userId: string; signal: AbortSignal };
@@ -106,13 +104,13 @@ export default function AccountGate({ children }: { children: ReactNode }) {
     return <Navigate replace to="/home" />;
   return (
     <RefreshAccountProfileContext.Provider value={refreshProfile}>
-      <AccountProfileContext.Provider value={result}>
+      <MyProfileProvider initial={result.profile} signal={result.signal}>
         {result.profile.onboarding_completed ? (
           <AestheticsProvider signal={result.signal}>{children}</AestheticsProvider>
         ) : (
           children
         )}
-      </AccountProfileContext.Provider>
+      </MyProfileProvider>
     </RefreshAccountProfileContext.Provider>
   );
 }

@@ -16,10 +16,8 @@ import {
 import { savePursuitPreferences } from '@/mocks/pursuitPreferences';
 
 import { apiRequest } from '@/apis/client';
-import {
-  AccountProfileContext,
-  RefreshAccountProfileContext,
-} from '@/routes/AccountProfileContext';
+import { MyProfileContext } from '@/hooks/useMyProfile';
+import { RefreshAccountProfileContext } from '@/routes/AccountProfileContext';
 import { auth } from '@/services/auth';
 
 type StyleId = PursuitStyleId;
@@ -81,7 +79,7 @@ function BottomAction({ children, sticky = false }: { children: ReactNode; stick
  */
 export default function OnboardingPage() {
   const navigate = useNavigate();
-  const account = useContext(AccountProfileContext);
+  const account = useContext(MyProfileContext);
   const refreshAccountProfile = useContext(RefreshAccountProfileContext);
 
   const [step, setStep] = useState<Step>('question');
@@ -176,7 +174,7 @@ export default function OnboardingPage() {
   async function finish() {
     if (auth) {
       if (!account || account.signal.aborted || !primary || saveAttempt.current) return;
-      const userId = account.profile.id;
+      const userId = account.account.id;
       const controller = new AbortController();
       saveAttempt.current = controller;
       const signal = AbortSignal.any([account.signal, controller.signal]);
