@@ -329,6 +329,13 @@ export async function getFolderEntries(
   }
 }
 
+/**
+ * 코디 저장을 쓸 수 있는지. 코디는 서버 옷장의 옷 ID로 만들어야 해서, 옷장 API 연결 전에는
+ * 로그인 상태(서버 폴더)에서 저장할 수 없다 → 코디 추가 화면이 안내를 보여 준다 (Issue #79)
+ * 옷장 연결 후 createSavedOutfit을 서버로 바꾸면서 이 값을 없앤다
+ */
+export const canSaveOutfits = !auth;
+
 /** POST /api/v1/saved-outfits: 옷장 옷으로 코디를 만들고 folder_ids 폴더에 함께 넣는다 */
 export function createSavedOutfit(body: SavedOutfitCreate): Promise<SavedOutfit> {
   const garmentIds = [...new Set(body.garment_ids)];

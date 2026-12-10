@@ -6,7 +6,7 @@ import StyleTag from '@/components/common/StyleTag';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { CLOTHING_CATEGORIES, type ClothingCategoryId } from '@/constants/clothingCategories';
 import { getClosetItems } from '@/mocks/closetItems';
-import { autoOutfitTitle, createSavedOutfit } from '@/mocks/outfitFolders';
+import { autoOutfitTitle, canSaveOutfits, createSavedOutfit } from '@/mocks/outfitFolders';
 
 /** 명세 SavedOutfitCreate.garment_ids 최대 10개 */
 const MAX_SELECT = 10;
@@ -90,6 +90,18 @@ export default function OutfitPickPage() {
       setError(e instanceof Error ? e.message : '코디를 저장하지 못했어요');
       setSaving(false);
     }
+  }
+
+  /* 옷장 연결 전 로그인 상태: 예시 옷으로 서버 폴더에 저장할 수 없어서 안내만 (Issue #79, Figma에 없음) */
+  if (!canSaveOutfits) {
+    return (
+      <main>
+        <h1 className="text-subheading1-ko text-black">코디에 사용할 옷</h1>
+        <p className="mt-[120px] text-center text-caption-ko text-black/50">
+          옷장이 연결되면 코디를 저장할 수 있어요
+        </p>
+      </main>
+    );
   }
 
   return (
