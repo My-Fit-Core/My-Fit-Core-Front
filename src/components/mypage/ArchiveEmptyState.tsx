@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import likesEmptyImage from '@/assets/images/mypage/likes-empty.png';
 import postsEmptyImage from '@/assets/images/mypage/posts-empty.png';
-import type { ArchiveKind } from '@/mocks/archive';
+import type { ArchiveKind } from '@/apis/archive';
 
 type ArchiveEmptyStateProps = { kind: ArchiveKind };
 

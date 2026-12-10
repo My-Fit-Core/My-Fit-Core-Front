@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { apiRequest } from '@/apis/client';
-import type { AccountProfile, ProfilePatch } from '@/apis/profile';
+import type { Preference } from '@/apis/aesthetics';
+import type { AccountProfile, ProfilePatch, SocialService } from '@/apis/profile';
 import { MyProfileContext } from '@/hooks/useMyProfile';
 
 export default function MyProfileProvider({
@@ -23,7 +24,7 @@ export default function MyProfileProvider({
     try {
       const profile = await apiRequest<AccountProfile>('/me', { userId, signal });
       if (!signal.aborted && profile.id === userId && started === revision.current)
-        setAccount(profile);
+        setAccount((current) => ({ ...current, avatar: profile.avatar }));
     } catch {
       // The avatar keeps its fallback while the editor retains its draft.
     } finally {
@@ -39,11 +40,27 @@ export default function MyProfileProvider({
     });
     signal.throwIfAborted();
     if (profile.id !== userId) throw Error('계정이 변경되었습니다.');
-    revision.current++;
-    setAccount(profile);
+    if (body.avatar_upload_id !== undefined) revision.current++;
+    // PATCH returns a full profile snapshot. Publish only the fields this request wrote.
+    setAccount((current) => {
+      const next = { ...current };
+      if (body.display_name !== undefined) next.display_name = profile.display_name;
+      if (body.avatar_upload_id !== undefined) next.avatar = profile.avatar;
+      if (body.sns_links) {
+        next.sns_links = { ...current.sns_links };
+        for (const service of Object.keys(body.sns_links) as SocialService[]) {
+          next.sns_links[service] = profile.sns_links[service];
+        }
+      }
+      return next;
+    });
+  }
+  function updatePreferences(preferences: Preference[]) {
+    signal.throwIfAborted();
+    setAccount((current) => ({ ...current, preferences }));
   }
   return (
-    <MyProfileContext.Provider value={{ account, signal, save, refreshAvatar }}>
+    <MyProfileContext.Provider value={{ account, signal, save, refreshAvatar, updatePreferences }}>
       {children}
     </MyProfileContext.Provider>
   );
