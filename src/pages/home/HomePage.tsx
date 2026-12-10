@@ -20,7 +20,8 @@ import { toDateKey } from '@/utils/calendarDate';
 export default function HomePage() {
   const navigate = useNavigate();
   const [weather, setWeather] = useState<TodayWeather | null>(null);
-  const { main, secondary } = useAesthetics();
+  const { main, secondary, items, error } = useAesthetics();
+  const isLoadingAesthetics = !main && items === undefined && !error;
   const styles = main ? [main, ...secondary] : secondary;
   const [pickedId, setPickedId] = useState<string>();
   const selectedStyle = styles.find(({ id }) => id === pickedId) ?? main ?? styles[0];
@@ -31,6 +32,11 @@ export default function HomePage() {
   const [recommendations, setRecommendations] = useState<
     Partial<Record<PursuitStyleId, CodiRecommendation[]>>
   >({});
+  const todayRecommendations = recommendationStyle
+    ? (recommendations[recommendationStyle] ?? null)
+    : isLoadingAesthetics
+      ? null
+      : [];
 
   useEffect(() => {
     let active = true;
@@ -84,7 +90,6 @@ export default function HomePage() {
         aria-label="추천받을 스타일"
         className="mt-[22px] flex gap-[20px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        <AestheticsStatus />
         {styles.map((style) => (
           <StyleTag
             key={style.id}
@@ -96,14 +101,13 @@ export default function HomePage() {
           </StyleTag>
         ))}
       </div>
+      <AestheticsStatus />
 
       <h2 className="mt-[37px] text-subheading1-ko text-black">오늘의 AI 추천 코디</h2>
       <div className="mt-[8px]">
         <TodayCodiCarousel
           key={selectedStyle?.id}
-          recommendations={
-            recommendationStyle ? (recommendations[recommendationStyle] ?? null) : []
-          }
+          recommendations={todayRecommendations}
           onWearToday={handleWearToday}
           onStyleMore={setStyleMoreCodi}
         />
