@@ -1,4 +1,4 @@
-import { apiRequest, createIdempotencyKey } from '@/apis/client';
+import { ApiError, apiRequest, createIdempotencyKey } from '@/apis/client';
 import { auth } from '@/services/auth';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -24,7 +24,12 @@ export default function MyPage() {
 
   const [isSubmitting, setSubmitting] = useState(false);
   const [withdrawalError, setWithdrawalError] = useState('');
-  const withdrawal = useRef<{ userId: string; key: string; accepted: boolean } | null>(null);
+  const withdrawal = useRef<{
+    userId: string;
+    key: string;
+    accepted: boolean;
+    hasUncertainOutcome: boolean;
+  } | null>(null);
 
   async function openWithdrawal() {
     if (auth) {
@@ -35,6 +40,7 @@ export default function MyPage() {
           userId: data.session.user.id,
           key: createIdempotencyKey(),
           accepted: false,
+          hasUncertainOutcome: false,
         };
       } catch {
         window.alert('로그인 정보를 확인하지 못했어요. 다시 시도해 주세요.');
@@ -65,14 +71,26 @@ export default function MyPage() {
       try {
         if (!request) throw Error('탈퇴 요청을 다시 열어 주세요.');
         if (!request.accepted) {
-          const result = await apiRequest<{ id: string; status: string }>('/me', {
-            method: 'DELETE',
-            idempotencyKey: request.key,
-            userId: request.userId,
-            expectedStatus: 202,
-          });
-          if (result?.id !== request.userId || result.status !== 'deletion_pending')
-            throw Error('탈퇴 요청의 수락을 확인하지 못했어요.');
+          try {
+            const result = await apiRequest<{ id: string; status: string }>('/me', {
+              method: 'DELETE',
+              idempotencyKey: request.key,
+              userId: request.userId,
+              expectedStatus: 202,
+            });
+            if (result?.id !== request.userId || result.status !== 'deletion_pending')
+              throw Error('탈퇴 요청의 수락을 확인하지 못했어요.');
+          } catch (error) {
+            if (!(error instanceof ApiError)) throw error;
+            // 응답 유실 후 같은 키로 재시도하면 이미 삭제된 사용자는 서버에서 401을 받는다.
+            const isServerUnauthorized =
+              error.status === 401 && error.code !== 'SESSION_ERROR' && error.code !== 'NO_SESSION';
+            if (!request.hasUncertainOutcome || !isServerUnauthorized) {
+              request.hasUncertainOutcome ||=
+                error.code === 'NETWORK_ERROR' || error.status === 408 || error.status >= 500;
+              throw error;
+            }
+          }
           request.accepted = true;
         }
         const { data, error } = await auth.getSession();
