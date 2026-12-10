@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '@/apis/client';
-import { getFeedAestheticNames, getFeedPost, type FeedPostResponse } from '@/apis/feedPosts';
+import { getFeedPost, type FeedPostResponse } from '@/apis/feedPosts';
 import FollowWearIcon from '@/assets/images/feed/follow-wear.svg?react';
 import Icon from '@/components/common/Icon';
 import { getClothingCategoryLabel } from '@/constants/clothingCategories';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
+import { useAesthetics } from '@/hooks/useAesthetics';
 import { getFeedPost as getMockFeedPost, setPostLiked } from '@/mocks/feed';
 import type { FeedItem } from '@/types/feed';
 
@@ -84,7 +85,7 @@ function FeedPostDetail({
 }) {
   const navigate = useNavigate();
   const [detail, setDetail] = useState<DetailState>({ status: 'loading' });
-  const [aesthetics, setAesthetics] = useState<Record<string, string>>({});
+  const { items: aesthetics } = useAesthetics();
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -112,16 +113,6 @@ function FeedPostDetail({
         .then((post) => {
           if (signal.aborted) return;
           setDetail(projectPost(post));
-          // 추구미 이름은 공개 목록을 사용한다. 목록 조회 실패 시에도 게시물은 표시한다.
-          void getFeedAestheticNames(signal)
-            .then(({ items }) => {
-              if (!signal.aborted) {
-                setAesthetics(
-                  Object.fromEntries(items.map(({ id, display_name }) => [id, display_name])),
-                );
-              }
-            })
-            .catch(() => {});
         })
         .catch((error: unknown) => {
           if (signal.aborted) return;
@@ -186,7 +177,9 @@ function FeedPostDetail({
   }
 
   const { post, aestheticId } = detail;
-  const styleName = aestheticId ? aesthetics[aestheticId] : post.styleName;
+  const styleName = aestheticId
+    ? aesthetics?.find(({ id }) => id === aestheticId)?.display_name
+    : post.styleName;
 
   async function toggleMockLike() {
     const updated = await setPostLiked(postId, !post.liked);

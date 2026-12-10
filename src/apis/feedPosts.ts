@@ -22,10 +22,3 @@ export type FeedPostResponse = {
 export function getFeedPost(postId: string, signal: AbortSignal) {
   return apiRequest<FeedPostResponse>(`/feed/${encodeURIComponent(postId)}`, { signal });
 }
-
-export function getFeedAestheticNames(signal: AbortSignal) {
-  return apiRequest<{ items: { id: string; display_name: string }[] }>('/aesthetics', {
-    auth: false,
-    signal,
-  });
-}
