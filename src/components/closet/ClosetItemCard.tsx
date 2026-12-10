@@ -4,9 +4,9 @@ import {
   getClothingCategoryLabel,
   getClothingSubcategoryLabel,
 } from '@/constants/clothingCategories';
-import type { ClothingItem } from '@/types/clothing';
+import type { ClothingDisplayItem } from '@/types/clothing';
 
-type BaseProps = { item: ClothingItem; className?: string; showSubcategory?: boolean };
+type BaseProps = { item: ClothingDisplayItem; className?: string; showSubcategory?: boolean };
 
 export type ClosetItemCardProps = BaseProps &
   (
@@ -57,7 +57,13 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
           />
         )}
         {isStatistics && !hasImage && (
-          <span role="img" aria-label="이미지 없음" className="sr-only" />
+          <span
+            role="img"
+            aria-label="이미지 없음"
+            className="grid size-full place-items-center text-black/40"
+          >
+            <Icon name="closet" size={24} />
+          </span>
         )}
         {isSelected && (
           <span className="absolute top-[4px] right-[4px] flex size-[30px] items-center justify-center rounded-full bg-green">
@@ -78,7 +84,9 @@ export default function ClosetItemCard(props: ClosetItemCardProps) {
         </span>
         <span className="block w-full truncate text-caption-ko text-black/60">
           {getClothingCategoryLabel(item.classification.category)}
-          {showSubcategory && ` > ${getClothingSubcategoryLabel(item.classification)}`}
+          {showSubcategory &&
+            item.classification.subcategory &&
+            ` > ${getClothingSubcategoryLabel(item.classification)}`}
         </span>
       </div>
       {wearLabel && <span className="text-body2-ko font-medium">{wearLabel}</span>}

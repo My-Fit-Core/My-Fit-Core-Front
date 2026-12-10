@@ -25,3 +25,8 @@ export type ClothingItem = {
   colorHex?: string;
   memo?: string;
 };
+
+/** 조회 전용 화면에서는 서버에 소분류가 없는 의류도 표시한다. */
+export type ClothingDisplayItem = Omit<ClothingItem, 'classification'> & {
+  classification: ClothingClassification | { category: ClothingCategoryId; subcategory?: never };
+};
