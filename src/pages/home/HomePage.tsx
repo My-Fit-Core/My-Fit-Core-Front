@@ -72,6 +72,7 @@ export default function HomePage() {
   /*
    * 날씨 (Issue #83): 위치 권한이 허용돼 있으면 항상 현재 위치 (지역을 골라 둔 뒤 허용해도 현재 위치로).
    * 허용 안 됨: 골라 둔 지역 → 없으면 권한을 물어보고, 못 받으면 날씨 바를 눌러 지역을 고른다.
+   * 현재 위치가 날씨를 못 주는 곳(해외 등)이면 그 뒤로는 고른 지역으로 본다 (PR #85 리뷰)
    * 데모 모드는 위치 없이 예시 값
    */
   const [weatherState, setWeatherState] = useState<WeatherState>({ status: 'loading' });
@@ -80,6 +81,8 @@ export default function HomePage() {
   const [usingRegion, setUsingRegion] = useState(false);
   const [weatherAttempt, setWeatherAttempt] = useState(0);
   const [regionSheetOpen, setRegionSheetOpen] = useState(false);
+  /** 현재 위치로 물었더니 지원하지 않는 위치였음 (위치 권한이 바뀌면 다시 현재 위치로 해 본다) */
+  const [positionUnsupported, setPositionUnsupported] = useState(false);
   const { main, secondary, items, error } = useAesthetics();
   const isLoadingAesthetics = !main && items === undefined && !error;
   const styles = main ? [main, ...secondary] : secondary;
@@ -104,15 +107,18 @@ export default function HomePage() {
       let location: WeatherLocation | undefined;
       if (weatherNeedsLocation) {
         const permission = await getLocationPermission();
-        /* 허용됐거나, 골라 둔 지역이 없으면 현재 위치를 받아 본다 (처음이면 브라우저가 권한을 묻는다) */
-        if (permission === 'granted' || !region) {
+        /*
+         * 허용됐거나, 골라 둔 지역이 없으면 현재 위치를 받아 본다 (처음이면 브라우저가 권한을 묻는다).
+         * 현재 위치가 지원되지 않는 곳이었으면 골라 둔 지역으로
+         */
+        if (!positionUnsupported && (permission === 'granted' || !region)) {
           try {
             location = await getCurrentPosition();
           } catch {
             location = region ? { region } : undefined;
           }
         } else {
-          location = { region };
+          location = region ? { region } : undefined;
         }
         if (!active) return;
         if (!location) {
@@ -129,8 +135,16 @@ export default function HomePage() {
       } catch (e) {
         if (!active) return;
         setUsingRegion(byRegion);
-        /* 날씨를 못 주는 위치(해외 등)면 지역을 고르게 한다 */
+        /*
+         * 날씨를 못 주는 현재 위치(해외 등)면 고른 지역으로 다시 받는다 (이 효과가 다시 돈다).
+         * 골라 둔 지역이 없으면 지역을 고르게 한다
+         */
         const unsupported = e instanceof ApiError && e.code === 'UNSUPPORTED_LOCATION';
+        if (unsupported && !byRegion) {
+          setPositionUnsupported(true);
+          if (!region) setWeatherState({ status: 'need-region' });
+          return;
+        }
         setWeatherState({ status: unsupported ? 'need-region' : 'error' });
       }
     }
@@ -138,7 +152,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, [region, weatherAttempt]);
+  }, [region, weatherAttempt, positionUnsupported]);
 
   /* 홈을 연 채로 위치 권한을 바꾸면(허용·차단) 날씨를 다시 받는다 */
   useEffect(() => {
@@ -146,6 +160,7 @@ export default function HomePage() {
     let status: PermissionStatus | undefined;
     let active = true;
     const reload = () => {
+      setPositionUnsupported(false);
       setWeatherState({ status: 'loading' });
       setWeatherAttempt((n) => n + 1);
     };
