@@ -6,10 +6,35 @@ export type TodayWeather = {
   condition: WeatherCondition;
   /** 섭씨 */
   temperature: number;
-  /** 체감온도(섭씨) */
-  feelsLike: number;
+  /** 체감온도(섭씨). 서버가 주지 않으면 없음 → "체감" 표시를 뺀다 */
+  feelsLike?: number;
   description: string;
+  /** 직접 고른 시·도로 본 날씨면 그 이름 (예: "서울"). 현재 위치 날씨면 없음 */
+  regionName?: string;
 };
+
+/** 명세 RegionCode: 위치 권한을 거절한 사용자가 고르는 시·도 17개 */
+export type RegionCode =
+  | 'seoul'
+  | 'busan'
+  | 'daegu'
+  | 'incheon'
+  | 'gwangju'
+  | 'daejeon'
+  | 'ulsan'
+  | 'sejong'
+  | 'gyeonggi'
+  | 'gangwon'
+  | 'chungbuk'
+  | 'chungnam'
+  | 'jeonbuk'
+  | 'jeonnam'
+  | 'gyeongbuk'
+  | 'gyeongnam'
+  | 'jeju';
+
+/** 날씨를 볼 위치: 현재 위치 좌표 또는 직접 고른 시·도 */
+export type WeatherLocation = { lat: number; lon: number } | { region: RegionCode };
 
 /** 내 옷장에 등록된 아이템 중 코디에 쓰인 것 */
 export type CodiItem = { id: string; imageUrl?: string };

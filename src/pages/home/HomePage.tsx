@@ -1,15 +1,65 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ApiError } from '@/apis/client';
 import StyleTag from '@/components/common/StyleTag';
 import FolderPicker from '@/components/feed/FolderPicker';
+import RegionSheet from '@/components/home/RegionSheet';
 import TodayCodiCarousel from '@/components/home/TodayCodiCarousel';
 import WeatherBar from '@/components/home/WeatherBar';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
-import { getTodayRecommendations, getTodayWeather } from '@/mocks/home';
+import {
+  REGIONS,
+  getTodayRecommendations,
+  getTodayWeather,
+  weatherNeedsLocation,
+} from '@/mocks/home';
 import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
-import type { CodiRecommendation, TodayWeather } from '@/types/home';
+import type { CodiRecommendation, RegionCode, TodayWeather, WeatherLocation } from '@/types/home';
 import type { OutfitFolder } from '@/types/stylemixer';
 import { toDateKey } from '@/utils/calendarDate';
+
+/** 직접 고른 날씨 지역을 기억하는 브라우저 저장소 이름 (Issue #83) */
+const REGION_STORAGE_KEY = 'mapiko.weatherRegion';
+
+type WeatherState =
+  | { status: 'loading' }
+  | { status: 'ready'; weather: TodayWeather }
+  /** 위치 권한 거절·위치 못 받음·지원 안 되는 위치 → 시·도 고르기 */
+  | { status: 'need-region' }
+  | { status: 'error' };
+
+function readSavedRegion(): RegionCode | undefined {
+  try {
+    const saved = localStorage.getItem(REGION_STORAGE_KEY);
+    return REGIONS.find((region) => region.code === saved)?.code;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 위치 권한 상태. 브라우저가 알려 주지 않으면 'prompt'(물어봐야 앎)로 본다 */
+async function getLocationPermission(): Promise<PermissionState> {
+  try {
+    return (await navigator.permissions.query({ name: 'geolocation' })).state;
+  } catch {
+    return 'prompt';
+  }
+}
+
+/** 현재 위치. 권한 거절·시간 초과·지원 안 함이면 실패 */
+function getCurrentPosition(): Promise<{ lat: number; lon: number }> {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) {
+      reject(new Error('위치를 지원하지 않는 브라우저'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ lat: coords.latitude, lon: coords.longitude }),
+      reject,
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 10 * 60_000 },
+    );
+  });
+}
 
 /**
  * 홈 (Issue #42, Figma HOM-001 641:3301 / 선택 시 649:6251)
@@ -18,7 +68,17 @@ import { toDateKey } from '@/utils/calendarDate';
  */
 export default function HomePage() {
   const navigate = useNavigate();
-  const [weather, setWeather] = useState<TodayWeather | null>(null);
+  /*
+   * 날씨 (Issue #83): 위치 권한이 허용돼 있으면 항상 현재 위치 (지역을 골라 둔 뒤 허용해도 현재 위치로).
+   * 허용 안 됨: 골라 둔 지역 → 없으면 권한을 물어보고, 못 받으면 날씨 바를 눌러 지역을 고른다.
+   * 데모 모드는 위치 없이 예시 값
+   */
+  const [weatherState, setWeatherState] = useState<WeatherState>({ status: 'loading' });
+  const [region, setRegion] = useState<RegionCode | undefined>(readSavedRegion);
+  /** 지금 보여 주는 날씨가 고른 지역 기준인지 (그때만 바를 눌러 지역을 바꾼다) */
+  const [usingRegion, setUsingRegion] = useState(false);
+  const [weatherAttempt, setWeatherAttempt] = useState(0);
+  const [regionSheetOpen, setRegionSheetOpen] = useState(false);
   /* 대표 추구미 + 보조 추구미(1~2개)만 보여 준다. 처음엔 대표가 선택됨 */
   const [preferences] = useState(getPursuitPreferences);
   const styles: PursuitStyleId[] = [preferences.primaryStyle, ...preferences.secondaryStyles];
@@ -30,13 +90,111 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    getTodayWeather().then((data) => {
-      if (active) setWeather(data);
-    });
+    async function loadWeather() {
+      let location: WeatherLocation | undefined;
+      if (weatherNeedsLocation) {
+        const permission = await getLocationPermission();
+        /* 허용됐거나, 골라 둔 지역이 없으면 현재 위치를 받아 본다 (처음이면 브라우저가 권한을 묻는다) */
+        if (permission === 'granted' || !region) {
+          try {
+            location = await getCurrentPosition();
+          } catch {
+            location = region ? { region } : undefined;
+          }
+        } else {
+          location = { region };
+        }
+        if (!active) return;
+        if (!location) {
+          setWeatherState({ status: 'need-region' });
+          return;
+        }
+      }
+      const byRegion = Boolean(location && 'region' in location);
+      try {
+        const weather = await getTodayWeather(location);
+        if (!active) return;
+        setUsingRegion(byRegion);
+        setWeatherState({ status: 'ready', weather });
+      } catch (e) {
+        if (!active) return;
+        setUsingRegion(byRegion);
+        /* 날씨를 못 주는 위치(해외 등)면 지역을 고르게 한다 */
+        const unsupported = e instanceof ApiError && e.code === 'UNSUPPORTED_LOCATION';
+        setWeatherState({ status: unsupported ? 'need-region' : 'error' });
+      }
+    }
+    void loadWeather();
     return () => {
       active = false;
     };
+  }, [region, weatherAttempt]);
+
+  /* 홈을 연 채로 위치 권한을 바꾸면(허용·차단) 날씨를 다시 받는다 */
+  useEffect(() => {
+    if (!weatherNeedsLocation) return;
+    let status: PermissionStatus | undefined;
+    let active = true;
+    const reload = () => {
+      setWeatherState({ status: 'loading' });
+      setWeatherAttempt((n) => n + 1);
+    };
+    navigator.permissions
+      ?.query({ name: 'geolocation' })
+      .then((result) => {
+        if (!active) return;
+        status = result;
+        status.addEventListener('change', reload);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      status?.removeEventListener('change', reload);
+    };
   }, []);
+
+  function handleSelectRegion(code: RegionCode) {
+    setRegionSheetOpen(false);
+    try {
+      localStorage.setItem(REGION_STORAGE_KEY, code);
+    } catch {
+      /* 저장소를 못 쓰면 이번에만 그 지역으로 본다 */
+    }
+    if (code === region && weatherState.status === 'ready' && usingRegion) return;
+    setWeatherState({ status: 'loading' });
+    if (code === region) setWeatherAttempt((n) => n + 1);
+    else setRegion(code);
+  }
+
+  function retryWeather() {
+    setWeatherState({ status: 'loading' });
+    setWeatherAttempt((n) => n + 1);
+  }
+
+  const openRegionSheet = () => setRegionSheetOpen(true);
+  const weatherBar =
+    weatherState.status === 'need-region'
+      ? {
+          notice: { title: '지역을 선택해 주세요', caption: '눌러서 날씨 보기' },
+          onPress: openRegionSheet,
+          pressLabel: '날씨 지역 고르기',
+        }
+      : weatherState.status === 'error'
+        ? usingRegion
+          ? /* 지역 기준으로 보다 실패하면 지역 창을 연다 (같은 지역을 다시 누르면 다시 시도) */
+            {
+              notice: { title: '날씨를 불러오지 못했어요', caption: '눌러서 지역 다시 고르기' },
+              onPress: openRegionSheet,
+              pressLabel: '날씨 지역 고르기',
+            }
+          : {
+              notice: { title: '날씨를 불러오지 못했어요', caption: '눌러서 다시 시도' },
+              onPress: retryWeather,
+              pressLabel: '날씨 다시 불러오기',
+            }
+        : weatherState.status === 'ready' && usingRegion
+          ? { onPress: openRegionSheet, pressLabel: '날씨 지역 바꾸기' }
+          : {};
 
   useEffect(() => {
     if (recommendations[selectedStyle]) return;
@@ -71,7 +229,11 @@ export default function HomePage() {
   return (
     <main className="flex flex-col">
       <h1 className="sr-only">홈</h1>
-      <WeatherBar weather={weather} className="mt-[11px]" />
+      <WeatherBar
+        weather={weatherState.status === 'ready' ? weatherState.weather : null}
+        {...weatherBar}
+        className="mt-[11px]"
+      />
 
       <p className="mt-[19px] text-body1-ko text-black">오늘은 어떤 스타일로 입을까요?</p>
       {/* 항상 한 줄. 넘치면 옆으로 밀어서 보기 */}
@@ -101,6 +263,14 @@ export default function HomePage() {
           onStyleMore={setStyleMoreCodi}
         />
       </div>
+
+      {regionSheetOpen && (
+        <RegionSheet
+          selected={region}
+          onSelect={handleSelectRegion}
+          onClose={() => setRegionSheetOpen(false)}
+        />
+      )}
 
       {styleMoreCodi && (
         <FolderPicker onPick={handlePickFolder} onClose={() => setStyleMoreCodi(null)} />
