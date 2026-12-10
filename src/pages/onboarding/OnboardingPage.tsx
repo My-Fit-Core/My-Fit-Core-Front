@@ -1,3 +1,4 @@
+import { getAesthetics, saveAesthetics } from '@/apis/aesthetics';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '@/components/common/Button';
@@ -174,18 +175,8 @@ export default function OnboardingPage() {
       setSaving(true);
       setSaveError('');
       try {
-        const catalog = await apiRequest<{ items: { id: string; code: string }[] }>('/aesthetics', {
-          auth: false,
-        });
-        const preferences = [primary, ...secondary].map((code, index) => {
-          const item = catalog.items.find((style) => style.code === code);
-          if (!item)
-            throw new Error(
-              '선택한 추구미를 서버에서 찾을 수 없습니다. 다른 추구미를 선택해 주세요.',
-            );
-          return { aesthetic_id: item.id, role: index === 0 ? 'main' : 'sub' };
-        });
-        await apiRequest('/me/aesthetics', { method: 'PUT', body: { preferences } });
+        const catalog = await getAesthetics();
+        await saveAesthetics(catalog, [primary, ...secondary]);
         const state = await apiRequest<{ completed: boolean }>('/me/onboarding', {
           method: 'PUT',
           body: { knows_aesthetic: true, tutorial_seen: false, completed: true },
