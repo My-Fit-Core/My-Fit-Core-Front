@@ -1,3 +1,5 @@
+import type { Preference } from '@/apis/aesthetics';
+
 export const socialServices = {
   instagram: '인스타그램',
   blog: '블로그',
@@ -9,6 +11,7 @@ export type SocialLinks = Record<SocialService, string | null>;
 export type AccountProfile = {
   id: string;
   onboarding_completed: boolean;
+  preferences: Preference[];
   display_name: string | null;
   avatar: { url: string; expires_at: string } | null;
   sns_links: SocialLinks;
