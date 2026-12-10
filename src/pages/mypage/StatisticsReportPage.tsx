@@ -10,6 +10,8 @@ import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import ClosetReadStatus from '@/components/closet/ClosetReadStatus';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { useClosetRead } from '@/hooks/useClosetRead';
+import { getDemoWearReport } from '@/mocks/closetStatistics';
+import { demoLogin } from '@/services/auth';
 
 function getReportExpiry({ top, bottom }: WearReport) {
   const cards = [...top.most_worn, ...bottom.most_worn, ...top.least_worn, ...bottom.least_worn];
@@ -26,9 +28,15 @@ export default function StatisticsReportPage() {
     if (navigationType !== 'POP') window.scrollTo(0, 0);
   }, [navigationType]);
 
+  function openGarment(id: string) {
+    navigate(`/closet/${encodeURIComponent(id)}`, { state: { fromStatistics: true } });
+  }
+
   return (
     <main className="flex min-w-0 flex-col gap-6 pt-3 pb-[max(24px,env(safe-area-inset-bottom,0px))] text-black">
-      {!hasAccount ? (
+      {demoLogin ? (
+        <ReportContent report={getDemoWearReport()} onOpen={openGarment} isDemo />
+      ) : !hasAccount ? (
         <p role="status" className="text-body2-ko">
           로그인하면 착용 통계를 볼 수 있어요.
         </p>
@@ -43,18 +51,21 @@ export default function StatisticsReportPage() {
           retry={retry}
         />
       ) : (
-        <ReportContent
-          report={state.data}
-          onOpen={(id) =>
-            navigate(`/closet/${encodeURIComponent(id)}`, { state: { fromStatistics: true } })
-          }
-        />
+        <ReportContent report={state.data} onOpen={openGarment} />
       )}
     </main>
   );
 }
 
-function ReportContent({ report, onOpen }: { report: WearReport; onOpen: (id: string) => void }) {
+function ReportContent({
+  report,
+  onOpen,
+  isDemo,
+}: {
+  report: WearReport;
+  onOpen: (id: string) => void;
+  isDemo?: boolean;
+}) {
   const {
     period: { start_date: startDate, end_date: endDate },
     top,
@@ -101,6 +112,7 @@ function ReportContent({ report, onOpen }: { report: WearReport; onOpen: (id: st
           <time dateTime={startDate}>{startDate.replaceAll('-', '.')}</time>
           {' ~ '}
           <time dateTime={endDate}>{endDate.replaceAll('-', '.')}</time>
+          {isDemo && ' · 예시 데이터'}
         </p>
       </div>
       {!hasClothing && <p className="text-body2-ko text-black/60">등록된 상의와 하의가 없어요.</p>}

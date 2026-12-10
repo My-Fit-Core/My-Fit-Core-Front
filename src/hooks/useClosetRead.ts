@@ -27,17 +27,19 @@ export function useClosetRead<T>(
         const data = await request({ userId, signal });
         if (signal.aborted) return;
         const remaining = getExpiry(data) - Date.now();
-        if (remaining <= 0 && !renewed) {
-          // A response can arrive after its signed URLs have expired.
-          void load(true);
-          return;
-        }
         setState({ status: 'success', data });
-        if (Number.isFinite(remaining) && remaining > 0) {
-          timer = setTimeout(() => void load(true), remaining);
+        if (remaining <= 0 && !renewed) {
+          void load(true);
+        } else if (Number.isFinite(remaining) && remaining > 0) {
+          timer = setTimeout(() => {
+            if (signal.aborted) return;
+            // Re-render so expired URLs use the image placeholder during renewal.
+            setState({ status: 'success', data });
+            void load(true);
+          }, remaining);
         }
       } catch (error) {
-        if (!signal.aborted) setState({ status: 'error', error });
+        if (!renewed && !signal.aborted) setState({ status: 'error', error });
       }
     }
 
