@@ -1,8 +1,9 @@
+type AccessToken = string | { token: string; userId: string };
 /** 로그인 쪽에서 연결해 주는 함수. 세션이 없으면 null */
 export type AuthProvider = {
-  getAccessToken: () => Promise<string | null>;
+  getAccessToken: () => Promise<AccessToken | null>;
   /** 토큰을 새로 받는다. 받을 수 없으면 null */
-  refreshAccessToken: () => Promise<string | null>;
+  refreshAccessToken: () => Promise<AccessToken | null>;
 };
 
 type ApiErrorInfo = {
@@ -51,10 +52,12 @@ export type ApiRequestOptions = {
   /** 명세에서 Idempotency-Key가 필수인 요청에 넣는다. createIdempotencyKey() 참고 */
   idempotencyKey?: string;
   signal?: AbortSignal;
+  userId?: string;
+  expectedStatus?: number;
 };
 
 let authProvider: AuthProvider | null = null;
-let refreshing: Promise<string | null> | null = null;
+let refreshing: Promise<AccessToken | null> | null = null;
 
 /** 로그인 코드에서 앱을 시작할 때 한 번 부른다 */
 export function setAuthProvider(provider: AuthProvider | null) {
@@ -97,7 +100,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   const { method = 'GET', body, auth = true, idempotencyKey, signal } = options;
   const url = buildUrl(path, options.query);
 
-  const send = (token: string | null) => {
+  const send = (access: AccessToken | null) => {
+    if (options.userId && (typeof access !== 'object' || access?.userId !== options.userId))
+      throw new ApiError({ status: 0, code: 'ACCOUNT_CHANGED', message: '계정이 변경되었습니다.' });
+    const token = typeof access === 'string' ? access : access?.token;
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -110,10 +116,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     });
   };
 
-  if (!auth) return readResponse<T>(await send(null));
+  if (!auth) return readResponse<T>(await send(null), options.expectedStatus);
 
   /* 토큰을 가져오다 실패해도 ApiError로 (PR #60 리뷰) */
-  let token: string | null;
+  let token: AccessToken | null;
   try {
     token = (await authProvider?.getAccessToken()) ?? null;
   } catch (cause) {
@@ -139,11 +145,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     signal?.throwIfAborted();
     if (newToken) result = await send(newToken);
   }
-  return readResponse<T>(result);
+  return readResponse<T>(result, options.expectedStatus);
 }
 
 /** 여러 요청이 동시에 401을 받아도 토큰은 한 번만 새로 받는다 */
-function refreshToken(): Promise<string | null> {
+function refreshToken(): Promise<AccessToken | null> {
   if (!refreshing && authProvider) {
     const provider = authProvider;
     /* then 안에서 불러서, 함수가 바로 예외를 던져도 거절된 Promise로 받는다 */
@@ -184,8 +190,17 @@ type ErrorBody = {
   };
 };
 
-function readResponse<T>({ response, text }: { response: Response; text: string }): T {
+function readResponse<T>(
+  { response, text }: { response: Response; text: string },
+  expectedStatus?: number,
+): T {
   const { status, headers } = response;
+  if (response.ok && expectedStatus !== undefined && status !== expectedStatus)
+    throw new ApiError({
+      status,
+      code: 'UNEXPECTED_STATUS',
+      message: '서버의 요청 수락을 확인하지 못했어요.',
+    });
   /* 204: 본문이 없는 성공 */
   if (status === 204) return undefined as T;
 
