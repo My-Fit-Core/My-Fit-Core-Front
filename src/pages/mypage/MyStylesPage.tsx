@@ -1,20 +1,22 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
 import Button from '@/components/common/Button';
 import StyleTag from '@/components/common/StyleTag';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getPursuitPreferences, savePursuitPreferences } from '@/mocks/pursuitPreferences';
-import { apiRequest } from '@/apis/client';
-import { getAesthetics, saveAesthetics, type Preference } from '@/apis/aesthetics';
-import { auth, demoLogin } from '@/services/auth';
+import { saveAesthetics } from '@/apis/aesthetics';
+import { useAesthetics } from '@/hooks/useAesthetics';
+import { demoLogin } from '@/services/auth';
 import { RefreshAccountProfileContext } from '@/routes/AccountProfileContext';
 
 type Selection = { primaryStyle: string; secondaryStyles: string[] };
 type EditorProps = {
   initial: Selection;
   entries: [string, string][];
-  save: (selection: Selection) => Promise<void>;
+  save: (selection: Selection, signal: AbortSignal) => Promise<void>;
+  accountSignal?: AbortSignal;
+  onSaved?: () => void;
 };
 
 const styleEntries = Object.entries(PURSUIT_STYLES) as [PursuitStyleId, string][];
@@ -30,54 +32,8 @@ function arePreferencesEqual(first: Selection, second: Selection): boolean {
 export default function MyStylesPage() {
   useHeader({ type: 'title', title: '내 추구미 관리', backTo: '/mypage' });
 
-  const [editor, setEditor] = useState<EditorProps>();
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
+  const { account, items, main, secondary, error, retry } = useAesthetics();
   const refresh = useContext(RefreshAccountProfileContext);
-  useEffect(() => {
-    if (!auth) return;
-    const client = auth;
-    const controller = new AbortController();
-    const { signal } = controller;
-    async function load() {
-      const session = await client.getSession();
-      const userId = session.data.session?.user.id;
-      if (!userId) throw Error('다시 로그인해 주세요.');
-      const [catalog, account] = await Promise.all([
-        getAesthetics(signal),
-        apiRequest<{ id: string; preferences: Preference[] }>('/me', { userId, signal }),
-      ]);
-      signal.throwIfAborted();
-      if (account.id !== userId) throw Error('계정이 변경되었습니다.');
-      const initial: Selection = { primaryStyle: '', secondaryStyles: [] };
-      for (const preference of account.preferences) {
-        const style = catalog.find((item) => item.id === preference.aesthetic_id);
-        if (!style) throw Error('저장된 추구미를 카탈로그에서 찾을 수 없어요.');
-        if (preference.role === 'main') initial.primaryStyle = style.code;
-        else initial.secondaryStyles.push(style.code);
-      }
-      if (!catalog.length) throw Error('선택할 수 있는 추구미가 없어요.');
-      setEditor({
-        initial,
-        entries: catalog.map((item) => [item.code, item.display_name]),
-        async save(draft) {
-          await saveAesthetics(
-            catalog,
-            [draft.primaryStyle, ...draft.secondaryStyles],
-            userId,
-            signal,
-          );
-          signal.throwIfAborted();
-          refresh();
-        },
-      });
-    }
-    load().catch((err) => {
-      if (!signal.aborted)
-        setError(err instanceof Error ? err.message : '추구미를 불러오지 못했어요.');
-    });
-    return () => controller.abort();
-  }, [attempt, refresh]);
   if (demoLogin)
     return (
       <StylesEditor
@@ -99,25 +55,47 @@ export default function MyStylesPage() {
     return (
       <div role="alert">
         {error}{' '}
-        <button
-          onClick={() => {
-            setError('');
-            setAttempt((n) => n + 1);
-          }}
-        >
+        <button type="button" onClick={retry}>
           다시 시도
         </button>
       </div>
     );
-  return editor ? <StylesEditor {...editor} /> : <p role="status">추구미를 불러오는 중이에요.</p>;
+  if (!items || !account) return <p role="status">추구미를 불러오는 중이에요.</p>;
+  if (!items.length) return <p role="status">선택할 수 있는 추구미가 없어요.</p>;
+  return (
+    <StylesEditor
+      initial={{
+        primaryStyle: main?.code ?? '',
+        secondaryStyles: secondary.map(({ code }) => code),
+      }}
+      entries={items.map(({ code, display_name }) => [code, display_name])}
+      accountSignal={account.signal}
+      onSaved={refresh}
+      save={async (draft, signal) => {
+        await saveAesthetics(
+          items,
+          [draft.primaryStyle, ...draft.secondaryStyles],
+          account.profile.id,
+          signal,
+        );
+      }}
+    />
+  );
 }
 
-function StylesEditor({ initial: savedPreferences, entries, save }: EditorProps) {
+function StylesEditor({
+  initial: savedPreferences,
+  entries,
+  save,
+  accountSignal,
+  onSaved,
+}: EditorProps) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState(savedPreferences);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const submitting = useRef(false);
+  const submitting = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => submitting.current?.abort(), []);
   const hasChanges = !arePreferencesEqual(savedPreferences, draft);
 
   function handlePrimarySelect(style: string) {
@@ -152,17 +130,24 @@ function StylesEditor({ initial: savedPreferences, entries, save }: EditorProps)
     ) {
       return;
     }
-    submitting.current = true;
+    const controller = new AbortController();
+    submitting.current = controller;
+    const signal = accountSignal
+      ? AbortSignal.any([accountSignal, controller.signal])
+      : controller.signal;
     setSaving(true);
     setError('');
     try {
-      await save(draft);
+      await save(draft, signal);
+      signal.throwIfAborted();
+      onSaved?.();
       navigate('/mypage');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '추구미를 저장하지 못했어요.');
+      if (!signal.aborted)
+        setError(err instanceof Error ? err.message : '추구미를 저장하지 못했어요.');
     } finally {
-      submitting.current = false;
-      setSaving(false);
+      submitting.current = null;
+      if (!signal.aborted) setSaving(false);
     }
   }
 

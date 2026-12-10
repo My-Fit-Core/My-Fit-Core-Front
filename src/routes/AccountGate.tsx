@@ -3,82 +3,116 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { apiRequest, ApiError } from '@/apis/client';
 import AccountCheckScreen from '@/components/login/AccountCheckScreen';
 import { auth, demoLogin } from '@/services/auth';
-import { RefreshAccountProfileContext } from './AccountProfileContext';
+import {
+  AccountProfileContext,
+  RefreshAccountProfileContext,
+  type AccountProfile,
+} from './AccountProfileContext';
+import AestheticsProvider from './AestheticsProvider';
+
+type AccountSession = { userId: string; signal: AbortSignal };
 
 export default function AccountGate({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation();
-  const [user, setUser] = useState<string | null | undefined>(undefined);
+  const [session, setSession] = useState<AccountSession | null | undefined>(undefined);
   const [reauthRequired, setReauthRequired] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ key: string; completed?: boolean; error?: string }>();
+  const [result, setResult] = useState<
+    { session: AccountSession; attempt: number } & (
+      { profile: AccountProfile; signal: AbortSignal } | { error: string }
+    )
+  >();
   const refreshProfile = useCallback(() => setAttempt((current) => current + 1), []);
-  const key = JSON.stringify([user, attempt]);
 
   useEffect(() => {
     if (!auth) return;
-    const { data } = auth.onAuthStateChange((event, session) => {
-      setUser(session?.user.id ?? null);
-      if (!session) setResult(undefined);
-      if (event === 'SIGNED_IN' && session) setReauthRequired(false);
+    let currentUserId: string | null | undefined;
+    let lifetime: AbortController | undefined;
+    const { data } = auth.onAuthStateChange((event, nextSession) => {
+      const nextUserId = nextSession?.user.id ?? null;
+      if (nextUserId !== currentUserId) {
+        // Invalidate the previous account before React commits the new screen.
+        lifetime?.abort();
+        lifetime = new AbortController();
+        currentUserId = nextUserId;
+        setSession(nextUserId ? { userId: nextUserId, signal: lifetime.signal } : null);
+        setResult(undefined);
+      }
+      if (event === 'SIGNED_IN' && nextSession) setReauthRequired(false);
     });
-    return () => data.subscription.unsubscribe();
+    return () => {
+      lifetime?.abort();
+      data.subscription.unsubscribe();
+    };
   }, []);
   useEffect(() => {
-    if (!user) return;
-    let active = true;
-    apiRequest<{ id: string; onboarding_completed: boolean }>('/me')
+    if (!session) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([session.signal, controller.signal]);
+    apiRequest<AccountProfile>('/me', { userId: session.userId, signal })
       .then((profile) => {
-        if (profile.id !== user || typeof profile.onboarding_completed !== 'boolean')
+        signal.throwIfAborted();
+        if (profile.id !== session.userId || typeof profile.onboarding_completed !== 'boolean')
           throw Error('프로필을 확인할 수 없습니다.');
-        if (active) setResult({ key, completed: profile.onboarding_completed });
+        setResult({ session, attempt, profile, signal });
       })
       .catch((e: Error) => {
-        if (!active) return;
+        if (signal.aborted) return;
         if (e instanceof ApiError && e.status === 401) {
           setReauthRequired(true);
-          setResult({ key, error: '로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.' });
+          setResult({
+            session,
+            attempt,
+            error: '로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.',
+          });
           void auth?.signOut({ scope: 'local' });
           return;
         }
-        setResult({ key, error: e.message });
+        setResult({ session, attempt, error: e.message });
       });
-    return () => {
-      active = false;
-    };
-  }, [key, user]);
+    return () => controller.abort();
+  }, [attempt, session]);
   if (demoLogin) return children;
   if (
-    user === null &&
+    session === null &&
     reauthRequired &&
     (pathname !== '/login' || new URLSearchParams(search).get('oauth') !== 'reauth')
   ) {
     return <Navigate replace to="/login?oauth=reauth" />;
   }
-  if (pathname === '/auth/callback' && user === null)
+  if (pathname === '/auth/callback' && session === null)
     return <Navigate replace to="/login?oauth=incomplete" />;
-  if (!auth || user === null)
+  if (!auth || session === null)
     return ['/login', '/', '/splash'].includes(pathname) ? (
       children
     ) : (
       <Navigate replace to="/login" />
     );
-  if (!user || result?.key !== key) return <AccountCheckScreen />;
-  if (result.error)
+  if (!session || result?.session !== session || result.attempt !== attempt)
+    return <AccountCheckScreen />;
+  if ('error' in result)
     return (
       <div role="alert">
         {result.error} <button onClick={refreshProfile}>다시 시도</button>{' '}
         <button onClick={() => auth?.signOut({ scope: 'local' })}>로그아웃</button>
       </div>
     );
-  if (!result.completed && pathname !== '/onboarding') return <Navigate replace to="/onboarding" />;
+  if (!result.profile.onboarding_completed && pathname !== '/onboarding')
+    return <Navigate replace to="/onboarding" />;
   if (
-    result.completed &&
+    result.profile.onboarding_completed &&
     ['/', '/login', '/splash', '/auth/callback', '/onboarding'].includes(pathname)
   )
     return <Navigate replace to="/home" />;
   return (
     <RefreshAccountProfileContext.Provider value={refreshProfile}>
-      {children}
+      <AccountProfileContext.Provider value={result}>
+        {result.profile.onboarding_completed ? (
+          <AestheticsProvider signal={result.signal}>{children}</AestheticsProvider>
+        ) : (
+          children
+        )}
+      </AccountProfileContext.Provider>
     </RefreshAccountProfileContext.Provider>
   );
 }

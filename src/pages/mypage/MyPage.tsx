@@ -8,16 +8,16 @@ import AccountConfirmationDialog, {
 } from '@/components/mypage/AccountConfirmationDialog';
 import MyPageMenuRow from '@/components/mypage/MyPageMenuRow';
 import ProfileAvatar from '@/components/mypage/ProfileAvatar';
-import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
+import AestheticsStatus from '@/components/mypage/AestheticsStatus';
+import { useAesthetics } from '@/hooks/useAesthetics';
 import { getProfile } from '@/mocks/profile';
-import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
 
 export default function MyPage() {
   useHeader({ type: 'title', title: '마이페이지', backTo: '/home' });
 
   const navigate = useNavigate();
   const [profile] = useState(getProfile);
-  const [preferences] = useState(getPursuitPreferences);
+  const { main, secondary } = useAesthetics();
   const [accountIntent, setAccountIntent] = useState<AccountIntent | null>(null);
   const submittingRef = useRef(false);
 
@@ -55,9 +55,11 @@ export default function MyPage() {
             <strong className="text-subheading1-ko font-bold wrap-anywhere text-black">
               {profile.nickname}
             </strong>
-            <span className="truncate text-caption-ko text-black">
-              대표 추구미 · {PURSUIT_STYLES[preferences.primaryStyle]}
-            </span>
+            {main && (
+              <span className="truncate text-caption-ko text-black">
+                대표 추구미 · {main.display_name}
+              </span>
+            )}
             <span className="flex items-center gap-1 text-body2-ko text-black">
               내 프로필 보기
               <Icon name="prev" size={12} className="shrink-0 rotate-180" />
@@ -77,16 +79,19 @@ export default function MyPage() {
               <Icon name="prev" size={12} className="shrink-0 rotate-180" />
             </Link>
           </div>
+          <AestheticsStatus />
           <div className="flex flex-wrap gap-2 py-1">
-            <span className="rounded-full bg-black px-[10px] py-1 text-body1-ko text-white">
-              {PURSUIT_STYLES[preferences.primaryStyle]}
-            </span>
-            {preferences.secondaryStyles.map((style) => (
+            {main && (
+              <span className="rounded-full bg-black px-[10px] py-1 text-body1-ko text-white">
+                {main.display_name}
+              </span>
+            )}
+            {secondary.map((style) => (
               <span
-                key={style}
+                key={style.id}
                 className="rounded-full border border-gray/30 px-[10px] py-1 text-body1-ko text-black"
               >
-                {PURSUIT_STYLES[style]}
+                {style.display_name}
               </span>
             ))}
           </div>

@@ -6,7 +6,8 @@ import TodayCodiCarousel from '@/components/home/TodayCodiCarousel';
 import WeatherBar from '@/components/home/WeatherBar';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getTodayRecommendations, getTodayWeather } from '@/mocks/home';
-import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
+import AestheticsStatus from '@/components/mypage/AestheticsStatus';
+import { useAesthetics } from '@/hooks/useAesthetics';
 import type { CodiRecommendation, TodayWeather } from '@/types/home';
 import type { OutfitFolder } from '@/types/stylemixer';
 import { toDateKey } from '@/utils/calendarDate';
@@ -19,10 +20,13 @@ import { toDateKey } from '@/utils/calendarDate';
 export default function HomePage() {
   const navigate = useNavigate();
   const [weather, setWeather] = useState<TodayWeather | null>(null);
-  /* 대표 추구미 + 보조 추구미(1~2개)만 보여 준다. 처음엔 대표가 선택됨 */
-  const [preferences] = useState(getPursuitPreferences);
-  const styles: PursuitStyleId[] = [preferences.primaryStyle, ...preferences.secondaryStyles];
-  const [selectedStyle, setSelectedStyle] = useState<PursuitStyleId>(preferences.primaryStyle);
+  const { main, secondary } = useAesthetics();
+  const styles = main ? [main, ...secondary] : secondary;
+  const [pickedId, setPickedId] = useState<string>();
+  const selectedStyle = styles.find(({ id }) => id === pickedId) ?? main ?? styles[0];
+  const code = selectedStyle?.code;
+  const recommendationStyle =
+    code && Object.hasOwn(PURSUIT_STYLES, code) ? (code as PursuitStyleId) : undefined;
   /* 스타일별 추천 코디. 한 번 받은 스타일은 다시 받지 않는다 */
   const [recommendations, setRecommendations] = useState<
     Partial<Record<PursuitStyleId, CodiRecommendation[]>>
@@ -39,15 +43,15 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (recommendations[selectedStyle]) return;
+    if (!recommendationStyle || recommendations[recommendationStyle]) return;
     let active = true;
-    getTodayRecommendations(selectedStyle).then((data) => {
-      if (active) setRecommendations((current) => ({ ...current, [selectedStyle]: data }));
+    getTodayRecommendations(recommendationStyle).then((data) => {
+      if (active) setRecommendations((current) => ({ ...current, [recommendationStyle]: data }));
     });
     return () => {
       active = false;
     };
-  }, [selectedStyle, recommendations]);
+  }, [recommendationStyle, recommendations]);
 
   /* 오늘 날짜 캘린더 기록으로 (코디 사진을 미리 채움) */
   function handleWearToday(codi: CodiRecommendation) {
@@ -80,14 +84,15 @@ export default function HomePage() {
         aria-label="추천받을 스타일"
         className="mt-[22px] flex gap-[20px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
+        <AestheticsStatus />
         {styles.map((style) => (
           <StyleTag
-            key={style}
+            key={style.id}
             type="pill"
-            state={selectedStyle === style ? 'selected' : 'default'}
-            onClick={() => setSelectedStyle(style)}
+            state={selectedStyle?.id === style.id ? 'selected' : 'default'}
+            onClick={() => setPickedId(style.id)}
           >
-            {PURSUIT_STYLES[style]}
+            {style.display_name}
           </StyleTag>
         ))}
       </div>
@@ -95,8 +100,10 @@ export default function HomePage() {
       <h2 className="mt-[37px] text-subheading1-ko text-black">오늘의 AI 추천 코디</h2>
       <div className="mt-[8px]">
         <TodayCodiCarousel
-          key={selectedStyle}
-          recommendations={recommendations[selectedStyle] ?? null}
+          key={selectedStyle?.id}
+          recommendations={
+            recommendationStyle ? (recommendations[recommendationStyle] ?? null) : []
+          }
           onWearToday={handleWearToday}
           onStyleMore={setStyleMoreCodi}
         />

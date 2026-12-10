@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
 import Button from '@/components/common/Button';
 import ProfileAvatar from '@/components/mypage/ProfileAvatar';
-import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
+import AestheticsStatus from '@/components/mypage/AestheticsStatus';
+import { useAesthetics } from '@/hooks/useAesthetics';
 import { getProfile } from '@/mocks/profile';
-import { getPursuitPreferences } from '@/mocks/pursuitPreferences';
 import { getHttpUrl } from '@/utils/socialLinks';
 
 export default function ProfilePage() {
@@ -13,7 +13,7 @@ export default function ProfilePage() {
 
   const navigate = useNavigate();
   const [profile] = useState(getProfile);
-  const [preferences] = useState(getPursuitPreferences);
+  const { main, secondary } = useAesthetics();
   return (
     <main className="min-w-0 pt-4 pb-[max(32px,env(safe-area-inset-bottom,0px))]">
       <section
@@ -24,13 +24,15 @@ export default function ProfilePage() {
         <h2 className="max-w-full text-center text-body1-ko font-bold wrap-anywhere text-black">
           {profile.nickname}
         </h2>
-        <span className="rounded-full bg-black px-[10px] py-1 text-body1-ko text-white">
-          {PURSUIT_STYLES[preferences.primaryStyle]}
-        </span>
-        {preferences.secondaryStyles.length > 0 && (
+        <AestheticsStatus />
+        {main && (
+          <span className="rounded-full bg-black px-[10px] py-1 text-body1-ko text-white">
+            {main.display_name}
+          </span>
+        )}
+        {secondary.length > 0 && (
           <p className="text-caption-ko text-black">
-            보조 추구미 ·{' '}
-            {preferences.secondaryStyles.map((style) => PURSUIT_STYLES[style]).join(' · ')}
+            보조 추구미 · {secondary.map(({ display_name }) => display_name).join(' · ')}
           </p>
         )}
       </section>
