@@ -1,26 +1,48 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
 import EntryPreview from '@/components/stylemixer/EntryPreview';
 import FolderEntryCard from '@/components/stylemixer/FolderEntryCard';
-import { getFolderEntries, getOutfitFolder } from '@/mocks/outfitFolders';
+import LoadingNotice from '@/components/stylemixer/LoadingNotice';
+import { getFolderEntries, getOutfitFolder, peekFolderView } from '@/mocks/outfitFolders';
 import type { FolderEntry, OutfitFolder } from '@/types/stylemixer';
 
 type LoadState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; folder: OutfitFolder; entries: FolderEntry[] };
+  | {
+      status: 'ready';
+      folder: OutfitFolder;
+      entries: FolderEntry[];
+      /** 다음 묶음을 받을 표시. null이면 다 받았다 */
+      nextCursor: string | null;
+    };
 
 /**
  * 폴더 안 (Figma 649:5598 빈 폴더, 649:5685 항목 있음 + "코디 추가")
  * 항목은 최신순 2열, 카드 높이는 내용에 따라 다르다
+ * 서버는 항목을 나눠서 주므로, 목록 끝이 화면에 보이면 다음 묶음을 이어 받는다 (Issue #79)
  */
 export default function FolderDetailPage() {
   const { folderId = '' } = useParams();
   const navigate = useNavigate();
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  /* 전에 받은 폴더가 있으면 바로 보여 주고, 아래에서 새로 받아 바꾼다 (Issue #79) */
+  const [state, setState] = useState<LoadState>(() => {
+    const cached = peekFolderView(folderId);
+    return cached
+      ? {
+          status: 'ready',
+          folder: cached.folder,
+          entries: cached.page.items,
+          nextCursor: cached.page.next_cursor,
+        }
+      : { status: 'loading' };
+  });
   /** 크게 보고 있는 항목 (다른 화면으로 가지 않고 위에 띄움) */
   const [preview, setPreview] = useState<FolderEntry | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
 
   useHeader({
     backTo: '/stylemixer',
@@ -39,10 +61,17 @@ export default function FolderDetailPage() {
     let active = true;
     Promise.all([getOutfitFolder(folderId), getFolderEntries(folderId)])
       .then(([folder, page]) => {
-        if (active) setState({ status: 'ready', folder, entries: page.items });
+        if (!active) return;
+        setState((prev) =>
+          /* 기다리는 사이 다음 묶음까지 내려 봤으면, 첫 묶음으로 되돌려 목록이 줄지 않게 폴더 정보만 바꾼다 */
+          prev.status === 'ready' && prev.entries.length > page.items.length
+            ? { ...prev, folder }
+            : { status: 'ready', folder, entries: page.items, nextCursor: page.next_cursor },
+        );
       })
       .catch((e: unknown) => {
-        if (active) {
+        /* 전에 받은 폴더를 보여 주는 중이면 그대로 둔다 */
+        if (active && !peekFolderView(folderId)) {
           setState({
             status: 'error',
             message: e instanceof Error ? e.message : '폴더를 불러오지 못했어요',
@@ -54,7 +83,61 @@ export default function FolderDetailPage() {
     };
   }, [folderId]);
 
-  if (state.status === 'loading') return <main />;
+  const nextCursor = state.status === 'ready' ? state.nextCursor : null;
+
+  /* 이 폴더 화면이 살아 있는 동안만 이어 받은 결과를 넣는다 (다른 폴더로 가거나 화면을 떠나면 버림) */
+  const currentFolder = useRef(folderId);
+  useEffect(() => {
+    currentFolder.current = folderId;
+    return () => {
+      currentFolder.current = '';
+    };
+  }, [folderId]);
+
+  /* 목록 끝이 보이면 다음 묶음. 받는 중이거나 실패했으면 기다린다 (실패하면 "다시 불러오기") */
+  useEffect(() => {
+    const end = endRef.current;
+    if (!end || !nextCursor || loadingMore || moreError) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      setLoadingMore(true);
+      const active = () => currentFolder.current === folderId;
+      getFolderEntries(folderId, nextCursor)
+        .then((page) => {
+          if (!active()) return;
+          setState((current) =>
+            current.status === 'ready'
+              ? {
+                  ...current,
+                  /* 이어 받는 사이 같은 항목이 다시 와도 한 번만 */
+                  entries: [
+                    ...current.entries,
+                    ...page.items.filter((item) => !current.entries.some((e) => e.id === item.id)),
+                  ],
+                  nextCursor: page.next_cursor,
+                }
+              : current,
+          );
+        })
+        .catch(() => {
+          if (active()) setMoreError(true);
+        })
+        .finally(() => {
+          if (active()) setLoadingMore(false);
+        });
+    });
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [folderId, nextCursor, loadingMore, moreError]);
+
+  if (state.status === 'loading') {
+    return (
+      <main>
+        <LoadingNotice message="폴더를 불러오고 있어요" />
+      </main>
+    );
+  }
   if (state.status === 'error') {
     return (
       <main>
@@ -78,6 +161,19 @@ export default function FolderDetailPage() {
             <FolderEntryCard key={entry.id} entry={entry} onOpen={setPreview} />
           ))}
         </div>
+      )}
+
+      {/* 다음 묶음을 받을 위치 표시 (보이지 않음) */}
+      <div ref={endRef} aria-hidden="true" className="h-px" />
+      {loadingMore && <p className="sr-only">항목을 더 불러오는 중</p>}
+      {moreError && (
+        <button
+          type="button"
+          onClick={() => setMoreError(false)}
+          className="mx-auto mb-[24px] flex h-11 items-center text-caption-ko text-black underline"
+        >
+          항목을 더 불러오지 못했어요. 다시 불러오기
+        </button>
       )}
 
       {preview && <EntryPreview entry={preview} onClose={() => setPreview(null)} />}

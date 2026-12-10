@@ -1,3 +1,6 @@
+import { apiRequest } from '@/apis/client';
+import { uploadMedia, type MediaUploadTask } from '@/apis/upload';
+import { auth } from '@/services/auth';
 import { findMyGarment } from '@/utils/folderEntry';
 import type {
   FolderCreate,
@@ -10,9 +13,11 @@ import type {
 } from '@/types/stylemixer';
 
 /*
- * 스타일믹서 폴더 (UI 개발 전용 Mock, 메모리 저장소. 새로고침하면 초기화)
- * 함수 이름·요청·응답 모양은 백엔드 명세(Folders · saved-outfits)를 따른다.
- * 실제 API로 바꿀 때는 함수 안만 fetch로 바꾸면 된다. (POST에는 Idempotency-Key 헤더 필요)
+ * 스타일믹서 폴더
+ * 함수 이름·요청·응답 모양은 백엔드 명세(Folders · saved-outfits, 운영 d42ad4d)를 따른다.
+ * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #79): 폴더 목록·하나 보기·만들기·대표 사진·항목
+ * - 데모 모드(Supabase 값 없음)는 아래 Mock(메모리 저장소, 새로고침하면 초기화)
+ * - 코디 저장(createSavedOutfit)·피드 게시물 넣기/빼기는 아직 Mock: 옷장·피드 API 연결 때 바꾼다
  */
 
 const MOCK_DELAY_MS = 300;
@@ -135,7 +140,9 @@ const folders: FolderRecord[] = [
 
 /** 항목의 대표 그림: 게시물은 첫 사진, 코디는 첫 번째 옷 사진 */
 function entryImageUrl(entry: FolderEntry): string | null {
-  if (entry.type === 'post') return entry.post.media[0]?.url ?? null;
+  if (entry.type === 'post') {
+    return entry.post.status === 'available' ? (entry.post.media[0]?.url ?? null) : null;
+  }
   for (const id of entry.saved_outfit.garment_ids) {
     const url = findMyGarment(id)?.imageUrl;
     if (url) return url;
@@ -176,14 +183,58 @@ export function autoOutfitTitle(garmentIds: string[]): string {
   return title.slice(0, 100);
 }
 
+/*
+ * 서버에서 마지막으로 받은 값 (로그인 상태만)
+ * 운영 서버가 5~7초 걸려서, 화면에 다시 들어오면 이 값을 먼저 보여 주고 뒤에서 새로 받는다 (Issue #79).
+ * 메모리에만 두므로 새로고침하면 사라진다. 다른 계정으로 바뀌면 비운다
+ */
+let cachedFolders: OutfitFolderList | null = null;
+const cachedFolder = new Map<string, OutfitFolder>();
+const cachedEntries = new Map<string, FolderEntryPage>();
+let cachedUserId: string | null = null;
+auth?.onAuthStateChange((_event, session) => {
+  const userId = session?.user.id ?? null;
+  if (userId === cachedUserId) return;
+  cachedUserId = userId;
+  cachedFolders = null;
+  cachedFolder.clear();
+  cachedEntries.clear();
+});
+
+/** 마지막으로 받은 폴더 목록. 없으면(처음·데모 모드) null */
+export function peekOutfitFolders(): OutfitFolderList | null {
+  return cachedFolders;
+}
+
+/** 마지막으로 받은 폴더 정보와 항목 첫 묶음. 없으면 null */
+export function peekFolderView(
+  folderId: string,
+): { folder: OutfitFolder; page: FolderEntryPage } | null {
+  const folder = cachedFolder.get(folderId);
+  const page = cachedEntries.get(folderId);
+  return folder && page ? { folder, page } : null;
+}
+
 /** GET /api/v1/outfit-folders (position 순서) */
-export function getOutfitFolders(): Promise<OutfitFolderList> {
+export async function getOutfitFolders(): Promise<OutfitFolderList> {
+  if (auth) {
+    const list = await apiRequest<OutfitFolderList>('/outfit-folders');
+    cachedFolders = list;
+    return list;
+  }
   const items = [...folders].sort((a, b) => a.position - b.position).map(toFolder);
   return delay({ items });
 }
 
 /** GET /api/v1/outfit-folders/{folderId} */
-export function getOutfitFolder(folderId: string): Promise<OutfitFolder> {
+export async function getOutfitFolder(folderId: string): Promise<OutfitFolder> {
+  if (auth) {
+    const folder = await apiRequest<OutfitFolder>(
+      `/outfit-folders/${encodeURIComponent(folderId)}`,
+    );
+    cachedFolder.set(folderId, folder);
+    return folder;
+  }
   try {
     return delay(toFolder(findFolder(folderId)));
   } catch (error) {
@@ -192,17 +243,42 @@ export function getOutfitFolder(folderId: string): Promise<OutfitFolder> {
 }
 
 /**
- * 폴더 대표 사진 올리기 (Mock). 실제로는 업로드 API(purpose: folder_cover)로 올린 뒤
- * 완료된 upload id를 FolderCreate.cover_upload_id로 보낸다.
+ * 폴더 대표 사진 올리기 → 완료된 upload id를 FolderCreate.cover_upload_id로 보낸다.
+ * 서버: 업로드 API(purpose: folder_cover). 실패해서 다시 부를 때는 같은 task를 넘긴다
+ * (같은 중복 방지 키로 이어서 올린다. 사진을 새로 고르면 새 task)
  */
-export function uploadFolderCover(file: File): Promise<{ id: string }> {
+export async function uploadFolderCover(
+  file: File,
+  task: MediaUploadTask,
+): Promise<{ id: string }> {
+  if (auth) return { id: await uploadMedia('folder_cover', file, task) };
   const id = newId('upload');
   uploads.set(id, URL.createObjectURL(file));
   return delay({ id });
 }
 
-/** POST /api/v1/outfit-folders */
-export function createOutfitFolder(body: FolderCreate): Promise<OutfitFolder> {
+/**
+ * POST /api/v1/outfit-folders
+ * idempotencyKey: 저장 버튼을 처음 누를 때 하나 만들고, 실패해서 같은 내용으로 다시 보낼 때는 같은 키 (명세 필수)
+ */
+export async function createOutfitFolder(
+  body: FolderCreate,
+  idempotencyKey: string,
+): Promise<OutfitFolder> {
+  if (auth) {
+    const folder = await apiRequest<OutfitFolder>('/outfit-folders', {
+      method: 'POST',
+      body: { ...body, name: body.name.trim() },
+      idempotencyKey,
+    });
+    /* 서버가 저장했다고 돌려준 폴더를 기억해 둔 목록에 바로 넣는다 (목록 화면에 바로 보이게) */
+    if (cachedFolders && !cachedFolders.items.some((item) => item.id === folder.id)) {
+      cachedFolders = {
+        items: [...cachedFolders.items, folder].sort((a, b) => a.position - b.position),
+      };
+    }
+    return folder;
+  }
   const name = body.name.trim();
   if (!name) return Promise.reject(new Error('폴더 이름을 입력해 주세요'));
   if (name.length > MAX_FOLDER_NAME) {
@@ -228,8 +304,23 @@ export function createOutfitFolder(body: FolderCreate): Promise<OutfitFolder> {
   return delay(toFolder(record));
 }
 
-/** GET /api/v1/outfit-folders/{folderId}/entries (최신순, Mock은 한 번에 전부) */
-export function getFolderEntries(folderId: string): Promise<FolderEntryPage> {
+/**
+ * GET /api/v1/outfit-folders/{folderId}/entries (최신순)
+ * 서버는 여러 번 나눠서 준다: 다음 묶음은 받은 next_cursor를 넘긴다 (null이면 끝). Mock은 한 번에 전부
+ */
+export async function getFolderEntries(
+  folderId: string,
+  cursor?: string,
+): Promise<FolderEntryPage> {
+  if (auth) {
+    const page = await apiRequest<FolderEntryPage>(
+      `/outfit-folders/${encodeURIComponent(folderId)}/entries`,
+      { query: { cursor } },
+    );
+    /* 첫 묶음만 기억한다 (다시 들어오면 첫 묶음부터 보여 준다) */
+    if (!cursor) cachedEntries.set(folderId, page);
+    return page;
+  }
   try {
     const folder = findFolder(folderId);
     return delay({ items: [...folder.entries], next_cursor: null });
@@ -276,11 +367,13 @@ export function addPostToFolder(
     return Promise.reject(error);
   }
   if (!folder.entries.some((e) => e.type === 'post' && e.post.post_id === post.id)) {
+    /* 아직 Mock: 피드 API 연결 때 POST /outfit-folders/{folderId}/entries 로 바꾼다 */
     folder.entries.unshift({
       id: newId('entry'),
       added_at: now(),
       type: 'post',
       post: {
+        status: 'available',
         id: newId('saved-post'),
         post_id: post.id,
         media: post.imageUrl ? [{ url: post.imageUrl, expires_at: expiresAt() }] : [],

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
 import FolderCard from '@/components/stylemixer/FolderCard';
-import { getOutfitFolders } from '@/mocks/outfitFolders';
+import LoadingNotice from '@/components/stylemixer/LoadingNotice';
+import { getOutfitFolders, peekOutfitFolders } from '@/mocks/outfitFolders';
 import type { OutfitFolder } from '@/types/stylemixer';
 
 /**
@@ -11,7 +12,10 @@ import type { OutfitFolder } from '@/types/stylemixer';
  */
 export default function StyleMixerPage() {
   const navigate = useNavigate();
-  const [folders, setFolders] = useState<OutfitFolder[] | null>(null);
+  /* 전에 받은 목록이 있으면 바로 보여 주고, 아래에서 새로 받아 바꾼다 (Issue #79) */
+  const [folders, setFolders] = useState<OutfitFolder[] | null>(
+    () => peekOutfitFolders()?.items ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   useHeader({
@@ -22,7 +26,8 @@ export default function StyleMixerPage() {
     let active = true;
     getOutfitFolders()
       .then((list) => active && setFolders(list.items))
-      .catch(() => active && setError('폴더를 불러오지 못했어요'));
+      /* 전에 받은 목록을 보여 주는 중이면 그대로 두고, 처음일 때만 오류 문구 */
+      .catch(() => active && !peekOutfitFolders() && setError('폴더를 불러오지 못했어요'));
     return () => {
       active = false;
     };
@@ -32,6 +37,8 @@ export default function StyleMixerPage() {
     <main>
       <h1 className="sr-only">내가 저장한 코디</h1>
 
+      {/* 서버가 느려서(5~7초) 받는 동안 빈 화면 대신 안내 */}
+      {!folders && !error && <LoadingNotice message="폴더를 불러오고 있어요" />}
       {error && <p className="mt-[30px] text-body2-ko text-black">{error}</p>}
 
       {folders && (
