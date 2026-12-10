@@ -32,7 +32,7 @@ function arePreferencesEqual(first: Selection, second: Selection): boolean {
 export default function MyStylesPage() {
   useHeader({ type: 'title', title: '내 추구미 관리', backTo: '/mypage' });
 
-  const { account, items, main, secondary, error, retry } = useAesthetics();
+  const { account, items, main, secondary, error, retry, hasUnmappedPreferences } = useAesthetics();
   const refresh = useContext(RefreshAccountProfileContext);
   if (demoLogin)
     return (
@@ -51,11 +51,12 @@ export default function MyStylesPage() {
         }}
       />
     );
-  if (error)
+  // A replace request would remove saved preferences that this editor cannot show.
+  if (error || hasUnmappedPreferences)
     return (
       <div role="alert">
-        {error}{' '}
-        <button type="button" onClick={retry}>
+        {error ?? '저장된 추구미 중 일부를 목록에서 찾을 수 없어요. 다시 조회해 주세요.'}{' '}
+        <button type="button" onClick={hasUnmappedPreferences ? refresh : retry}>
           다시 시도
         </button>
       </div>

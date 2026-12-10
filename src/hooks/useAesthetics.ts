@@ -22,6 +22,7 @@ export function useAesthetics() {
     return {
       ...catalog,
       account,
+      hasUnmappedPreferences: false,
       main: toStyle(demo.primaryStyle),
       secondary: demo.secondaryStyles.map(toStyle),
     };
@@ -32,5 +33,15 @@ export function useAesthetics() {
     const style = catalog.items?.find(({ id }) => id === aesthetic_id);
     return style && role === 'sub' ? [style] : [];
   });
-  return { ...catalog, account, main: catalog.items?.find(({ id }) => id === mainId), secondary };
+  const items = catalog.items;
+  const hasUnmappedPreferences =
+    items !== undefined &&
+    preferences.some(({ aesthetic_id }) => !items.some(({ id }) => id === aesthetic_id));
+  return {
+    ...catalog,
+    account,
+    hasUnmappedPreferences,
+    main: items?.find(({ id }) => id === mainId),
+    secondary,
+  };
 }
