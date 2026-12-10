@@ -1,3 +1,4 @@
+import { auth } from '@/services/auth';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
@@ -20,9 +21,25 @@ export default function MyPage() {
   const [accountIntent, setAccountIntent] = useState<AccountIntent | null>(null);
   const submittingRef = useRef(false);
 
-  function handleAccountConfirm() {
+  async function handleAccountConfirm() {
     if (submittingRef.current) return;
     submittingRef.current = true;
+    if (auth && accountIntent === 'logout') {
+      try {
+        const { error } = await auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      } catch {
+        submittingRef.current = false;
+        window.alert('로그아웃에 실패했습니다. 다시 시도하세요.');
+        return;
+      }
+    }
+    if (auth && accountIntent === 'withdrawal') {
+      submittingRef.current = false;
+      setAccountIntent(null);
+      window.alert('계정 탈퇴는 준비 중입니다.');
+      return;
+    }
     setAccountIntent(null);
     navigate('/login');
   }
