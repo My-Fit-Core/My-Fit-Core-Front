@@ -1,3 +1,4 @@
+import type { MediaUploadTask } from '@/apis/upload';
 import type { PursuitStyleId } from '@/constants/pursuitStyles';
 import type { WeatherTagId } from '@/constants/weatherTags';
 
@@ -21,7 +22,13 @@ export type CalendarRecord = {
   style: PursuitStyleId | null;
   /** "추가로 기록하고 싶은 내용이 있나요?" */
   memo: string;
+  /** 서버 기록의 버전. 고칠 때 함께 보내 다른 곳에서 먼저 고쳤는지 확인한다 (Issue #99, 데모 모드는 없음) */
+  version?: number;
 };
 
 /** 저장할 때 넘기는 값. id가 없으면 새 기록 */
-export type CalendarRecordInput = Omit<CalendarRecord, 'id' | 'createdAt'> & { id?: string };
+export type CalendarRecordInput = Omit<CalendarRecord, 'id' | 'createdAt' | 'version'> & {
+  id?: string;
+  /** 새로 고른 사진 파일 (서버에 올릴 때. 실패해서 다시 저장할 때는 같은 task를 넘긴다) */
+  photo?: { file: Blob; task: MediaUploadTask };
+};
