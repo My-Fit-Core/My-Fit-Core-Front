@@ -4,6 +4,7 @@ import EditIcon from '@/assets/images/calendar/edit.svg?react';
 import DayNavigator from '@/components/calendar/DayNavigator';
 import Icon from '@/components/common/Icon';
 import { useHeader } from '@/components/layout/HeaderContext';
+import { WEATHER_TAGS } from '@/constants/weatherTags';
 import { getDayRecords } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { addDays, parseDateKey, toDateKey } from '@/utils/calendarDate';
@@ -88,7 +89,8 @@ function DayRecords({
       <p
         className={`${multiple ? 'mt-[26px]' : 'mt-[44px]'} text-center text-body1-ko whitespace-pre-line text-black`}
       >
-        {[record.weather, record.memo].filter(Boolean).join('\n')}
+        {/* 날씨는 고른 칩 이름 (Issue #97). 고르지 않았으면 메모만 */}
+        {[record.weather && WEATHER_TAGS[record.weather], record.memo].filter(Boolean).join('\n')}
       </p>
 
       <div className="mt-[44px] flex gap-[40px]">

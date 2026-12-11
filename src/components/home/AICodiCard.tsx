@@ -3,7 +3,7 @@ export type AICodiCardProps = {
   label: string;
   /** 코디 사진. 없으면 회색 칸만 보인다 (Figma 기준) */
   imageUrl?: string;
-  /** 선택됨이면 진한 회색 (Figma Property 1=Selected) */
+  /** 선택됨이면 진한 회색 (Figma Property 1=Selected). 사진이 있으면 사진 위에 막 + 테두리 */
   selected?: boolean;
   /** 있으면 누를 수 있는 버튼, 없으면 보기 전용 */
   onClick?: () => void;
@@ -31,7 +31,16 @@ export default function AICodiCard({
     .join(' ');
 
   const image = imageUrl ? (
-    <img src={imageUrl} alt="" className="h-full w-full object-cover" />
+    <>
+      <img src={imageUrl} alt="" className="h-full w-full object-cover" />
+      {/* 선택됨: 사진이 배경색을 가리므로 홈 큰 카드와 같은 회색 반투명 막 + 회색 테두리 (Issue #97) */}
+      {selected && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-codi border-2 border-gray bg-gray/40"
+        />
+      )}
+    </>
   ) : null;
 
   if (!onClick) {

@@ -5,6 +5,8 @@ import Rating from '@/components/calendar/Rating';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
 import TextField from '@/components/common/TextField';
+import WeatherChip from '@/components/common/WeatherChip';
+import { WEATHER_TAGS, type WeatherTagId } from '@/constants/weatherTags';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { getRecord, saveRecord } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
@@ -41,8 +43,9 @@ export default function CalendarRecordPage() {
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   /* 주소의 ID로 이 날짜의 기록을 찾지 못함 */
   const [missing, setMissing] = useState(false);
-  const [weather, setWeather] = useState('');
-  const [rating, setRating] = useState(0);
+  /* 날씨 칩 하나·별점 1~5. 안 고르면 null (Issue #97) */
+  const [weather, setWeather] = useState<WeatherTagId | null>(null);
+  const [rating, setRating] = useState<number | null>(null);
   const [memo, setMemo] = useState('');
   const [imageUrl, setImageUrl] = useState<string | undefined>(fromHome?.imageUrl);
   const [step, setStep] = useState<Step>('edit');
@@ -125,7 +128,7 @@ export default function CalendarRecordPage() {
         id: editingId,
         date,
         imageUrl,
-        weather: weather.trim(),
+        weather,
         rating,
         memo: memo.trim(),
       });
@@ -160,19 +163,38 @@ export default function CalendarRecordPage() {
         className="flex min-w-0 flex-1 flex-col justify-evenly gap-[56px] py-[48px]"
       >
         <div className="flex flex-col gap-[12px]">
-          <label htmlFor="record-weather" className="text-body1-ko text-black">
+          <p id="record-weather-label" className="text-body1-ko text-black">
             날씨는 어땠나요?
-          </label>
-          <TextField
-            id="record-weather"
-            value={weather}
-            onChange={(e) => setWeather(e.target.value)}
-          />
+          </p>
+          {/* 칩 하나 고르기 (피드 올리기와 같은 7개·같은 줄 모양). 고른 칩을 다시 누르면 풀린다 (Issue #97) */}
+          <div
+            role="radiogroup"
+            aria-labelledby="record-weather-label"
+            className="flex justify-between gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {(Object.keys(WEATHER_TAGS) as WeatherTagId[]).map((id) => (
+              <WeatherChip
+                key={id}
+                type="pill"
+                role="radio"
+                aria-checked={weather === id}
+                state={weather === id ? 'selected' : 'default'}
+                onClick={() => setWeather((prev) => (prev === id ? null : id))}
+              >
+                {WEATHER_TAGS[id]}
+              </WeatherChip>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-col gap-[16px]">
           <p className="text-body1-ko text-black">오늘의 코디에 별점을 준다면?</p>
-          <Rating value={rating} onChange={setRating} label="오늘의 코디 별점" />
+          {/* 고른 별을 다시 누르면 별점 없음으로 (Issue #97) */}
+          <Rating
+            value={rating ?? 0}
+            onChange={(score) => setRating((prev) => (prev === score ? null : score))}
+            label="오늘의 코디 별점"
+          />
         </div>
 
         <div className="flex flex-col gap-[12px]">
