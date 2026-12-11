@@ -96,10 +96,6 @@ function RegistrationPhoto() {
   function handlePhotoSelected(file: File) {
     selectPhoto(file);
     if (isChoosing) closePhotoPicker();
-    setPhotoError('');
-    setCanPreviewPhoto(false);
-    hasShownMockError.current = false;
-    setAnalysis({ status: 'preview' });
   }
 
   function openReview(detectedItems: ReturnType<typeof createMockDetectedItems>) {
@@ -270,7 +266,7 @@ function RegistrationPhoto() {
                       <span
                         key={index}
                         aria-hidden="true"
-                        className="absolute border-2 border-error"
+                        className="absolute ring-2 ring-error ring-inset"
                         style={{
                           left: left * 100 + '%',
                           top: top * 100 + '%',

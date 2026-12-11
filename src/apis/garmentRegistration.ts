@@ -109,13 +109,25 @@ export async function uploadGarmentPhoto(task: GarmentUpload, request: Registrat
     request.signal.throwIfAborted();
     task.phase = 'verify';
     if (!task.upload) {
-      task.upload = checkedUpload(
-        await apiRequest<SignedUpload>(path + '/upload-url', {
+      try {
+        const upload = await apiRequest<SignedUpload>(path + '/upload-url', {
           ...request,
           method: 'POST',
           expectedStatus: 200,
-        }),
-      );
+        });
+        request.signal.throwIfAborted();
+        task.upload = checkedUpload(upload);
+      } catch (error) {
+        // 주소 발급 직전에 이전 PUT이 반영되면 서버는 409로 재발급을 거절한다.
+        if (
+          error instanceof ApiError &&
+          error.status === 409 &&
+          error.code === 'INVALID_BATCH_STATE' &&
+          (await reconcile())
+        )
+          return batchId;
+        throw error;
+      }
     }
     try {
       await putSignedUpload(task.upload, file, request.signal);
@@ -194,7 +206,9 @@ async function sendAnalysisRequest(task: GarmentAnalysisTask, signal: AbortSigna
         job.status,
       ) ||
       !Number.isInteger(job.attempt) ||
-      !Number.isInteger(job.max_attempts)
+      !Number.isInteger(job.max_attempts) ||
+      job.attempt < 0 ||
+      job.max_attempts < 1
     ) {
       throw Error('분석 작업 정보를 확인할 수 없어요.');
     }

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '@/apis/client';
+import { UPLOAD_URL_EXPIRED } from '@/apis/upload';
 import {
   canRetryAnalysis,
   requestAnalysisJob,
@@ -158,7 +159,11 @@ export function useGarmentAnalysis(
         title: '요청을 완료하지 못했어요',
         description,
         action:
-          !notice && (!api || api.retryable || (api.status >= 200 && api.status < 300))
+          !notice &&
+          (!api ||
+            api.retryable ||
+            api.code === UPLOAD_URL_EXPIRED ||
+            (api.status >= 200 && api.status < 300))
             ? 'resume'
             : undefined,
       });
