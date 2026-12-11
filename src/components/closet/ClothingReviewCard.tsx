@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import ClothingImage from '@/components/closet/ClothingImage';
 import editIcon from '@/assets/images/closet/review-edit.svg';
 import Icon from '@/components/common/Icon';
 import { CLOTHING_THICKNESS_OPTIONS } from '@/constants/clothingThickness';
@@ -5,7 +7,7 @@ import type { ClothingThickness } from '@/types/clothing';
 
 type ClothingReviewCardProps = {
   name: string;
-  imageUrl: string;
+  imageUrl: string | null;
   categoryLabel: string;
   thickness: ClothingThickness | null;
   onExclude: () => void;
@@ -22,13 +24,19 @@ export default function ClothingReviewCard({
   onEdit,
   onThicknessChange,
 }: ClothingReviewCardProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <li className="relative min-w-0 overflow-hidden rounded-[14px] border border-gray/30 bg-white">
-      <img
-        src={imageUrl}
-        alt=""
-        className="h-[154px] w-full rounded-[12px] bg-[#f4f3f6] object-contain"
-      />
+      {imageUrl && imageUrl !== failedUrl ? (
+        <img
+          src={imageUrl}
+          alt=""
+          onError={() => setFailedUrl(imageUrl)}
+          className="h-[154px] w-full rounded-[12px] bg-[#f4f3f6] object-contain"
+        />
+      ) : (
+        <ClothingImage label="누끼 이미지" className="h-[154px] w-full rounded-[12px]" />
+      )}
       <button
         type="button"
         aria-label={`${name} 제외`}

@@ -4,6 +4,7 @@ import type { GarmentAnalysisTask } from '@/apis/garmentRegistration';
 import type { ServerReview } from '@/hooks/useGarmentAnalysis';
 import type { DetectedItem } from '@/mocks/closetPhotoAnalysis';
 import type { ClothingClassification, ClothingThickness } from '@/types/clothing';
+import type { GarmentReviewSession } from './garmentReview';
 
 type SelectedPhoto = { file: File; previewUrl: string; task?: GarmentAnalysisTask };
 
@@ -16,6 +17,7 @@ type RegistrationAnalysis = { detectedItems: DetectedItem[]; draft: ReviewItem[]
 
 export type ClosetRegistrationContext = {
   serverReview: ServerReview | null;
+  garmentReview: GarmentReviewSession | null;
   setServerReview: (result: ServerReview) => void;
   photo: SelectedPhoto | null;
   selectPhoto: (file: File) => void;
