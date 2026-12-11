@@ -13,6 +13,11 @@ DEMO = "http://localhost:5173"
 # 240 × 360 synthetic portrait for checking normalized overlap coordinates.
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAPAAAAFoAQAAAABBbEulAAAAN0lEQVR42u3JQQEAAAQEsKN/ZxpQYPuuJpeO1lprrbXWWmuttdZaa6211lprrbXWWmuttdb67QXq2QPPT0NYSwAAAABJRU5ErkJggg==")
 
+ACCEPTED_AT = "2026-12-12T00:00:00Z"
+CONSENT_CASES = ("consent_cancel", "consent_accept", "consent_failure", "consent_unconfirmed",
+                 "consent_unknown", "consent_unknown_accepted", "consent_unknown_unavailable",
+                 "consent_switch", "consent_logout", "notice", "notice_retry")
+
 
 class Backend:
     """Records endpoint names and logical keys only. All credentials and photos are synthetic."""
@@ -25,6 +30,19 @@ class Backend:
         self.uploaded = self.completed = False
         self.terminal = "succeeded"
         self.hold = None
+        self.accepted_at = None if scenario in CONSENT_CASES and not (
+            scenario.startswith("notice") or scenario == "consent_unknown_accepted"
+        ) else ACCEPTED_AT
+        self.display_name = "기존 닉네임"
+        self.patches = []
+
+    def profile(self):
+        return {
+            "id": self.user, "onboarding_completed": True, "preferences": [],
+            "display_name": self.display_name, "avatar": None,
+            "sns_links": {"instagram": "https://example.com/existing"},
+            "ai_notice_accepted_at": self.accepted_at,
+        }
 
     def respond(self, route):
         req = route.request
@@ -33,9 +51,35 @@ class Backend:
             return route.fulfill(json={"id": self.user})
         if path == "/auth/v1/token":
             return route.fulfill(status=400, json={"error": "invalid_grant"})
+        if path == "/auth/v1/logout":
+            return route.fulfill(status=204)
         if path == "/api/v1/me":
-            assert req.method == "GET"
-            return route.fulfill(json={"id": self.user, "onboarding_completed": True, "preferences": [], "sns_links": {}})
+            assert req.headers.get("authorization", "").startswith("Bearer ")
+            profile = self.profile()
+            if req.method == "GET":
+                self.calls["profile_get"] += 1
+                if self.scenario.startswith("consent_unknown") and (
+                    self.calls["profile_get"] == 1 or self.scenario == "consent_unknown_unavailable"
+                ):
+                    profile.pop("ai_notice_accepted_at")
+                return route.fulfill(json=profile)
+            assert req.method == "PATCH"
+            patch = req.post_data_json
+            self.patches.append(patch)
+            if self.scenario == "profile":
+                assert patch == {"display_name": "수정된 닉네임"}
+                self.display_name = patch["display_name"]
+                return route.fulfill(json=self.profile())
+            assert patch == {"ai_notice_accepted": True}
+            if self.scenario in ("consent_switch", "consent_logout"):
+                self.hold = route
+                return
+            if self.scenario == "consent_failure" and len(self.patches) == 1:
+                return route.fulfill(status=503, json={"error": {"code": "SUPABASE_UNAVAILABLE"}})
+            if self.scenario == "consent_unconfirmed" and len(self.patches) == 1:
+                return route.fulfill(json=profile)
+            self.accepted_at = ACCEPTED_AT
+            return route.fulfill(json=self.profile())
         if path == "/api/v1/aesthetics":
             return route.fulfill(json={"items": []})
         names = {
@@ -105,15 +149,21 @@ class Backend:
                 if self.scenario == "lost_job":
                     return route.abort()
                 if self.scenario == "notice":
+                    self.accepted_at = None
                     return error(403, "AI_NOTICE_REQUIRED")
                 if self.scenario in ("429", "503"):
                     return error(int(self.scenario), "RATE_LIMITED" if self.scenario == "429" else "SUPABASE_UNAVAILABLE",
                                  True, {"Retry-After": "2"})
                 if self.scenario == "401":
                     return error(401, "AUTH_REQUIRED")
+            assert self.accepted_at
             return route.fulfill(status=202, json=job)
         if name == "retry":
-            assert self.scenario in ("retry", "lost_retry", "accepted_retry")
+            assert self.scenario in ("retry", "lost_retry", "accepted_retry", "notice_retry")
+            if self.scenario == "notice_retry" and n == 1:
+                self.accepted_at = None
+                return error(403, "AI_NOTICE_REQUIRED")
+            assert self.accepted_at
             if self.scenario in ("lost_retry", "accepted_retry") and n == 1:
                 return route.abort()
             return route.fulfill(status=202, json=job)
@@ -126,10 +176,10 @@ class Backend:
             return route.fulfill(json={**job, "status": "running"})
         if self.scenario == "timeout" and self.terminal == "queued":
             return route.fulfill(json=job)
-        if self.scenario in ("overlap", "last_attempt", "failed", "retry", "lost_retry", "accepted_retry") and (
-                self.calls["retry"] < (2 if self.scenario == "lost_retry" else 1)):
+        if self.scenario in ("overlap", "last_attempt", "failed", "retry", "lost_retry", "accepted_retry", "notice_retry") and (
+                self.calls["retry"] < (2 if self.scenario in ("lost_retry", "notice_retry") else 1)):
             job.update(status="failed", error={"code": "ANALYSIS_FAILED", "message": "분석 실패"})
-            job["retryable"] = self.scenario in ("last_attempt", "retry", "lost_retry", "accepted_retry")
+            job["retryable"] = self.scenario in ("last_attempt", "retry", "lost_retry", "accepted_retry", "notice_retry")
             if self.scenario == "last_attempt":
                 job["attempt"] = 3
             if self.scenario == "overlap":
@@ -204,8 +254,8 @@ def check_scenario(browser, scenario):
                 assert be.calls["start"] == 1
                 page.clock.fast_forward(2100)
             resume.click()
-        if scenario in ("notice", "401"):
-            expect(page.get_by_text("AI 이용 고지에 동의해야" if scenario == "notice" else "로그인 정보를 확인", exact=False).first).to_be_visible()
+        if scenario == "401":
+            expect(page.get_by_text("로그인 정보를 확인", exact=False).first).to_be_visible()
             assert not be.calls["retry"]
             return
         expect(heading).to_have_text("AI 분석을 기다리고 있어요")
@@ -230,13 +280,7 @@ def check_scenario(browser, scenario):
             assert be.calls["poll"] == 1
             if scenario == "switch":
                 be.user = str(uuid4())
-                page.evaluate(r"""async id => {
-                  const {auth} = await import('/src/services/auth.ts');
-                  const enc = x => btoa(JSON.stringify(x)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
-                  const jwt = [enc({alg:'HS256'}),enc({sub:id,exp:Math.floor(Date.now()/1000)+8000}), 'AAAA'].join('.');
-                  const {error} = await auth.setSession({access_token:jwt, refresh_token:crypto.randomUUID()});
-                  if (error) throw Error('local account switch failed');
-                }""", be.user)
+                switch_account(page, be.user)
                 expect(heading).to_have_text("옷 등록하기")
             else:
                 button(page, "뒤로 가기").click()
@@ -295,6 +339,118 @@ def check_scenario(browser, scenario):
         assert len({keys[0] for keys in be.keys.values()}) == len(be.keys)
 
 
+def switch_account(page, user_id):
+    page.evaluate(r"""async id => {
+      const {auth} = await import('/src/services/auth.ts');
+      const enc = x => btoa(JSON.stringify(x)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+      const jwt = [enc({alg:'HS256'}),enc({sub:id,exp:Math.floor(Date.now()/1000)+8000}), 'AAAA'].join('.');
+      const {error} = await auth.setSession({access_token:jwt, refresh_token:crypto.randomUUID()});
+      if (error) throw Error('local account switch failed');
+    }""", user_id)
+
+
+def check_consent(browser, scenario):
+    be = Backend(scenario)
+    with mobile(browser, be) as page:
+        page.goto(LIVE + "/closet/add")
+        choose(page)
+        analyze = button(page, "이 사진 분석하기")
+        preview = page.get_by_alt_text("선택한 사진 미리보기")
+        expect(preview).to_be_visible()
+        original = preview.get_attribute("src")
+        page.clock.install()
+        analyze.click()
+        dialog = page.get_by_role("dialog", name="AI 분석 이용 안내")
+        if scenario == "notice_retry":
+            expect(page.get_by_role("heading", name="AI 분석을 기다리고 있어요")).to_be_visible()
+            page.clock.fast_forward(2001)
+            button(page, "다시 분석하기").click()
+        elif scenario == "consent_unknown_accepted":
+            expect(page.get_by_role("heading", name="AI 분석을 기다리고 있어요")).to_be_visible()
+            assert be.calls["profile_get"] == 2 and not be.patches
+        elif scenario == "consent_unknown_unavailable":
+            expect(page.get_by_role("alert")).to_contain_text("동의 상태를 확인하지 못했어요")
+            assert be.calls["profile_get"] == 2 and not be.patches and not be.calls["batch"]
+            return
+
+        if scenario != "consent_unknown_accepted":
+            expect(dialog).to_be_visible()
+            assert not be.patches
+            if scenario.startswith("consent_"):
+                assert not be.calls["batch"] and not be.calls["put"] and not be.calls["start"]
+            if scenario == "consent_unknown":
+                assert be.calls["profile_get"] == 2
+            if scenario == "consent_cancel" or scenario == "notice":
+                button(page, "취소").click()
+                expect(dialog).to_have_count(0)
+                expect(preview).to_have_attribute("src", original)
+                assert not be.patches
+                if scenario == "consent_cancel":
+                    assert not be.calls["batch"] and not be.calls["start"]
+                    return
+                assert be.calls["batch"] == be.calls["put"] == be.calls["start"] == 1
+                analyze.click()
+                expect(dialog).to_be_visible()
+            consent = button(page, "동의하고 분석하기")
+            consent.evaluate("(el) => { el.click(); el.click(); }")
+            if scenario in ("consent_failure", "consent_unconfirmed"):
+                expect(dialog.get_by_role("alert")).to_contain_text("동의를 저장하지 못했어요")
+                assert len(be.patches) == 1 and not be.calls["batch"]
+                consent.click()
+            if scenario in ("consent_switch", "consent_logout"):
+                expect(button(page, "저장 중…")).to_be_disabled()
+                page.wait_for_timeout(100)
+                assert be.hold and len(be.patches) == 1
+                previous_profile = {**be.profile(), "ai_notice_accepted_at": ACCEPTED_AT}
+                if scenario == "consent_switch":
+                    be.user = str(uuid4())
+                    switch_account(page, be.user)
+                    expect(page.get_by_role("heading", name="옷 등록하기")).to_be_visible()
+                else:
+                    page.evaluate("""async () => {
+                      const {auth} = await import('/src/services/auth.ts');
+                      await auth.signOut({scope: 'local'});
+                    }""")
+                    page.wait_for_url("**/login")
+                be.hold.fulfill(json=previous_profile)
+                expect(dialog).to_have_count(0)
+                if scenario == "consent_switch":
+                    choose(page)
+                    analyze.click()
+                    expect(dialog).to_be_visible()
+                assert len(be.patches) == 1 and not be.calls["batch"] and not be.calls["start"]
+                return
+
+        expect(page.get_by_role("heading", name="AI 분석을 기다리고 있어요")).to_be_visible()
+        page.clock.fast_forward(2001)
+        expect(page.get_by_role("heading", name="사진 분석이 끝났어요")).to_be_visible()
+        expect(button(page, "저장하기")).to_have_count(0)
+        assert page.evaluate("window.reviewHandoff") == {
+            "mode": "server", "userId": be.user, "batchId": be.batch, "jobId": be.job,
+            "status": "succeeded",
+        }
+        assert be.calls["batch"] == be.calls["put"] == be.calls["complete"] == 1
+        assert be.calls["start"] == (2 if scenario == "notice" else 1)
+        assert be.calls["retry"] == (2 if scenario == "notice_retry" else 0)
+        assert len(set(be.keys["start"])) == 1
+        if scenario == "notice_retry":
+            assert len(set(be.keys["retry"])) == 1
+        expected_patches = 2 if scenario in ("consent_failure", "consent_unconfirmed") else 1
+        assert len(be.patches) == (0 if scenario == "consent_unknown_accepted" else expected_patches)
+
+
+def check_profile_edit(browser):
+    be = Backend("profile")
+    with mobile(browser, be) as page:
+        page.goto(LIVE + "/mypage/profile")
+        button(page, "프로필 수정").click()
+        page.get_by_role("textbox", name="닉네임").fill("수정된 닉네임")
+        button(page, "저장하기").click()
+        expect(page.get_by_role("heading", name="수정된 닉네임")).to_be_visible()
+        expect(page.get_by_role("link", name="인스타그램 · example.com/existing")).to_be_visible()
+        assert be.patches == [{"display_name": "수정된 닉네임"}]
+
+
 def demo_checks(browser):
     with mobile(browser) as page:
         page.goto(DEMO + "/closet")
@@ -311,6 +467,8 @@ def demo_checks(browser):
                  !accepted('image/png', 20*1024*1024+1)
         }""")
         assert result
+        expect(page.get_by_label("카메라 사진")).to_have_attribute("accept", "image/*")
+        expect(page.get_by_label("갤러리 사진")).to_have_attribute("accept", "image/jpeg,image/png,image/webp")
         choose(page, label="카메라 사진")
         preview = page.get_by_alt_text("선택한 사진 미리보기")
         expect(preview).to_be_visible()
@@ -339,12 +497,16 @@ if __name__ == "__main__":
 
     cases = sys.argv[1:] or ["running", "partial_failed", "expired", "lost_put", "lost_complete",
         "renew_race", "accepted_retry", "reselect", "lost_create", "lost_job", "failed", "cancelled", "last_attempt", "retry", "lost_retry",
-        "delay", "timeout", "switch", "notice", "401", "429", "503", "overlap", "demo"]
+        "delay", "timeout", "switch", "401", "429", "503", "overlap", "demo", "profile", *CONSENT_CASES]
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for case in cases:
             if case == "demo":
                 demo_checks(browser)
+            elif case == "profile":
+                check_profile_edit(browser)
+            elif case in CONSENT_CASES:
+                check_consent(browser, case)
             else:
                 check_scenario(browser, case)
             print("PASS", case, flush=True)

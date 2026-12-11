@@ -40,8 +40,10 @@ function loadDrafts(review: ServerReview, signal: AbortSignal) {
 | 주소 만료               | 같은 배치에서 한 번 재발급한다. 재발급 시 객체가 먼저 도착해 `409 INVALID_BATCH_STATE`를 받으면 다시 완료 여부를 확인한다.                                                                                                    |
 | 분석                    | 생성 응답 202의 최상위 `id`를 보관한다. `queued`·`running`에서 앞 요청이 끝난 뒤 2·4·8·10초 간격으로 조회한다. 이후 간격은 10초다. 한 번의 화면 대기는 5분으로 제한한다.                                                      |
 | 재시도                  | 배치 생성·완료·작업 생성은 각각 독립 키를 재사용한다. 작업 재시도 직전에 같은 job을 조회한다. `failed && retryable && attempt < max_attempts`이며 같은 회차일 때만 POST한다. 같은 실패 회차의 키는 응답 유실 후에도 유지한다. |
-| 고지·서비스 오류        | `AI_NOTICE_REQUIRED`에서 분석을 멈춘다. FE에서 승인 문구와 동의 저장 절차를 찾지 못했다. 401 재인증은 공통 클라이언트를 사용하고, 429·503 및 Retry-After를 안내한다.                                                          |
+| 서비스 오류             | 401 재인증은 공통 클라이언트를 사용하고, 429·503 및 Retry-After를 안내한다.                                                                                                                                                   |
 | 겹침                    | `GARMENTS_OVERLAP`이면 재촬영을 안내한다. 선택적 `overlap_regions[].bbox`는 원본 기준 0~1의 좌상단·우하단 좌표다. 표시 중인 사진과 같은 크기의 영역에 그린다.                                                                 |
+
+분석 전 프로필의 AI 이용 고지 동의 시각을 확인한다. 값이 누락되거나 형식이 불확실하면 `GET /me`로 확인한다. 미동의 사용자가 고지 창에서 동의하면 `PATCH /me` 응답의 동의 시각을 확인한 뒤 분석을 시작한다. 분석 생성 또는 재시도에서 `AI_NOTICE_REQUIRED`가 오면 동의 저장 후 같은 배치·작업과 멱등 키를 사용해 재개한다.
 
 공통 계약과 12월 7일 배포 안내의 `d42ad4d` 코드를 대조했다. 8대분류·36소분류와 직접 등록용 선택 필드는 작업 4 및 배포 확인 대상이다. 운영 배포 SHA, Storage와 AI Worker의 현재 상태는 BE·AI 팀 확인이 필요하다. [FE 배포 안내](https://github.com/My-Fit-Core/My-Fit-Core-Front/issues/68) · [고정 OpenAPI](https://github.com/My-Fit-Core/My-fit-core-BE/blob/d42ad4d192a24ff16fc4eb33c27bb30081b9aef4/backend/docs/openapi.yaml) · [겹침 계약](https://github.com/My-Fit-Core/My-fit-core-BE/pull/12) · [통합 시험](https://github.com/My-Fit-Core/My-fit-core-BE/pull/36)
 
@@ -69,5 +71,6 @@ python tests/closet_registration.py
 - `/closet`의 옷 등록하기에서 촬영·갤러리, 파일 제한, 미리보기, 취소·재선택, 이전 object URL 해제를 확인한다.
 - `expired`, `renew_race`, `lost_put`, `lost_complete`, `lost_create`, `lost_job`으로 단계별 복구를 확인한다.
 - `running`, `partial_failed`, `failed`, `last_attempt`, `retry`, `lost_retry`, `accepted_retry`, `cancelled`, `reselect`, `timeout`, `delay`, `switch`로 상태, 동일 job 재조회, 계정 격리, 새 사진의 키 교체를 확인한다.
-- `notice`, `401`, `429`, `503`, `overlap`으로 동의·재시도 제한 및 겹침 영역을 확인한다. `demo`는 데모 검수·저장, 미검출·실패 분기를 실행한다.
-- 실기기 카메라 권한·HEIC 재선택·회전 사진, 테스트 계정의 고지 동의, 실제 서명 PUT 및 GPU 분석은 승인된 계정·사진으로 별도 검수한다.
+- `consent_*`, `notice`, `notice_retry`로 업로드 전 동의, 취소, 확인되지 않은 응답, 실패 후 저장 재시도, 계정 변경, 로그아웃 및 같은 배치·job 재개를 확인한다. `profile`은 닉네임 저장과 SNS 링크 유지를 확인한다.
+- `401`, `429`, `503`, `overlap`으로 로그인·서비스 오류 및 겹침 영역을 확인한다. `demo`는 데모 검수·저장, 미검출·실패 분기를 실행한다.
+- 실기기 카메라 권한·HEIC 재선택·회전 사진, 변경 후 고지 동의 저장과 GPU 분석은 승인된 계정·사진으로 별도 검수한다. 최종 고지 문구와 개인정보 처리 범위는 팀 확인 대상이다.
