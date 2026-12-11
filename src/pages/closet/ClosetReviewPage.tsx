@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { getSignedImageUrl } from '@/apis/closet';
+import emptyImage from '@/assets/images/closet/empty.png';
+import ClosetReadStatus from '@/components/closet/ClosetReadStatus';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { garmentReviewError, useGarmentReview } from '@/hooks/useGarmentReview';
+import { MyProfileContext } from '@/hooks/useMyProfile';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import ClothingReviewCard from '@/components/closet/ClothingReviewCard';
 import SaveFailureDialog from '@/components/closet/SaveFailureDialog';
@@ -13,8 +19,15 @@ import {
 } from '@/constants/clothingCategories';
 import { addClosetItems } from '@/mocks/closetItems';
 import { demoLogin } from '@/services/auth';
-import type { ServerReview } from '@/hooks/useGarmentAnalysis';
-import type { ClothingClassification, ClothingItem } from '@/types/clothing';
+import type { ClothingClassification, ClothingItem, ClothingThickness } from '@/types/clothing';
+import {
+  canSaveDraft,
+  draftReviewItem,
+  editClassification,
+  reviewLabels,
+  reviewable,
+  type GarmentReviewSession,
+} from './garmentReview';
 import {
   completedRegistrationKeys,
   useClosetRegistration,
@@ -70,7 +83,7 @@ function readReviewItems(state: unknown): ReviewItem[] {
   return items;
 }
 
-function ReviewForm({
+function DemoReviewForm({
   initialItems,
   items,
   setItems,
@@ -87,12 +100,9 @@ function ReviewForm({
   onBack: () => void;
   onFinish: () => void;
 }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pendingSave = useRef<number | null>(null);
   const shouldFail = useRef(failFirstSave);
-  const editingItem = items.find((item) => item.id === editingId);
   const canSave = items.length > 0 && items.every((item) => item.classification !== null);
   const isSaving = saveState === 'saving';
 
@@ -109,10 +119,6 @@ function ReviewForm({
     },
     [],
   );
-
-  useEffect(() => {
-    headingRef.current?.focus({ preventScroll: true });
-  }, []);
 
   function updateItem(
     id: string,
@@ -155,79 +161,151 @@ function ReviewForm({
   }
 
   return (
+    <ReviewContent
+      heading={
+        items.length === initialItems.length && saveState === 'idle'
+          ? `${items.length}벌의 옷을 찾았어요`
+          : `저장할 옷 ${items.length}벌`
+      }
+      description={
+        isSaving
+          ? `선택한 ${items.length}벌을 내 옷장에 저장하고 있어요`
+          : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'
+      }
+      notice="시연용 Mock 분석 결과예요"
+      items={items.map((item) => {
+        const category = item.classification && CLOTHING_CATEGORIES[item.classification.category];
+        return {
+          ...item,
+          categoryLabel:
+            category && item.classification
+              ? `${category.label} > ${getClothingSubcategoryLabel(item.classification)}`
+              : '카테고리 미확정',
+          thickness: category?.supportsThickness ? item.thickness : null,
+        };
+      })}
+      locked={isSaving}
+      canSave={canSave && !isSaving}
+      saveLabel={isSaving ? '저장중…' : '저장하기'}
+      onSave={handleSave}
+      onExclude={(id) => setItems((current) => current.filter((item) => item.id !== id))}
+      onClassification={(id, classification) => updateItem(id, { classification })}
+      onThickness={(id, thickness) => updateItem(id, { thickness })}
+      guidance={
+        !items.length
+          ? '저장할 옷이 없어요'
+          : !canSave
+            ? '남은 옷의 카테고리를 선택해 주세요'
+            : '누락된 옷은 저장 후 다시 촬영할 수 있어요'
+      }
+    >
+      {saveState === 'failed' && (
+        <SaveFailureDialog onClose={() => setSaveState('idle')} onRetry={handleSave} />
+      )}
+    </ReviewContent>
+  );
+}
+
+type ReviewCard = {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  categoryLabel: string;
+  classification: ClothingClassification | null;
+  thickness: ClothingThickness | null;
+};
+
+function ReviewContent({
+  heading,
+  description,
+  notice,
+  items,
+  locked,
+  canSave,
+  saveLabel,
+  guidance,
+  onSave,
+  onExclude,
+  onClassification,
+  onThickness,
+  onChoosePhoto,
+  children,
+}: {
+  heading: string;
+  description: string;
+  notice?: ReactNode;
+  items: ReviewCard[];
+  locked: boolean;
+  canSave: boolean;
+  saveLabel: string;
+  guidance: ReactNode;
+  onSave: () => void;
+  onExclude: (id: string) => void;
+  onClassification: (id: string, classification: ClothingClassification) => void;
+  onThickness: (id: string, thickness: ClothingThickness) => void;
+  onChoosePhoto?: () => void;
+  children?: ReactNode;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingItem = items.find((item) => item.id === editingId);
+
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
     <main className="flex h-[calc(100dvh-100px)] min-h-[350px] w-full flex-col bg-white pb-[max(32px,env(safe-area-inset-bottom))] text-black">
       <div>
         <h1 ref={headingRef} tabIndex={-1} className="mt-1 text-subheading1-ko outline-none!">
-          {items.length === initialItems.length && saveState === 'idle'
-            ? `${items.length}벌의 옷을 찾았어요`
-            : `저장할 옷 ${items.length}벌`}
+          {heading}
         </h1>
-        <p className="mt-2.5 text-caption-ko text-black/60">
-          {isSaving
-            ? `선택한 ${items.length}벌을 내 옷장에 저장하고 있어요`
-            : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'}
-        </p>
-        <p className="mt-1 text-caption-ko text-black/60">시연용 Mock 분석 결과예요</p>
+        <p className="mt-2.5 text-caption-ko text-black/60">{description}</p>
+        {notice && <div className="mt-1 text-caption-ko text-black/60">{notice}</div>}
       </div>
       <fieldset
-        disabled={isSaving}
+        disabled={locked}
         className="mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <ul aria-label="검출 의류" className="grid grid-cols-2 items-start gap-x-3 gap-y-[14px]">
-          {items.map((item) => {
-            const category =
-              item.classification && CLOTHING_CATEGORIES[item.classification.category];
-            return (
-              <ClothingReviewCard
-                key={item.id}
-                name={item.name}
-                imageUrl={item.imageUrl}
-                colorHex={item.colorHex}
-                categoryLabel={
-                  category && item.classification
-                    ? `${category.label} > ${getClothingSubcategoryLabel(item.classification)}`
-                    : '카테고리 미확정'
-                }
-                thickness={category?.supportsThickness ? item.thickness : null}
-                onExclude={() =>
-                  setItems((current) => current.filter((other) => other.id !== item.id))
-                }
-                onEdit={() => setEditingId(item.id)}
-                onThicknessChange={(thickness) => updateItem(item.id, { thickness })}
-              />
-            );
-          })}
+          {items.map((item) => (
+            <ClothingReviewCard
+              key={item.id}
+              name={item.name}
+              imageUrl={item.imageUrl}
+              categoryLabel={item.categoryLabel}
+              thickness={item.thickness}
+              onExclude={() => onExclude(item.id)}
+              onEdit={() => setEditingId(item.id)}
+              onThicknessChange={(thickness) => onThickness(item.id, thickness)}
+            />
+          ))}
         </ul>
       </fieldset>
-      <footer className="pt-1">
-        <p aria-live="polite" className="mb-2 text-caption-ko text-black/60">
-          {!items.length
-            ? '저장할 옷이 없어요'
-            : !canSave
-              ? '남은 옷의 카테고리를 선택해 주세요'
-              : '누락된 옷은 저장 후 다시 촬영할 수 있어요'}
-        </p>
+      <footer className="grid gap-2 pt-1">
+        <div aria-live="polite" className="text-caption-ko text-black/60">
+          {guidance}
+        </div>
+        {onChoosePhoto && <Button onClick={onChoosePhoto}>다른 사진 선택</Button>}
         <Button
-          disabled={!canSave || isSaving}
+          disabled={!canSave}
           state={canSave ? 'selected' : 'default'}
           aria-pressed={undefined}
-          onClick={handleSave}
+          onClick={onSave}
         >
-          {isSaving ? '저장중…' : '저장하기'}
+          {saveLabel}
         </Button>
       </footer>
-      {editingItem && (
+      {editingItem && !locked && (
         <CategoryBottomSheet
           mode="edit"
           open
           value={editingItem.classification}
-          onApply={(classification) => updateItem(editingItem.id, { classification })}
+          onApply={(classification) => onClassification(editingItem.id, classification)}
           onClose={() => setEditingId(null)}
         />
       )}
-      {saveState === 'failed' && (
-        <SaveFailureDialog onClose={() => setSaveState('idle')} onRetry={handleSave} />
-      )}
+      {children}
     </main>
   );
 }
@@ -243,28 +321,235 @@ function ReturnToPreviousPhoto() {
   return null;
 }
 
-function ServerReviewBoundary({ result }: { result: ServerReview }) {
+function ServerReviewForm({
+  session,
+  signal,
+}: {
+  session: GarmentReviewSession;
+  signal: AbortSignal;
+}) {
   const navigate = useNavigate();
-  useHeader({ type: 'back-only', onBack: () => navigate('/closet/add', { replace: true }) });
+  const location = useLocation();
+  const { clearPhoto } = useClosetRegistration();
+  const { fromCloset, addKey } = (location.state as RegistrationEntryState | null) ?? {};
+  const { state, edit, save, resolveConflict, retryLoad, dismissError } = useGarmentReview(
+    session,
+    signal,
+  );
+  const [showExit, setShowExit] = useState(false);
+  const finishing = useRef(false);
+  const items = state.items?.filter((item) => !item.excluded) ?? [];
+  const blocked = state.saving || Boolean(state.retryAt);
+  const canSave = items.length > 0 && items.every(canSaveDraft);
+  const locked = state.saving || Boolean(state.confirm || state.patch || state.conflict);
+
+  function goBack() {
+    if (fromCloset && addKey) navigate(-1);
+    else navigate('/closet/add', { replace: true });
+  }
+
+  function finish() {
+    if (signal.aborted || finishing.current) return;
+    finishing.current = true;
+    completedRegistrationKeys.add(location.key);
+    if (addKey) completedRegistrationKeys.add(addKey);
+    clearPhoto();
+    if (fromCloset && addKey) navigate(-2);
+    else navigate('/closet', { replace: true });
+  }
+
+  function choosePhoto() {
+    clearPhoto();
+    goBack();
+  }
+
+  useHeader({
+    type: 'back-only',
+    showBack: !state.saving,
+    onBack: goBack,
+    right: state.saving
+      ? null
+      : {
+          icon: 'delete',
+          label: '검수 취소',
+          onClick: () => (state.confirm ? setShowExit(true) : finish()),
+        },
+  });
+
+  // The IDs exist only after a validated initial response or replay.
+  useEffect(() => {
+    if (!state.garmentIds || signal.aborted || finishing.current) return;
+    finishing.current = true;
+    completedRegistrationKeys.add(location.key);
+    if (addKey) completedRegistrationKeys.add(addKey);
+    clearPhoto();
+    if (fromCloset && addKey) navigate(-2);
+    else navigate('/closet', { replace: true });
+  }, [addKey, clearPhoto, fromCloset, location.key, navigate, signal, state.garmentIds]);
+
+  if (!state.items) {
+    return (
+      <main className="mt-12 grid gap-4">
+        <h1 className="text-subheading1-ko">검출 결과</h1>
+        {state.loadError ? (
+          <ClosetReadStatus
+            error={state.loadError}
+            message={garmentReviewError(state.loadError)}
+            retry={retryLoad}
+          />
+        ) : (
+          <p role="status" className="text-body2-ko">
+            검출 결과를 불러오고 있어요.
+          </p>
+        )}
+      </main>
+    );
+  }
+
+  if (!state.items.length && !state.conflict) {
+    return (
+      <main className="flex min-h-[calc(100dvh-100px)] flex-col pb-[max(32px,env(safe-area-inset-bottom))]">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+          <img src={emptyImage} alt="" width={214} height={214} />
+          <h1 className="text-subheading1-ko">
+            {state.hasClosedDrafts ? '이미 검수가 끝난 사진이에요' : '옷을 인식하지 못했어요'}
+          </h1>
+          <p className="text-body2-ko text-black/60">
+            {state.hasClosedDrafts
+              ? '옷장에서 등록한 옷을 확인해 주세요'
+              : '다른 사진을 선택해 주세요'}
+          </p>
+        </div>
+        <Button onClick={state.hasClosedDrafts ? finish : choosePhoto}>
+          {state.hasClosedDrafts ? '옷장으로' : '다른 사진 선택'}
+        </Button>
+      </main>
+    );
+  }
+
+  const conflict = state.conflict;
+  const saveLabel = state.saving ? '저장중…' : state.confirm ? '저장 결과 확인' : '저장하기';
+
   return (
-    <main className="mt-12 grid gap-4">
-      <h1 className="text-subheading1-ko">
-        {result.status === 'partial_failed' ? '일부 옷의 분석이 끝났어요' : '사진 분석이 끝났어요'}
-      </h1>
-      <p className="text-body2-ko">분석 결과의 검수와 옷장 저장 기능은 준비 중이에요.</p>
-      <Button onClick={() => navigate('/closet', { replace: true })}>옷장으로</Button>
-    </main>
+    <ReviewContent
+      heading={
+        items.length === state.items.length
+          ? `${items.length}벌의 옷을 찾았어요`
+          : `저장할 옷 ${items.length}벌`
+      }
+      description={
+        state.saving && !conflict
+          ? `선택한 ${items.length}벌을 내 옷장에 저장하고 있어요`
+          : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'
+      }
+      notice={
+        <>
+          {session.result.status === 'partial_failed' && (
+            <p>일부 옷의 분석이 끝나지 않았어요. 누락된 옷은 다른 사진으로 등록할 수 있어요.</p>
+          )}
+          {state.imageWarning && <p>일부 누끼 이미지를 다시 불러오지 못했어요.</p>}
+        </>
+      }
+      items={items.map((item) => ({
+        ...reviewLabels(item),
+        id: item.server.id,
+        imageUrl: getSignedImageUrl(item.server.image),
+        classification: item.classification,
+        thickness: item.thickness,
+      }))}
+      locked={locked}
+      canSave={!blocked && !conflict && (canSave || Boolean(state.confirm))}
+      guidance={
+        conflict ? (
+          <div className="grid gap-1" role="status">
+            <p>서버에서 검출 결과가 변경됐어요. 최신 정보와 편집값을 확인해 주세요.</p>
+            {conflict.latest && (
+              <ul className="max-h-28 overflow-y-auto">
+                {items.map((item) => {
+                  const latest = conflict.latest?.find((draft) => draft.id === item.server.id);
+                  if (latest?.version === item.server.version && reviewable(latest)) return null;
+                  const label =
+                    latest && reviewable(latest)
+                      ? reviewLabels(draftReviewItem(latest)).categoryLabel
+                      : '검수 종료';
+                  const updated =
+                    latest && reviewable(latest) ? draftReviewItem(latest).thickness : null;
+                  return (
+                    <li key={item.server.id}>
+                      {reviewLabels(item).name} · 서버 분류 {label}
+                      {updated && ` · ${updated}`}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <Button disabled={blocked} onClick={() => void resolveConflict()}>
+              {conflict.latest ? '변경 확인하고 검수 계속하기' : '최신 결과 확인'}
+            </Button>
+          </div>
+        ) : state.confirm ? (
+          '이전 저장 결과를 확인한 뒤 검수를 마칠 수 있어요.'
+        ) : state.patch ? (
+          '이전 수정이 반영됐는지 확인한 뒤 저장해요.'
+        ) : !items.length ? (
+          '저장할 옷이 없어요. 다른 사진을 선택하거나 검수를 종료해 주세요.'
+        ) : !canSave ? (
+          '남은 옷의 카테고리를 선택해 주세요'
+        ) : (
+          '누락된 옷은 저장 후 다시 촬영할 수 있어요'
+        )
+      }
+      saveLabel={saveLabel}
+      onSave={() => void save()}
+      onExclude={(id) => edit(id, (item) => ({ ...item, excluded: true }))}
+      onClassification={(id, classification) =>
+        edit(id, (item) => editClassification(item, classification))
+      }
+      onThickness={(id, thickness) => edit(id, (item) => ({ ...item, thickness }))}
+      onChoosePhoto={!items.length && !locked ? choosePhoto : undefined}
+    >
+      {!!state.saveError && !showExit && (
+        <SaveFailureDialog
+          description={garmentReviewError(state.saveError)}
+          retryLabel={conflict ? '최신 결과 확인' : state.confirm ? '저장 결과 확인' : '다시 저장'}
+          retryDisabled={blocked}
+          onClose={dismissError}
+          onRetry={() => void (conflict ? resolveConflict() : save())}
+        />
+      )}
+      {showExit && (
+        <ConfirmDialog
+          title="검수를 종료할까요?"
+          description="저장 응답을 확인하지 못했어요. 종료하면 옷장에서 등록 여부를 확인해 주세요."
+          confirmLabel="검수 종료"
+          onConfirm={finish}
+          onCancel={() => setShowExit(false)}
+        />
+      )}
+    </ReviewContent>
   );
 }
 
 export default function ClosetReviewPage() {
-  const { serverReview } = useClosetRegistration();
+  const live = useContext(MyProfileContext);
+  const { garmentReview, photo } = useClosetRegistration();
   if (demoLogin) return <DemoReviewPage />;
-  return serverReview ? (
-    <ServerReviewBoundary result={serverReview} />
-  ) : (
-    <Navigate to="/closet/add" replace />
-  );
+  const result = garmentReview?.result;
+  if (
+    !result ||
+    !live ||
+    live.signal.aborted ||
+    result.mode !== 'server' ||
+    live.account.id !== result.userId ||
+    photo?.task?.userId !== result.userId ||
+    photo.task.upload.batchId !== result.batchId ||
+    photo.task.job?.id !== result.jobId ||
+    photo.task.job.status !== result.status ||
+    (result.status !== 'succeeded' && result.status !== 'partial_failed')
+  )
+    return <Navigate to="/closet/add" replace />;
+
+  return <ServerReviewForm key={result.batchId} session={garmentReview} signal={live.signal} />;
 }
 
 function DemoReviewPage() {
@@ -286,7 +571,7 @@ function DemoReviewPage() {
   }
 
   return (
-    <ReviewForm
+    <DemoReviewForm
       key={location.key}
       initialItems={initialItems}
       items={analysis.draft ?? initialItems}

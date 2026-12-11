@@ -1,14 +1,16 @@
 """Mobile Chromium checks against two local Vite servers. See docs/verification/closet-analysis.md."""
 import base64
 import json
+import re
 from collections import Counter, defaultdict
 from contextlib import contextmanager
+from os import environ
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
-LIVE = "http://localhost:5174"
+LIVE = environ.get("MAPIKO_REVIEW_TEST_URL", "http://localhost:5174")
 DEMO = "http://localhost:5173"
 # 240 × 360 synthetic portrait for checking normalized overlap coordinates.
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAPAAAAFoAQAAAABBbEulAAAAN0lEQVR42u3JQQEAAAQEsKN/ZxpQYPuuJpeO1lprrbXWWmuttdZaa6211lprrbXWWmuttdb67QXq2QPPT0NYSwAAAABJRU5ErkJggg==")
@@ -17,6 +19,20 @@ ACCEPTED_AT = "2026-12-12T00:00:00Z"
 CONSENT_CASES = ("consent_cancel", "consent_accept", "consent_failure", "consent_unconfirmed",
                  "consent_unknown", "consent_unknown_accepted", "consent_unknown_unavailable",
                  "consent_switch", "consent_logout", "notice", "notice_retry")
+
+
+def garment_draft(batch, index=0, *, category="top", subcategory="shirt", name=None,
+                  warmth="normal", status="predicted", image=None):
+    return {
+        "id": str(uuid4()), "batch_id": batch, "client_item_key": f"item-{index}",
+        "status": status, "version": 1, "prediction_confidence": 0.92,
+        "predicted_attributes": {"category": "top", "subcategory": "shirt"},
+        "current_attributes": {
+            "category": category, "subcategory": subcategory, "name": name,
+            "warmth": warmth, "note": None,
+        },
+        "image": image,
+    }
 
 
 class Backend:
@@ -82,6 +98,11 @@ class Backend:
             return route.fulfill(json=self.profile())
         if path == "/api/v1/aesthetics":
             return route.fulfill(json={"items": []})
+        if path == f"/api/v1/garment-batches/{self.batch}/drafts":
+            assert req.method == "GET" and req.headers.get("authorization", "").startswith("Bearer ")
+            self.calls["drafts"] += 1
+            assert self.terminal in ("succeeded", "partial_failed")
+            return route.fulfill(json={"items": [garment_draft(self.batch)]})
         names = {
             "/api/v1/garment-batches": "batch",
             f"/api/v1/garment-batches/{self.batch}": "read_batch",
@@ -190,8 +211,9 @@ class Backend:
 
 
 @contextmanager
-def mobile(browser, backend=None):
-    ctx = browser.new_context(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+def mobile(browser, backend=None, *, width=375, probe=True):
+    ctx = browser.new_context(viewport={"width": width, "height": 640 if width == 320 else 812},
+                              is_mobile=True, has_touch=True)
     try:
         page = ctx.new_page()
         page.set_default_timeout(8000)
@@ -204,7 +226,7 @@ def mobile(browser, backend=None):
                 expires_at: Math.floor(Date.now()/1000)+86400, token_type:'bearer'
               }));
             })()""".replace("USER_ID", json.dumps(backend.user)))
-            for pattern in ["**/api/v1/**", "**/storage-fixture", "**/auth/v1/**"]:
+            for pattern in ["**/api/v1/**", "**/storage-fixture", "**/auth/v1/**", "**/review-image/*"]:
                 page.route(pattern, backend.respond)
             # Observe the public Context from the real review route without changing application code.
             def observe(route):
@@ -217,7 +239,9 @@ export default function ReviewProbe() {
   return React.createElement(RealReview);
 }
 """)
-            page.route("**/src/pages/closet/ClosetReviewPage.tsx", observe)
+            if probe:
+                # Vite can add an HMR timestamp to the normal route import.
+                page.route(re.compile(r"/src/pages/closet/ClosetReviewPage\.tsx(?:\?t=\d+)?$"), observe)
         yield page
     finally:
         ctx.close()
@@ -269,7 +293,7 @@ def check_scenario(browser, scenario):
             analyze.click()
             expect(heading).to_have_text("AI 분석을 기다리고 있어요")
             page.clock.fast_forward(2001)
-            expect(heading).to_have_text("사진 분석이 끝났어요")
+            expect(heading).to_have_text("1벌의 옷을 찾았어요")
             assert page.evaluate("window.reviewHandoff.jobId") == be.job
             assert all(len(keys) == len(set(keys)) == 2 for keys in be.keys.values())
             return
@@ -320,10 +344,14 @@ def check_scenario(browser, scenario):
             if scenario != "accepted_retry":
                 expect(heading).to_have_text("AI 분석을 기다리고 있어요")
                 page.clock.fast_forward(2001)
-        expect(heading).to_have_text("일부 옷의 분석이 끝났어요" if scenario == "partial_failed" else "사진 분석이 끝났어요")
+        expect(heading).to_have_text("1벌의 옷을 찾았어요")
+        if scenario == "partial_failed":
+            expect(page.get_by_text("일부 옷의 분석이 끝나지 않았어요.", exact=False)).to_be_visible()
         assert page.evaluate("window.reviewHandoff") == {
             "mode": "server", "userId": be.user, "batchId": be.batch, "jobId": be.job, "status": be.terminal}
-        expect(button(page, "저장하기")).to_have_count(0)
+        expect(button(page, "저장하기")).to_be_enabled()
+        expect(page.get_by_text("시연용 Mock 분석 결과예요")).to_have_count(0)
+        assert be.calls["drafts"] == 1
         before = be.calls["poll"]
         page.clock.fast_forward(30000)
         assert be.calls["poll"] == before
@@ -423,8 +451,10 @@ def check_consent(browser, scenario):
 
         expect(page.get_by_role("heading", name="AI 분석을 기다리고 있어요")).to_be_visible()
         page.clock.fast_forward(2001)
-        expect(page.get_by_role("heading", name="사진 분석이 끝났어요")).to_be_visible()
-        expect(button(page, "저장하기")).to_have_count(0)
+        expect(page.get_by_role("heading", name="1벌의 옷을 찾았어요")).to_be_visible()
+        expect(button(page, "저장하기")).to_be_enabled()
+        expect(page.get_by_text("시연용 Mock 분석 결과예요")).to_have_count(0)
+        assert be.calls["drafts"] == 1
         assert page.evaluate("window.reviewHandoff") == {
             "mode": "server", "userId": be.user, "batchId": be.batch, "jobId": be.job,
             "status": "succeeded",

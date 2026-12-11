@@ -250,3 +250,154 @@ export async function requestAnalysisJob(
     throw error;
   }
 }
+
+export type GarmentWarmth = 'thin' | 'normal' | 'warm';
+type DraftClassification = { category: string | null; subcategory: string | null };
+export type DraftAttributes = DraftClassification & {
+  name: string | null;
+  note: string | null;
+  warmth: GarmentWarmth | null;
+};
+type SignedDraftImage = { url: string; expires_at: string };
+export type GarmentDraft = {
+  id: string;
+  batch_id: string;
+  client_item_key: string;
+  status: 'predicted' | 'edited' | 'confirmed' | 'rejected';
+  predicted_attributes: DraftClassification;
+  current_attributes: DraftAttributes;
+  prediction_confidence: number | null;
+  image: SignedDraftImage | null;
+  version: number;
+};
+export type UpdateGarmentDraft = {
+  expected_version: number;
+  attributes: Partial<Pick<DraftAttributes, 'category' | 'subcategory' | 'warmth'>>;
+};
+export type ConfirmGarmentBatch = {
+  draft_ids: string[];
+  draft_versions: Record<string, number>;
+};
+type ConfirmedGarment = {
+  id: string;
+  attributes: DraftAttributes;
+  image: SignedDraftImage | null;
+  original_image: SignedDraftImage | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+type ConfirmResult = { batch_id: string; garments: ConfirmedGarment[] };
+
+function hasVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+// Unknown category identifiers are preserved for the review screen to resolve.
+function isDraftClassification(value: unknown): value is DraftClassification {
+  if (!value || typeof value !== 'object' || !('category' in value) || !('subcategory' in value))
+    return false;
+  return (
+    (value.category === null || typeof value.category === 'string') &&
+    (value.subcategory === null || typeof value.subcategory === 'string')
+  );
+}
+
+function invalidReviewResponse(message: string) {
+  return new ApiError({ status: 200, code: 'INVALID_RESPONSE', message });
+}
+
+function checkedDraft(value: GarmentDraft, batchId: string): GarmentDraft {
+  if (
+    !isRegistrationId(value?.id) ||
+    value.batch_id !== batchId.toLowerCase() ||
+    !['predicted', 'edited', 'confirmed', 'rejected'].includes(value.status) ||
+    !hasVersion(value.version) ||
+    typeof value.client_item_key !== 'string' ||
+    !isDraftClassification(value.predicted_attributes) ||
+    !isDraftClassification(value.current_attributes)
+  )
+    throw invalidReviewResponse('검출 결과 정보를 확인할 수 없어요.');
+  const { current_attributes: current, image } = value;
+  return {
+    ...value,
+    id: value.id.toLowerCase(),
+    current_attributes: {
+      ...current,
+      name: typeof current.name === 'string' ? current.name : null,
+      note: typeof current.note === 'string' ? current.note : null,
+      warmth: ['thin', 'normal', 'warm'].includes(current.warmth ?? '') ? current.warmth : null,
+    },
+    image:
+      image &&
+      typeof image.url === 'string' &&
+      /^https?:\/\//i.test(image.url) &&
+      Number.isFinite(Date.parse(image.expires_at))
+        ? image
+        : null,
+  };
+}
+
+export async function getGarmentDrafts(batchId: string, options: RegistrationRequest) {
+  const data = await apiRequest<{ items: GarmentDraft[] }>(
+    `/garment-batches/${encodeURIComponent(batchId)}/drafts`,
+    { ...options, expectedStatus: 200 },
+  );
+  if (!Array.isArray(data?.items) || data.items.length > 6)
+    throw invalidReviewResponse('검출 결과 목록을 확인할 수 없어요.');
+  const items = data.items.map((item) => checkedDraft(item, batchId));
+  if (new Set(items.map(({ id }) => id)).size !== items.length)
+    throw invalidReviewResponse('검출 결과에 중복된 옷이 있어요.');
+  return items;
+}
+
+export async function updateGarmentDraft(
+  draftId: string,
+  body: UpdateGarmentDraft,
+  { batchId, ...options }: RegistrationRequest & { batchId: string },
+) {
+  const data = await apiRequest<GarmentDraft>(`/garment-drafts/${encodeURIComponent(draftId)}`, {
+    ...options,
+    method: 'PATCH',
+    expectedStatus: 200,
+    body,
+  });
+  const draft = checkedDraft(data, batchId);
+  if (draft.id !== draftId || draft.status !== 'edited' || draft.version <= body.expected_version)
+    throw invalidReviewResponse('수정한 옷의 버전을 확인할 수 없어요.');
+  return draft;
+}
+
+export async function confirmGarmentBatch(
+  batchId: string,
+  body: ConfirmGarmentBatch,
+  options: RegistrationRequest & { idempotencyKey: string },
+) {
+  const { draft_ids: ids, draft_versions: versions } = body;
+  if (
+    ids.length < 1 ||
+    ids.length > 6 ||
+    new Set(ids).size !== ids.length ||
+    Object.keys(versions).length !== ids.length ||
+    !ids.every(
+      (id) => isRegistrationId(id) && Object.hasOwn(versions, id) && hasVersion(versions[id]),
+    )
+  )
+    throw Error('저장할 옷의 정보를 확인할 수 없어요.');
+
+  const data = await apiRequest<ConfirmResult>(
+    `/garment-batches/${encodeURIComponent(batchId)}/confirm`,
+    { ...options, method: 'POST', expectedStatus: 201, body },
+  );
+  if (
+    data?.batch_id !== batchId.toLowerCase() ||
+    !Array.isArray(data.garments) ||
+    data.garments.length !== ids.length ||
+    data.garments.some((garment) => !isRegistrationId(garment?.id))
+  )
+    throw invalidReviewResponse('저장한 옷을 확인할 수 없어요.');
+  const garmentIds = data.garments.map(({ id }) => id.toLowerCase());
+  if (new Set(garmentIds).size !== ids.length || garmentIds.some((id) => ids.includes(id)))
+    throw invalidReviewResponse('저장한 옷의 식별자를 확인할 수 없어요.');
+  return data;
+}
