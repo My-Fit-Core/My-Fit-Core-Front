@@ -149,7 +149,10 @@ export default function CalendarRecordPage() {
   }
 
   return (
-    /* 헤더(100)와 NavBar 자리(90)를 뺀 높이를 채우고, 항목들은 남은 공간에 고르게 띄운다 (최소 36, 추구미가 늘어서 56에서 줄임 Issue #97) */
+    /*
+     * 헤더(100)와 NavBar 자리(90)를 뺀 높이를 채우고, 항목들은 남은 공간에 고르게 띄운다
+     * 최소 간격 28·위아래 32: 추구미 줄이 늘어서 56·48에서 줄였다. 사진을 고른 기록(미리보기 72)도 812 안에 들어간다 (Issue #97)
+     */
     <main className="flex min-h-[calc(100dvh-190px)] flex-col">
       {/* 날짜 + 오른쪽 저장 버튼 (Figma 653·654: 같은 줄) */}
       <div className="relative mt-[53px] flex items-center justify-center">
@@ -165,7 +168,7 @@ export default function CalendarRecordPage() {
       <fieldset
         disabled={!loaded}
         aria-busy={!loaded}
-        className="flex min-w-0 flex-1 flex-col justify-evenly gap-[36px] py-[40px]"
+        className="flex min-w-0 flex-1 flex-col justify-evenly gap-[28px] py-[32px]"
       >
         <div className="flex flex-col gap-[12px]">
           <p id="record-weather-label" className="text-body1-ko text-black">
