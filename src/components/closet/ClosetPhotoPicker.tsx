@@ -186,7 +186,7 @@ export default function ClosetPhotoPicker({
           <input
             ref={cameraInput}
             type="file"
-            accept={PHOTO_TYPES.join(',')}
+            accept="image/*"
             capture="environment"
             aria-label="카메라 사진"
             hidden
