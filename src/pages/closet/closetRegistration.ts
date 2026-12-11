@@ -1,9 +1,11 @@
 import { createContext, useContext } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import type { GarmentAnalysisTask } from '@/apis/garmentRegistration';
+import type { ServerReview } from '@/hooks/useGarmentAnalysis';
 import type { DetectedItem } from '@/mocks/closetPhotoAnalysis';
 import type { ClothingClassification, ClothingThickness } from '@/types/clothing';
 
-type SelectedPhoto = { file: File; previewUrl: string };
+type SelectedPhoto = { file: File; previewUrl: string; task?: GarmentAnalysisTask };
 
 export type ReviewItem = Omit<DetectedItem, 'classification'> & {
   classification: ClothingClassification | null;
@@ -13,6 +15,8 @@ export type ReviewItem = Omit<DetectedItem, 'classification'> & {
 type RegistrationAnalysis = { detectedItems: DetectedItem[]; draft: ReviewItem[] | null };
 
 export type ClosetRegistrationContext = {
+  serverReview: ServerReview | null;
+  setServerReview: (result: ServerReview) => void;
   photo: SelectedPhoto | null;
   selectPhoto: (file: File) => void;
   clearPhoto: () => void;

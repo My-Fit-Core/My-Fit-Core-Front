@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useGarmentAnalysis, type ServerReview } from '@/hooks/useGarmentAnalysis';
+import { MyProfileContext } from '@/hooks/useMyProfile';
+import { demoLogin } from '@/services/auth';
 import analyzingImage from '@/assets/images/closet/analyzing.png';
 import emptyImage from '@/assets/images/closet/empty.png';
 import errorImage from '@/assets/images/closet/error.png';
@@ -19,7 +22,7 @@ import './closetAnalysis.css';
 
 type AnalysisState = { status: 'preview' | 'analyzing' | 'empty' | 'error' };
 
-const ANALYSIS_DELAY_MS = 1500;
+const DEMO_ANALYSIS_DELAY_MS = 1500;
 const ANALYSIS_MESSAGES = {
   empty: {
     image: emptyImage,
@@ -33,7 +36,13 @@ const ANALYSIS_MESSAGES = {
   },
 };
 export default function ClosetAddPage() {
+  const { photo } = useClosetRegistration();
+  return <RegistrationPhoto key={photo?.previewUrl ?? 'picker'} />;
+}
+
+function RegistrationPhoto() {
   const navigate = useNavigate();
+  const live = useContext(MyProfileContext);
   const [searchParams] = useSearchParams();
   const { key, pathname, search, hash, state } = useLocation();
   const entryState = state as RegistrationEntryState | null;
@@ -45,15 +54,32 @@ export default function ClosetAddPage() {
     clearPhoto,
     analysis: savedAnalysis,
     setAnalysis: setSavedAnalysis,
+    serverReview,
+    setServerReview,
   } = useClosetRegistration();
   const photoUrl = photo?.previewUrl;
   const [photoError, setPhotoError] = useState('');
   const [canPreviewPhoto, setCanPreviewPhoto] = useState(false);
-  const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'preview' });
+  const [demoAnalysis, setAnalysis] = useState<AnalysisState>({ status: 'preview' });
   const analysisTimer = useRef<number | null>(null);
   const hasShownMockError = useRef(false);
   const screenHeading = useRef<HTMLHeadingElement>(null);
-  const screen = photoUrl ? analysis.status : 'sources';
+  const server = useGarmentAnalysis(photo?.task, live?.signal);
+  const status = demoLogin ? demoAnalysis.status : server.view.screen;
+  const screen = photoUrl ? status : 'sources';
+  const failure = !demoLogin && server.view.screen === 'error' ? server.view : null;
+  const regions = failure?.job?.overlap_regions;
+  const showAction = !failure || !!failure.action;
+  const primaryLabel =
+    serverReview || savedAnalysis
+      ? '검수 계속하기'
+      : failure?.action === 'retry'
+        ? '다시 분석하기'
+        : failure?.action === 'resume' || (!demoLogin && photo?.task?.job)
+          ? '분석 상태 확인'
+          : status === 'preview'
+            ? '이 사진 분석하기'
+            : '다시 분석하기';
 
   useHeader({ type: 'back-only', onBack: handleBack });
 
@@ -86,9 +112,19 @@ export default function ClosetAddPage() {
     );
   }
 
+  function openServerReview(result: ServerReview) {
+    setServerReview(result);
+    navigate('/closet/review', { replace: !fromCloset, state: { fromCloset, addKey: key } });
+  }
+
   function handleAnalyze() {
     if (!photoUrl || !canPreviewPhoto || analysisTimer.current !== null) return;
 
+    if (!demoLogin) {
+      if (serverReview) openServerReview(serverReview);
+      else void server.run(openServerReview, failure?.action === 'retry');
+      return;
+    }
     if (savedAnalysis) {
       openReview(savedAnalysis.detectedItems);
       return;
@@ -111,7 +147,7 @@ export default function ClosetAddPage() {
       }
       if (outcome === 'error') hasShownMockError.current = true;
       setAnalysis({ status: outcome });
-    }, ANALYSIS_DELAY_MS);
+    }, DEMO_ANALYSIS_DELAY_MS);
   }
 
   function handleBack() {
@@ -130,10 +166,11 @@ export default function ClosetAddPage() {
       else navigate('/closet', { replace: true });
       return;
     }
-    if (analysis.status === 'preview') {
+    if (status === 'preview') {
       clearPhoto();
       return;
     }
+    server.stop();
     setAnalysis({ status: 'preview' });
   }
 
@@ -151,9 +188,10 @@ export default function ClosetAddPage() {
     setPhotoError('사진을 열 수 없어요. 다른 사진을 선택해 주세요');
   }
 
-  const message =
-    analysis.status === 'empty' || analysis.status === 'error'
-      ? ANALYSIS_MESSAGES[analysis.status]
+  const message = failure
+    ? { ...ANALYSIS_MESSAGES.error, title: failure.title, description: failure.description }
+    : status === 'empty' || status === 'error'
+      ? ANALYSIS_MESSAGES[status]
       : null;
   const headingClassName = 'text-subheading1-ko text-black outline-none!';
 
@@ -161,14 +199,14 @@ export default function ClosetAddPage() {
     <main className="flex min-h-[calc(100dvh-100px)] w-full flex-col bg-white pb-[max(32px,env(safe-area-inset-bottom))] text-black">
       {!photoUrl ? (
         <ClosetPhotoPicker inline onSelect={handlePhotoSelected} />
-      ) : analysis.status === 'analyzing' ? (
+      ) : status === 'analyzing' ? (
         <section
           className="flex flex-1 flex-col items-center pt-[clamp(48px,calc(100dvh-654px),158px)] text-center"
           role="status"
         >
           <img src={analyzingImage} alt="" width={214} height={214} />
           <h1 ref={screenHeading} tabIndex={-1} className={`mt-9 ${headingClassName}`}>
-            AI가 옷을 분리하고 있어요
+            {server.view.screen === 'analyzing' ? server.view.label : 'AI가 옷을 분리하고 있어요'}
           </h1>
           <div className="mt-11 flex gap-2.5" aria-hidden="true">
             {['first', 'second', 'third'].map((dot) => (
@@ -190,7 +228,7 @@ export default function ClosetAddPage() {
         </section>
       ) : (
         <>
-          {analysis.status === 'preview' && (
+          {status === 'preview' && (
             <section className="mt-[53px]">
               <h1 ref={screenHeading} tabIndex={-1} className={headingClassName}>
                 이 사진을 분석할까요?
@@ -212,19 +250,50 @@ export default function ClosetAddPage() {
           )}
           {message && (
             <section className="flex flex-col items-center pt-[clamp(36px,calc(100dvh-711px),101px)] text-center">
-              <div className="grid size-[214px] place-items-center">
-                <img
-                  src={message.image}
-                  alt=""
-                  width={analysis.status === 'empty' ? 214 : 205}
-                  height={analysis.status === 'empty' ? 214 : 205}
-                  className={
-                    analysis.status === 'empty'
-                      ? 'translate-x-[10px]'
-                      : '-translate-x-1 translate-y-2'
-                  }
-                />
-              </div>
+              {regions?.length ? (
+                <div className="relative w-fit max-w-full">
+                  <img
+                    src={photoUrl}
+                    alt="옷이 겹친 원본 사진"
+                    className="block max-h-[214px] max-w-full"
+                  />
+                  {regions.map(({ bbox }, index) => {
+                    if (
+                      !Array.isArray(bbox) ||
+                      bbox.length !== 4 ||
+                      !bbox.every((n) => Number.isFinite(n) && n >= 0 && n <= 1)
+                    )
+                      return null;
+                    const [left, top, right, bottom] = bbox;
+                    if (right <= left || bottom <= top) return null;
+                    return (
+                      <span
+                        key={index}
+                        aria-hidden="true"
+                        className="absolute border-2 border-error"
+                        style={{
+                          left: left * 100 + '%',
+                          top: top * 100 + '%',
+                          width: (right - left) * 100 + '%',
+                          height: (bottom - top) * 100 + '%',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="grid size-[214px] place-items-center">
+                  <img
+                    src={message.image}
+                    alt=""
+                    width={status === 'empty' ? 214 : 205}
+                    height={status === 'empty' ? 214 : 205}
+                    className={
+                      status === 'empty' ? 'translate-x-[10px]' : '-translate-x-1 translate-y-2'
+                    }
+                  />
+                </div>
+              )}
               <h1 ref={screenHeading} tabIndex={-1} className={`mt-6 ${headingClassName}`}>
                 {message.title}
               </h1>
@@ -237,18 +306,16 @@ export default function ClosetAddPage() {
             </p>
           )}
           <div className="mt-auto grid gap-[13px] pt-8">
-            <Button
-              state="selected"
-              aria-pressed={undefined}
-              disabled={!canPreviewPhoto}
-              onClick={handleAnalyze}
-            >
-              {savedAnalysis
-                ? '검수 계속하기'
-                : analysis.status === 'preview'
-                  ? '이 사진 분석하기'
-                  : '다시 분석하기'}
-            </Button>
+            {showAction && (
+              <Button
+                state="selected"
+                aria-pressed={undefined}
+                disabled={!canPreviewPhoto}
+                onClick={handleAnalyze}
+              >
+                {primaryLabel}
+              </Button>
+            )}
             <Button onClick={handleChooseAnotherPhoto}>다른 사진 선택</Button>
           </div>
         </>

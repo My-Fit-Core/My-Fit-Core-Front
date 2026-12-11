@@ -12,6 +12,8 @@ import {
   isClothingClassification,
 } from '@/constants/clothingCategories';
 import { addClosetItems } from '@/mocks/closetItems';
+import { demoLogin } from '@/services/auth';
+import type { ServerReview } from '@/hooks/useGarmentAnalysis';
 import type { ClothingClassification, ClothingItem } from '@/types/clothing';
 import {
   completedRegistrationKeys,
@@ -241,7 +243,31 @@ function ReturnToPreviousPhoto() {
   return null;
 }
 
+function ServerReviewBoundary({ result }: { result: ServerReview }) {
+  const navigate = useNavigate();
+  useHeader({ type: 'back-only', onBack: () => navigate('/closet/add', { replace: true }) });
+  return (
+    <main className="mt-12 grid gap-4">
+      <h1 className="text-subheading1-ko">
+        {result.status === 'partial_failed' ? '일부 옷의 분석이 끝났어요' : '사진 분석이 끝났어요'}
+      </h1>
+      <p className="text-body2-ko">분석 결과의 검수와 옷장 저장 기능은 준비 중이에요.</p>
+      <Button onClick={() => navigate('/closet', { replace: true })}>옷장으로</Button>
+    </main>
+  );
+}
+
 export default function ClosetReviewPage() {
+  const { serverReview } = useClosetRegistration();
+  if (demoLogin) return <DemoReviewPage />;
+  return serverReview ? (
+    <ServerReviewBoundary result={serverReview} />
+  ) : (
+    <Navigate to="/closet/add" replace />
+  );
+}
+
+function DemoReviewPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { photo, analysis, setAnalysis } = useClosetRegistration();
