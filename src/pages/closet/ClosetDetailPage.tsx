@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { isGarmentId } from '@/apis/closet';
+import { ApiError, createIdempotencyKey } from '@/apis/client';
+import { deleteGarment, isGarmentId } from '@/apis/closet';
 import ClosetItemScreen, { ClosetItemUnavailable } from '@/components/closet/ClosetItemScreen';
 import GarmentReadStatus from '@/components/closet/GarmentReadStatus';
 import ClothingImage from '@/components/closet/ClothingImage';
@@ -12,10 +13,15 @@ import {
   getClothingSubcategoryLabel,
 } from '@/constants/clothingCategories';
 import { useGarmentDetail } from '@/hooks/useGarmentDetail';
+import { useGarmentMutationOptions } from '@/hooks/useGarmentMutationOptions';
 import { deleteClosetItem, getClosetItemById } from '@/mocks/closetItems';
 import { demoLogin } from '@/services/auth';
 import type { ClothingDisplayItem } from '@/types/clothing';
-import { toGarmentDetailItem } from '@/utils/garmentDetails';
+import {
+  garmentMutationError,
+  isUncertainGarmentMutation,
+  toGarmentDetailItem,
+} from '@/utils/garmentDetails';
 
 function ClothingDetailInfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -29,27 +35,70 @@ function ClothingDetailInfoRow({ label, children }: { label: string; children: R
 function ClothingDetail({
   item,
   returnToList,
-  onDelete,
 }: {
   item: ClothingDisplayItem;
   returnToList: () => void;
-  onDelete?: (id: string) => boolean;
 }) {
   const navigate = useNavigate();
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const confirmedDeletion = useRef(false);
+  const [deleteError, setDeleteError] = useState<string>();
+  const deleting = useRef(false);
+  const deleteAttempt = useRef<{ key: string; uncertain: boolean } | null>(null);
+  const getOptions = useGarmentMutationOptions();
   const { category } = item.classification;
   const supportsThickness =
     Object.hasOwn(CLOTHING_CATEGORIES, category) && CLOTHING_CATEGORIES[category].supportsThickness;
+
+  async function handleDelete() {
+    if (deleting.current) return;
+    if (demoLogin) {
+      deleting.current = deleteClosetItem(item.id);
+      if (deleting.current) returnToList();
+      return;
+    }
+
+    const options = getOptions();
+    if (!options || !isGarmentId(item.id)) return;
+    const attempt = (deleteAttempt.current ??= {
+      key: createIdempotencyKey(),
+      uncertain: false,
+    });
+    deleting.current = true;
+    setIsDeleting(true);
+    setDeleteError(undefined);
+    let confirmed = false;
+    try {
+      await deleteGarment(item.id, { ...options, idempotencyKey: attempt.key });
+      options.signal.throwIfAborted();
+      confirmed = true;
+      returnToList();
+    } catch (error) {
+      if (options.signal.aborted) return;
+      if (isUncertainGarmentMutation(error)) {
+        attempt.uncertain = true;
+        setDeleteError('삭제 결과를 확인하지 못했어요. 같은 요청으로 다시 시도할 수 있어요.');
+      } else if (error instanceof ApiError && error.status === 404 && attempt.uncertain) {
+        setDeleteError(
+          '의류를 다시 찾을 수 없어요. 이전 삭제 요청이 처리됐는지 확인하지 못했어요.',
+        );
+      } else {
+        setDeleteError(garmentMutationError(error, '삭제'));
+      }
+    } finally {
+      if (!confirmed && !options.signal.aborted) {
+        deleting.current = false;
+        setIsDeleting(false);
+      }
+    }
+  }
 
   return (
     <ClosetItemScreen
       header={{
         type: 'back-only',
         onBack: returnToList,
-        right: onDelete
-          ? { variant: 'destructive-text', label: '삭제', onClick: () => setIsDeleting(true) }
-          : undefined,
+        right: { variant: 'destructive-text', label: '삭제', onClick: () => setIsDialogOpen(true) },
       }}
     >
       <h1 className="sr-only">의류 상세 정보</h1>
@@ -94,16 +143,14 @@ function ClothingDetail({
           수정하기
         </Button>
       </div>
-      {isDeleting && onDelete && (
+      {isDialogOpen && (
         <DeleteClothingDialog
-          onClose={() => setIsDeleting(false)}
-          onDelete={() => {
-            if (confirmedDeletion.current) return;
-            if (onDelete(item.id)) {
-              confirmedDeletion.current = true;
-              returnToList();
-            }
+          pending={isDeleting}
+          error={deleteError}
+          onClose={() => {
+            if (!deleting.current) setIsDialogOpen(false);
           }}
+          onDelete={handleDelete}
         />
       )}
     </ClosetItemScreen>
@@ -139,12 +186,7 @@ export default function ClosetDetailPage() {
   if (demoLogin) {
     const item = itemId ? getClosetItemById(itemId) : undefined;
     return item ? (
-      <ClothingDetail
-        key={item.id}
-        item={item}
-        onDelete={deleteClosetItem}
-        returnToList={returnToList}
-      />
+      <ClothingDetail key={item.id} item={item} returnToList={returnToList} />
     ) : (
       <ClosetItemUnavailable />
     );
