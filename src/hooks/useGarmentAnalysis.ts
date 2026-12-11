@@ -17,7 +17,7 @@ export type ServerReview = {
 };
 
 type AnalysisView =
-  | { screen: 'preview' }
+  | { screen: 'preview'; noticeRequired?: { retry: boolean } }
   | { screen: 'analyzing'; label: string }
   | {
       screen: 'error';
@@ -83,7 +83,11 @@ export function useGarmentAnalysis(
     setView({ screen: 'preview' });
   }
 
-  async function run(onReady: (result: ServerReview) => void, retry = false) {
+  async function run(
+    onReady: (result: ServerReview) => void,
+    retry: boolean,
+    onNoticeRequired: () => void,
+  ) {
     if (!task || !accountSignal || accountSignal.aborted || active.current) return;
     if (task.retryAfter && Date.now() < task.retryAfter) {
       setView({
@@ -142,10 +146,13 @@ export function useGarmentAnalysis(
         return;
       }
       const api = error instanceof ApiError ? error : null;
-      const notice = api?.status === 403 && api.code === 'AI_NOTICE_REQUIRED';
-      const description = notice
-        ? 'AI 이용 고지에 동의해야 분석할 수 있어요. 동의 절차는 준비 중이에요.'
-        : api?.status === 401
+      if (api?.status === 403 && api.code === 'AI_NOTICE_REQUIRED') {
+        setView({ screen: 'preview', noticeRequired: { retry } });
+        onNoticeRequired();
+        return;
+      }
+      const description =
+        api?.status === 401
           ? '로그인 정보를 확인해 주세요. 다시 로그인이 필요해요.'
           : api?.status === 429
             ? '요청이 많아요. 잠시 후 다시 시도해 주세요.'
@@ -159,11 +166,10 @@ export function useGarmentAnalysis(
         title: '요청을 완료하지 못했어요',
         description,
         action:
-          !notice &&
-          (!api ||
-            api.retryable ||
-            api.code === UPLOAD_URL_EXPIRED ||
-            (api.status >= 200 && api.status < 300))
+          !api ||
+          api.retryable ||
+          api.code === UPLOAD_URL_EXPIRED ||
+          (api.status >= 200 && api.status < 300)
             ? 'resume'
             : undefined,
       });

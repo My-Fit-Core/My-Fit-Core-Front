@@ -1,5 +1,7 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { readAiNoticeStatus } from '@/apis/profile';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useGarmentAnalysis, type ServerReview } from '@/hooks/useGarmentAnalysis';
 import { MyProfileContext } from '@/hooks/useMyProfile';
 import { demoLogin } from '@/services/auth';
@@ -58,6 +60,10 @@ function RegistrationPhoto() {
     setServerReview,
   } = useClosetRegistration();
   const photoUrl = photo?.previewUrl;
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const [noticeError, setNoticeError] = useState('');
+  const [noticePending, setNoticePending] = useState(false);
+  const noticeRequest = useRef<AbortController | null>(null);
   const [photoError, setPhotoError] = useState('');
   const [canPreviewPhoto, setCanPreviewPhoto] = useState(false);
   const [demoAnalysis, setAnalysis] = useState<AnalysisState>({ status: 'preview' });
@@ -68,6 +74,7 @@ function RegistrationPhoto() {
   const status = demoLogin ? demoAnalysis.status : server.view.screen;
   const screen = photoUrl ? status : 'sources';
   const failure = !demoLogin && server.view.screen === 'error' ? server.view : null;
+  const noticeRequired = server.view.screen === 'preview' ? server.view.noticeRequired : undefined;
   const regions = failure?.job?.overlap_regions;
   const showAction = !failure || !!failure.action;
   const primaryLabel =
@@ -82,6 +89,8 @@ function RegistrationPhoto() {
             : '다시 분석하기';
 
   useHeader({ type: 'back-only', onBack: handleBack });
+
+  useLayoutEffect(() => () => noticeRequest.current?.abort(), []);
 
   useEffect(() => {
     return () => {
@@ -113,12 +122,55 @@ function RegistrationPhoto() {
     navigate('/closet/review', { replace: !fromCloset, state: { fromCloset, addKey: key } });
   }
 
+  async function analyzeWithNotice(accept = false) {
+    if (!live || live.signal.aborted || noticeRequest.current) return;
+    if (accept && !noticeOpen) return;
+
+    const retry = noticeRequired?.retry ?? failure?.action === 'retry';
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, live.signal]);
+    noticeRequest.current = controller;
+    setNoticeError('');
+    setPhotoError('');
+    try {
+      if (accept) {
+        setNoticePending(true);
+        await live.save({ ai_notice_accepted: true }, signal);
+      } else {
+        const acceptedAt = readAiNoticeStatus(live.account);
+        if (noticeRequired || acceptedAt === null) {
+          setNoticeOpen(true);
+          return;
+        }
+        if (acceptedAt === undefined) {
+          setNoticePending(true);
+          const accepted = await live.checkAiNotice(signal);
+          signal.throwIfAborted();
+          if (!accepted) {
+            setNoticeOpen(true);
+            return;
+          }
+        }
+      }
+      signal.throwIfAborted();
+      setNoticeOpen(false);
+      void server.run(openServerReview, retry, () => setNoticeOpen(true));
+    } catch {
+      if (signal.aborted) return;
+      if (accept) setNoticeError('동의를 저장하지 못했어요. 다시 시도해 주세요.');
+      else setPhotoError('AI 이용 고지 동의 상태를 확인하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      noticeRequest.current = null;
+      if (!signal.aborted) setNoticePending(false);
+    }
+  }
+
   function handleAnalyze() {
     if (!photoUrl || !canPreviewPhoto || analysisTimer.current !== null) return;
 
     if (!demoLogin) {
       if (serverReview) openServerReview(serverReview);
-      else void server.run(openServerReview, failure?.action === 'retry');
+      else void analyzeWithNotice();
       return;
     }
     if (savedAnalysis) {
@@ -147,6 +199,7 @@ function RegistrationPhoto() {
   }
 
   function handleBack() {
+    if (noticeRequest.current) return;
     setPhotoError('');
     if (isChoosing) {
       closePhotoPicker();
@@ -306,15 +359,30 @@ function RegistrationPhoto() {
               <Button
                 state="selected"
                 aria-pressed={undefined}
-                disabled={!canPreviewPhoto}
+                disabled={!canPreviewPhoto || noticePending}
                 onClick={handleAnalyze}
               >
                 {primaryLabel}
               </Button>
             )}
-            <Button onClick={handleChooseAnotherPhoto}>다른 사진 선택</Button>
+            <Button disabled={noticePending} onClick={handleChooseAnotherPhoto}>
+              다른 사진 선택
+            </Button>
           </div>
         </>
+      )}
+      {noticeOpen && (
+        <ConfirmDialog
+          title="AI 분석 이용 안내"
+          description="의류를 검출하고 분류하기 위해 선택한 사진이 외부 AI 분석 서비스에 전송됩니다. 동의하시면 AI 분석을 진행할 수 있어요."
+          error={noticeError}
+          confirmLabel={noticePending ? '저장 중…' : '동의하고 분석하기'}
+          isSubmitting={noticePending}
+          onConfirm={() => void analyzeWithNotice(true)}
+          onCancel={() => {
+            if (!noticeRequest.current) setNoticeOpen(false);
+          }}
+        />
       )}
       {photoUrl && isChoosing && (
         <ClosetPhotoPicker
