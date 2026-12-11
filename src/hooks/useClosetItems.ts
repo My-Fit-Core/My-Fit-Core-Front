@@ -105,8 +105,6 @@ export function useClosetItems() {
 
     if (action === 'more' || action === 'refresh') {
       publish({ ...previous, pending: action, failure: undefined });
-    } else if (action === 'renew') {
-      publish({ ...previous, renewedThrough: Date.now() });
     }
 
     try {
@@ -136,7 +134,7 @@ export function useClosetItems() {
       }
     } catch (error) {
       if (action === 'renew') {
-        // Keep the list and suppress another automatic attempt for these expired URLs.
+        // publish ignores cancellations so those URLs remain eligible after pagination.
         publish({ ...previous, renewedThrough: Date.now() });
       } else {
         publish({ ...previous, pending: undefined, failure: { action, error } });

@@ -244,12 +244,68 @@ def verify_images(page, url):
     page.wait_for_function("document.querySelector('img[src$=\"/image/first\"]')?.naturalWidth > 0")
     page.clock.fast_forward(65_000)
     expect(img).to_have_attribute("src", "/fixture-api/image/second")
-    page.clock.fast_forward(65_000)
+    with page.expect_response(
+        lambda response: response.url.endswith("/garments?limit=50") and response.status == 503
+    ):
+        page.clock.fast_forward(65_000)
     expect(img).to_have_count(0)
     expect(label(page, "전체 카테고리 (총 1벌)")).to_be_visible()
     expect(page.get_by_role("alert")).to_have_count(0)
     page.clock.fast_forward(60_000)
     assert len(fixture.calls) == 3
+
+
+def verify_image_renewal_after_pagination(page, url):
+    original = garment(1, name="갱신 검수")
+    later_pages = {
+        "two": page_of(garment(2), cursor="three"),
+        "three": page_of(garment(3), cursor="four"),
+        "four": page_of(garment(4)),
+    }
+
+    def listing(_, cursor):
+        if cursor is None:
+            match sum(called is None for _, called in fixture.calls):
+                case 1:
+                    return page_of({**original, "image": asset("original")}, cursor="two")
+                case 2:
+                    return "hold"
+                case _:
+                    return page_of({**original, "image": asset("renewed", 180)}, cursor="two")
+        if cursor == "four" and sum(called == "four" for _, called in fixture.calls) == 1:
+            return "hold"
+        return later_pages[cursor]
+
+    fixture = Fixture(page, listing)
+    page.clock.install()
+    page.goto(url + "/closet")
+    more = label(page, "의류 더 불러오기")
+    expect(more).to_be_visible()
+    img = label(page, "갱신 검수 상세 보기").locator("img")
+    expect(img).to_have_attribute("src", "/fixture-api/image/original")
+
+    def first_page(request):
+        return request.url.endswith("/garments?limit=50")
+
+    with page.expect_request(first_page):
+        page.clock.fast_forward(65_000)
+    expect(img).to_have_count(0)
+    cancelled = fixture.held
+    with page.expect_event("requestfailed", predicate=first_page):
+        with page.expect_request(lambda request: "cursor=four" in request.url):
+            more.click()
+    cancelled.fulfill(json=page_of({**original, "image": asset("cancelled", 180)}, cursor="two"))
+    expect(page.get_by_text("다음 의류를 불러오는 중이에요.")).to_be_visible()
+    page.clock.fast_forward(1_000)
+    assert [cursor for _, cursor in fixture.calls] == [None, "two", "three", None, "four"]
+    fixture.held.fulfill(json=later_pages["four"])
+
+    expect(label(page, "전체 카테고리 (총 4벌)")).to_be_visible()
+    expect(img).to_have_attribute("src", "/fixture-api/image/renewed")
+    page.clock.fast_forward(60_000)
+    assert [cursor for _, cursor in fixture.calls] == [
+        None, "two", "three", None, "four", None, "two", "three", "four",
+    ]
 
 
 def verify_auth_and_account(page, url):
@@ -388,6 +444,7 @@ def main():
         (verify_pagination, args.api_url, 375),
         (verify_errors_and_empty, args.api_url, 320),
         (verify_images, args.api_url, 375),
+        (verify_image_renewal_after_pagination, args.api_url, 375),
         (verify_auth_and_account, args.api_url, 375),
         (verify_report, args.api_url, 375),
         (verify_consumer, args.api_url, 375),
