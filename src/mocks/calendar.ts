@@ -4,14 +4,21 @@ import sample3 from '@/assets/images/samples/outfit-03.jpg';
 import sample4 from '@/assets/images/samples/outfit-04.jpg';
 import sample5 from '@/assets/images/samples/outfit-05.jpg';
 import sample6 from '@/assets/images/samples/outfit-06.jpg';
+import { getAesthetics, type Aesthetic } from '@/apis/aesthetics';
+import { ApiError } from '@/apis/client';
+import { deleteOotd, getOotd, listOotd, patchOotd, type Ootd, type OotdPatch } from '@/apis/ootd';
+import { uploadMedia } from '@/apis/upload';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import type { WeatherTagId } from '@/constants/weatherTags';
+import { auth } from '@/services/auth';
 import type { CalendarRecord, CalendarRecordInput, DateKey } from '@/types/calendar';
 import { toDateKey } from '@/utils/calendarDate';
+import { fromServerWeatherTag, toServerWeatherTag } from '@/utils/weatherTag';
 
 /*
- * 캘린더 OOTD 기록 (UI 개발 전용 Mock, 메모리 저장소. 새로고침하면 초기화)
- * 사진은 백엔드가 보관하고 주소(imageUrl)를 준다. API가 생기면 아래 함수 안쪽만 바꾼다.
+ * 캘린더 OOTD 기록
+ * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #99): 불러오기·수정·삭제. 새 기록은 옷장 연결 뒤
+ * - 데모 모드(Supabase 값 없음)는 아래 Mock (메모리 저장소, 새로고침하면 초기화)
  * 같은 날에 기록을 여러 건 남길 수 있어서, 날짜가 아니라 기록 ID로 보관한다 (Issue #66)
  */
 
@@ -88,35 +95,152 @@ function seedRecords(): Map<string, CalendarRecord> {
 
 const records = seedRecords();
 
-/** 한 달 기록, 기록한 순서대로 (예정 API: GET /calendar/records?month=2026-10) */
+/* ---------- 서버 (로그인 설정이 있을 때, Issue #99) ---------- */
+
+/** 추구미 목록 (UUID ↔ 화면 이름). 한 번 받아 두고, 실패하면 다음에 다시 받는다 */
+let aestheticsRequest: Promise<Aesthetic[]> | null = null;
+function loadAesthetics() {
+  aestheticsRequest ??= getAesthetics().catch((error: unknown) => {
+    aestheticsRequest = null;
+    throw error;
+  });
+  return aestheticsRequest;
+}
+
+const isStyleId = (code: string): code is PursuitStyleId => code in PURSUIT_STYLES;
+
+/**
+ * 마지막으로 받은 서버 기록 (ID별). 고칠 때 바뀐 값만 보내려고 둔다.
+ * 화면에 없는 추구미(새로 생긴 7종 밖)는 화면에서 "안 고름"으로 보이므로, 그대로 보내면 지워지기 때문
+ */
+const serverRecords = new Map<string, Ootd>();
+
+function toRecord(ootd: Ootd, aesthetics: Aesthetic[]): CalendarRecord {
+  serverRecords.set(ootd.id, ootd);
+  const code = aesthetics.find(({ id }) => id === ootd.aesthetic_id)?.code;
+  const record: CalendarRecord = {
+    id: ootd.id,
+    date: ootd.worn_on,
+    createdAt: ootd.created_at,
+    weather: fromServerWeatherTag(ootd.weather_tag),
+    rating: ootd.rating,
+    style: code && isStyleId(code) ? code : null,
+    memo: ootd.note ?? '',
+    version: ootd.version,
+  };
+  if (ootd.photo) record.imageUrl = ootd.photo.url;
+  return record;
+}
+
+/** 기간 안의 기록, 기록한 순서대로 (서버는 최근 기록이 먼저라 다시 정렬) */
+async function listServerRecords(from: DateKey, to: DateKey) {
+  const [items, aesthetics] = await Promise.all([listOotd(from, to), loadAesthetics()]);
+  return items.map((ootd) => toRecord(ootd, aesthetics)).sort(byCreatedAt);
+}
+
+/** 서버가 받지 않는 새 기록 (POST /ootd는 옷 ID 필수, FE #86 6번 답 대기) */
+export const canCreateRecords = !auth;
+
+async function saveServerRecord(input: CalendarRecordInput) {
+  const original = input.id ? serverRecords.get(input.id) : undefined;
+  if (!input.id || !original) throw Error('옷장이 연결되면 기록할 수 있어요');
+  const aesthetics = await loadAesthetics();
+  const originalCode = aesthetics.find(({ id }) => id === original.aesthetic_id)?.code;
+  const originalStyle = originalCode && isStyleId(originalCode) ? originalCode : null;
+
+  const body: OotdPatch = { expected_version: original.version };
+  const weatherTag = toServerWeatherTag(input.weather);
+  if (weatherTag !== original.weather_tag) body.weather_tag = weatherTag;
+  if (input.rating !== original.rating) body.rating = input.rating;
+  const note = input.memo || null;
+  if (note !== original.note) body.note = note;
+  if (input.style !== originalStyle) {
+    const aesthetic = input.style ? aesthetics.find(({ code }) => code === input.style) : null;
+    if (aesthetic === undefined) throw Error('추구미를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
+    body.aesthetic_id = aesthetic?.id ?? null;
+  }
+  if (input.photo)
+    body.photo_upload_id = await uploadMedia('ootd_photo', input.photo.file, input.photo.task);
+
+  /* 바뀐 값이 없으면 보내지 않는다 (명세: 최소 2개 값) */
+  const ootd = Object.keys(body).length > 1 ? await patchOotd(input.id, body) : original;
+  return toRecord(ootd, aesthetics);
+}
+
+/** 저장·삭제 실패를 화면 문구로 */
+export function recordErrorMessage(error: unknown, action: '저장' | '삭제') {
+  if (error instanceof ApiError) {
+    if (error.code === 'VERSION_CONFLICT')
+      return '다른 곳에서 먼저 바뀐 기록이에요. 돌아가서 다시 열어 주세요.';
+    if (error.status === 409 && action === '저장') return '추천으로 저장한 기록은 고칠 수 없어요.';
+    if (error.status === 404) return '이미 지워진 기록이에요.';
+    if (error.code === 'NETWORK_ERROR') return error.message;
+  }
+  if (error instanceof Error && error.message && !(error instanceof ApiError)) return error.message;
+  return `${action}하지 못했어요. 다시 시도해 주세요.`;
+}
+
+/* ---------- 화면에서 부르는 함수 ---------- */
+
+/** 한 달 기록, 기록한 순서대로 (서버: GET /ootd?from=1일&to=말일) */
 export function getMonthRecords(year: number, monthIndex: number): Promise<CalendarRecord[]> {
   const prefix = `${year}-${String(monthIndex + 1).padStart(2, '0')}-`;
+  if (auth) {
+    const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+    return listServerRecords(`${prefix}01`, `${prefix}${String(lastDay).padStart(2, '0')}`);
+  }
   return delay(
     [...records.values()].filter((record) => record.date.startsWith(prefix)).sort(byCreatedAt),
   );
 }
 
-/** 하루 기록 목록, 기록한 순서대로. 없으면 빈 배열 (예정 API: GET /calendar/records?date=2026-10-10) */
+/** 하루 기록 목록, 기록한 순서대로. 없으면 빈 배열 (서버: GET /ootd?from=그날&to=그날) */
 export function getDayRecords(date: DateKey): Promise<CalendarRecord[]> {
+  if (auth) return listServerRecords(date, date);
   return delay([...records.values()].filter((record) => record.date === date).sort(byCreatedAt));
 }
 
-/** 기록 한 건. 없으면 null (예정 API: GET /calendar/records/{id}) */
-export function getRecord(id: string): Promise<CalendarRecord | null> {
+/** 기록 한 건. 없으면 null (서버: GET /ootd/{id}) */
+export async function getRecord(id: string): Promise<CalendarRecord | null> {
+  if (auth) {
+    try {
+      const [ootd, aesthetics] = await Promise.all([getOotd(id), loadAesthetics()]);
+      return toRecord(ootd, aesthetics);
+    } catch (error) {
+      /* 없는 기록·잘못된 ID는 "찾을 수 없음"으로 */
+      if (error instanceof ApiError && (error.status === 404 || error.status === 422)) return null;
+      throw error;
+    }
+  }
   return delay(records.get(id) ?? null);
 }
 
 /**
  * 기록 저장. id가 없으면 새 기록, 있으면 그 기록만 고친다 (같은 날 다른 기록은 그대로)
- * (예정 API: 새 기록 POST /calendar/records, 수정 PATCH /calendar/records/{id})
+ * 서버: 수정은 PATCH /ootd/{id}. 새 기록(POST /ootd)은 옷 ID가 필요해 아직 막는다 (canCreateRecords)
  */
 export function saveRecord(input: CalendarRecordInput): Promise<CalendarRecord> {
-  const existing = input.id ? records.get(input.id) : undefined;
+  if (auth) return saveServerRecord(input);
+  /* 데모는 사진 파일을 올리지 않고 화면 주소(imageUrl)만 쓴다 */
+  const values = { ...input };
+  delete values.photo;
+  const existing = values.id ? records.get(values.id) : undefined;
   const record: CalendarRecord = {
-    ...input,
+    ...values,
     id: existing?.id ?? createId(),
     createdAt: existing?.createdAt ?? new Date().toISOString(),
   };
   records.set(record.id, record);
   return delay(record);
+}
+
+/** 기록 삭제 (서버: DELETE /ootd/{id}). 실패해서 다시 지울 때는 같은 키를 넘긴다 */
+export async function deleteRecord(id: string, idempotencyKey: string): Promise<void> {
+  if (auth) {
+    await deleteOotd(id, idempotencyKey);
+    serverRecords.delete(id);
+    return;
+  }
+  records.delete(id);
+  await delay(undefined);
 }

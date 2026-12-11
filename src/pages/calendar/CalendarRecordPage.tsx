@@ -10,7 +10,8 @@ import WeatherChip from '@/components/common/WeatherChip';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS, type WeatherTagId } from '@/constants/weatherTags';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { getRecord, saveRecord } from '@/mocks/calendar';
+import { createMediaUploadTask, type MediaUploadTask } from '@/apis/upload';
+import { canCreateRecords, getRecord, recordErrorMessage, saveRecord } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { parseDateKey } from '@/utils/calendarDate';
 
@@ -28,6 +29,7 @@ type WearTodayState = { wearToday?: { imageUrl?: string } } | null;
  * 주소에 ?id=기록ID가 있으면 그 기록 수정, 없으면 같은 날에 새 기록 추가 (Issue #66, 홈 "오늘입기"도 새 기록)
  * ?id=의 기록이 없거나 다른 날짜 것이면 안내만 보여 주고 저장하지 않는다 (새 기록이 생기지 않게, PR #78 리뷰)
  * ?id=처럼 값이 비어 있어도 수정 주소로 본다. 새 기록은 id가 아예 없을 때만 (PR #78 2차 리뷰)
+ * 로그인 상태(서버)는 수정만 된다. 새 기록은 옷 ID가 필요해서 옷장 연결 전까지 안내만 (Issue #99)
  */
 export default function CalendarRecordPage() {
   const { date = '' } = useParams();
@@ -51,6 +53,10 @@ export default function CalendarRecordPage() {
   const [style, setStyle] = useState<PursuitStyleId | null>(null);
   const [memo, setMemo] = useState('');
   const [imageUrl, setImageUrl] = useState<string | undefined>(fromHome?.imageUrl);
+  /* 새로 고른 사진 파일과 업로드 작업. 저장이 실패해 다시 누르면 같은 작업으로 이어서 올린다 */
+  const [photo, setPhoto] = useState<{ file: Blob; task: MediaUploadTask } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [step, setStep] = useState<Step>('edit');
   const [saved, setSaved] = useState<CalendarRecord | null>(null);
   const [saving, setSaving] = useState(false);
@@ -62,26 +68,30 @@ export default function CalendarRecordPage() {
 
   /* 수정이면 기존 기록을 채운다. 다른 날짜의 기록 ID면 쓰지 않는다 */
   useEffect(() => {
-    if (!current || loaded || !recordId) return;
+    if (!current || loaded || loadFailed || !recordId) return;
     let active = true;
-    getRecord(recordId).then((record) => {
-      if (!active) return;
-      if (record && record.date === date) {
-        setEditingId(record.id);
-        setWeather(record.weather);
-        setRating(record.rating);
-        setStyle(record.style);
-        setMemo(record.memo);
-        setImageUrl((prev) => prev ?? record.imageUrl);
-      } else {
-        setMissing(true);
-      }
-      setLoaded(true);
-    });
+    getRecord(recordId)
+      .then((record) => {
+        if (!active) return;
+        if (record && record.date === date) {
+          setEditingId(record.id);
+          setWeather(record.weather);
+          setRating(record.rating);
+          setStyle(record.style);
+          setMemo(record.memo);
+          setImageUrl((prev) => prev ?? record.imageUrl);
+        } else {
+          setMissing(true);
+        }
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (active) setLoadFailed(true);
+      });
     return () => {
       active = false;
     };
-  }, [current, date, loaded, recordId]);
+  }, [current, date, loaded, loadFailed, recordId]);
 
   /* 일 상세로 돌아갈 때 방금 저장한 기록이 보이게 */
   const dayPath = saved ? `/calendar/${date}?id=${saved.id}` : `/calendar/${date}`;
@@ -115,18 +125,50 @@ export default function CalendarRecordPage() {
     );
   }
 
+  /* 로그인 상태에서 새 기록: 서버가 받지 않으니 폼 대신 안내 (홈 "오늘입기"·"추가" 모두 여기로 온다) */
+  if (!hasRecordId && !canCreateRecords) {
+    return (
+      <main className="mt-[53px] flex flex-col items-center gap-4 text-center">
+        <p className="text-body1-ko whitespace-pre-line text-black">
+          {'옷장이 연결되면\n기록할 수 있어요'}
+        </p>
+        <Link to={`/calendar/${date}`} replace className="text-caption-ko text-black underline">
+          이 날짜로 돌아가기
+        </Link>
+      </main>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <main className="mt-[53px] flex flex-col items-center gap-4 text-center">
+        <p className="text-body1-ko text-black">기록을 불러오지 못했어요</p>
+        <button
+          type="button"
+          onClick={() => setLoadFailed(false)}
+          className="flex h-11 items-center text-caption-ko text-black underline"
+        >
+          다시 불러오기
+        </button>
+      </main>
+    );
+  }
+
   function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file || !file.type.startsWith('image/')) return;
-    /* 지금은 화면에서만 보여 준다. 업로드는 API 연결 때 */
+    /* 화면에는 바로 보여 주고, 서버에는 저장할 때 올린다. 다른 사진을 고르면 새 업로드 작업 */
     setImageUrl(URL.createObjectURL(file));
+    setPhoto({ file, task: createMediaUploadTask() });
+    setSaveError('');
   }
 
   /* 누르는 즉시 잠가서 연속 저장을 막고, 실패하면 다시 누를 수 있게 푼다 (PR #45 리뷰) */
   async function handleSave() {
     if (saving || missing || (hasRecordId && !editingId)) return;
     setSaving(true);
+    setSaveError('');
     try {
       const record = await saveRecord({
         id: editingId,
@@ -136,9 +178,12 @@ export default function CalendarRecordPage() {
         rating,
         style,
         memo: memo.trim(),
+        ...(photo && { photo }),
       });
       setSaved(record);
       setStep('confirm-post');
+    } catch (error) {
+      setSaveError(recordErrorMessage(error, '저장'));
     } finally {
       setSaving(false);
     }
@@ -159,6 +204,15 @@ export default function CalendarRecordPage() {
             저장
           </Button>
         </div>
+        {/* 저장 실패: 날짜 줄 바로 아래에 겹쳐 띄워 아래 항목이 밀리지 않게 (Issue #99) */}
+        {saveError && (
+          <p
+            role="alert"
+            className="absolute inset-x-0 top-full mt-[8px] text-center text-caption-ko break-keep text-black"
+          >
+            {saveError}
+          </p>
+        )}
       </div>
 
       {/* 기존 기록을 다 불러올 때까지 입력을 잠가서, 먼저 쓴 글이 조회 결과로 덮이지 않게 한다 (PR #45 리뷰) */}

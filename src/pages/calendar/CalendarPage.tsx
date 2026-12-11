@@ -28,6 +28,7 @@ function MonthArrow({ direction, onClick }: { direction: 'prev' | 'next'; onClic
  * 공통 틀이 로고 헤더·NavBar·좌우 여백을 붙여 준다. 처음엔 이번 달.
  * 기록한 날은 착장 사진(여러 건이면 4등분, Day 참고), 오늘은 숫자를 검정 원으로 표시.
  * 날짜를 누르면 일 상세(/calendar/YYYY-MM-DD)
+ * 로그인 상태면 서버 기록(GET /ootd), 데모 모드는 예시 기록 (Issue #99)
  */
 export default function CalendarPage() {
   const navigate = useNavigate();
@@ -44,17 +45,24 @@ export default function CalendarPage() {
   /* 달마다 받은 기록. 키는 'YYYY-M' */
   const [recordsByMonth, setRecordsByMonth] = useState<Record<string, CalendarRecord[]>>({});
   const monthKey = `${month.year}-${month.index}`;
+  /* 불러오지 못한 달 (Issue #99). 다시 시도하면 지운다 */
+  const [failedMonth, setFailedMonth] = useState<string | null>(null);
+  const failed = failedMonth === monthKey;
 
   useEffect(() => {
-    if (recordsByMonth[monthKey]) return;
+    if (recordsByMonth[monthKey] || failedMonth === monthKey) return;
     let active = true;
-    getMonthRecords(month.year, month.index).then((records) => {
-      if (active) setRecordsByMonth((current) => ({ ...current, [monthKey]: records }));
-    });
+    getMonthRecords(month.year, month.index)
+      .then((records) => {
+        if (active) setRecordsByMonth((current) => ({ ...current, [monthKey]: records }));
+      })
+      .catch(() => {
+        if (active) setFailedMonth(monthKey);
+      });
     return () => {
       active = false;
     };
-  }, [month, monthKey, recordsByMonth]);
+  }, [month, monthKey, recordsByMonth, failedMonth]);
 
   function moveMonth(offset: number) {
     setMonth((current) => {
@@ -115,6 +123,17 @@ export default function CalendarPage() {
           );
         })}
       </div>
+
+      {/* 불러오기 실패: 달력은 그대로 두고 아래에 안내 + 다시 불러오기 (Issue #99) */}
+      {failed && (
+        <button
+          type="button"
+          onClick={() => setFailedMonth(null)}
+          className="mx-auto mt-[16px] flex h-11 items-center text-caption-ko text-black underline"
+        >
+          기록을 불러오지 못했어요. 다시 불러오기
+        </button>
+      )}
     </main>
   );
 }

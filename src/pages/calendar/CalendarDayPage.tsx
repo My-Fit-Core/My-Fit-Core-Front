@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import EditIcon from '@/assets/images/calendar/edit.svg?react';
 import DayNavigator from '@/components/calendar/DayNavigator';
+import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
-import { getDayRecords } from '@/mocks/calendar';
+import { createIdempotencyKey } from '@/apis/client';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { deleteRecord, getDayRecords, recordErrorMessage } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { addDays, parseDateKey, toDateKey } from '@/utils/calendarDate';
 
@@ -26,19 +29,30 @@ function recordLines(record: CalendarRecord): string[] {
 
 /**
  * 같은 날 기록들 (Issue #66). 사진을 좌우로 밀어 넘기고, 여러 건이면 사진 아래 점으로 몇 번째인지 표시.
- * 날씨·메모와 "수정"은 지금 보고 있는 기록 것. "추가"는 같은 날에 새 기록을 만든다
+ * 날씨·메모와 "수정"·"삭제"는 지금 보고 있는 기록 것. "추가"는 같은 날에 새 기록을 만든다
  * Figma(652:2388)에는 기록 한 건 화면만 있어서, 점·넘기기·"추가"는 Figma와 다르다
  */
 function DayRecords({
   date,
   records,
   initialId,
+  onDeleted,
 }: {
   date: string;
   records: CalendarRecord[];
   initialId: string | null;
+  /** 지운 기록 ID. 목록에서 빼고 남은 기록을 보여 준다 */
+  onDeleted: (id: string) => void;
 }) {
   const navigate = useNavigate();
+  /* 사진 주소가 만료·깨져 못 불러온 기록 (회색 칸으로, Issue #99) */
+  const [brokenIds, setBrokenIds] = useState<string[]>([]);
+  /* 삭제 확인창: 지울 기록 ID와 중복 방지 키 (실패해서 다시 누르면 같은 키) */
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; key: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(confirmRef, confirmDelete !== null);
   const slider = useRef<HTMLDivElement>(null);
   const [initialIndex] = useState(() =>
     Math.max(
@@ -55,6 +69,23 @@ function DayRecords({
     const element = slider.current;
     if (element) element.scrollLeft = element.clientWidth * initialIndex;
   }, [initialIndex]);
+
+  /* 누르는 즉시 잠가서 두 번 지우지 않게, 실패하면 창을 열어 둔 채 문구만 (Issue #99) */
+  async function handleDelete() {
+    if (!confirmDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteRecord(confirmDelete.id, confirmDelete.key);
+      const deletedId = confirmDelete.id;
+      setConfirmDelete(null);
+      onDeleted(deletedId);
+    } catch (error) {
+      setDeleteError(recordErrorMessage(error, '삭제'));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   function handleScroll() {
     const element = slider.current;
@@ -74,10 +105,11 @@ function DayRecords({
       >
         {records.map((item, index) => (
           <div key={item.id} className="h-full w-full shrink-0 snap-center bg-gray/20">
-            {item.imageUrl && (
+            {item.imageUrl && !brokenIds.includes(item.id) && (
               <img
                 src={item.imageUrl}
                 alt={multiple ? `이날의 착장 ${index + 1}` : '이날의 착장'}
+                onError={() => setBrokenIds((ids) => [...ids, item.id])}
                 className="h-full w-full object-cover"
               />
             )}
@@ -125,7 +157,57 @@ function DayRecords({
           <Icon name="add" />
           추가
         </button>
+        {/* 지금 보고 있는 기록 지우기 (Issue #99, Figma에 없음. 수정·추가와 같은 모양, X 아이콘) */}
+        <button
+          type="button"
+          onClick={() => {
+            setDeleteError('');
+            setConfirmDelete((prev) =>
+              prev?.id === record.id ? prev : { id: record.id, key: createIdempotencyKey() },
+            );
+          }}
+          className="flex flex-col items-center gap-[5px] text-caption-ko text-black"
+        >
+          <Icon name="delete" />
+          삭제
+        </button>
       </div>
+
+      {/* 삭제 확인: 기록 화면의 "포스트에도 게시할까요?"(Figma 654:4107)와 같은 모양, 문구만 다르다 */}
+      {confirmDelete && (
+        <div
+          ref={confirmRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-confirm-title"
+          className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-[32px] bg-white/60 px-5 backdrop-blur-[6px]"
+        >
+          <div className="flex h-[67px] w-[303px] max-w-full items-center justify-center rounded-codi border border-gray bg-white">
+            <p id="delete-confirm-title" className="text-body1-ko text-black">
+              이 기록을 삭제할까요?
+            </p>
+          </div>
+          {/* 두 버튼 사이 72 (Figma 654:4107) */}
+          <div className="flex w-[303px] max-w-full justify-center gap-x-[72px]">
+            <Button size="short" onClick={handleDelete} disabled={deleting}>
+              네
+            </Button>
+            <Button
+              size="short"
+              variant="secondary"
+              onClick={() => setConfirmDelete(null)}
+              disabled={deleting}
+            >
+              아니오
+            </Button>
+          </div>
+          {deleteError && (
+            <p role="alert" className="text-center text-caption-ko text-black">
+              {deleteError}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -146,20 +228,42 @@ export default function CalendarDayPage() {
   /* 날짜별로 받은 기록 목록 (undefined = 아직 불러오는 중, 빈 배열 = 기록 없음) */
   const [records, setRecords] = useState<Record<string, CalendarRecord[]>>({});
   const dayRecords = records[date];
-  const initialId = searchParams.get('id');
+  /* 불러오지 못한 날짜 (Issue #99). 다시 시도하면 지운다 */
+  const [failedDate, setFailedDate] = useState<string | null>(null);
+  /*
+   * 지운 뒤 보여 줄 기록. 목록이 바뀌는 즉시 이 값으로 처음 위치를 잡는다
+   * (주소의 ?id=는 한 박자 늦게 바뀌어서, 그것만 보면 첫 기록으로 돌아간다)
+   */
+  const [afterDelete, setAfterDelete] = useState<string | null>(null);
+  const initialId = afterDelete ?? searchParams.get('id');
 
   useHeader({ backTo: current ? `/calendar?month=${date.slice(0, 7)}` : '/calendar' });
 
   useEffect(() => {
-    if (!current || date in records) return;
+    if (!current || date in records || failedDate === date) return;
     let active = true;
-    getDayRecords(date).then((data) => {
-      if (active) setRecords((prev) => ({ ...prev, [date]: data }));
-    });
+    getDayRecords(date)
+      .then((data) => {
+        if (active) setRecords((prev) => ({ ...prev, [date]: data }));
+      })
+      .catch(() => {
+        if (active) setFailedDate(date);
+      });
     return () => {
       active = false;
     };
-  }, [current, date, records]);
+  }, [current, date, records, failedDate]);
+
+  /* 지운 기록을 빼고, 남은 기록이 있으면 같은 자리(없으면 마지막) 기록을 보여 준다 */
+  function handleDeleted(id: string) {
+    const list = records[date] ?? [];
+    const index = list.findIndex((record) => record.id === id);
+    const rest = list.filter((record) => record.id !== id);
+    const next = rest[Math.min(index, rest.length - 1)];
+    setRecords((prev) => ({ ...prev, [date]: rest }));
+    setAfterDelete(next?.id ?? null);
+    navigate(next ? `/calendar/${date}?id=${next.id}` : `/calendar/${date}`, { replace: true });
+  }
 
   if (!current) {
     return (
@@ -174,6 +278,7 @@ export default function CalendarDayPage() {
 
   function moveDay(offset: number) {
     if (!current) return;
+    setAfterDelete(null);
     navigate(`/calendar/${toDateKey(addDays(current, offset))}`, { replace: true });
   }
 
@@ -188,10 +293,31 @@ export default function CalendarDayPage() {
         />
       </div>
 
-      {dayRecords === undefined && <p className="sr-only">기록을 불러오는 중</p>}
+      {dayRecords === undefined && failedDate !== date && (
+        <p className="sr-only">기록을 불러오는 중</p>
+      )}
+
+      {dayRecords === undefined && failedDate === date && (
+        <div className="flex flex-1 items-center justify-center py-[40px]">
+          <button
+            type="button"
+            onClick={() => setFailedDate(null)}
+            className="flex h-11 items-center text-caption-ko text-black underline"
+          >
+            기록을 불러오지 못했어요. 다시 불러오기
+          </button>
+        </div>
+      )}
 
       {dayRecords && dayRecords.length > 0 && (
-        <DayRecords key={date} date={date} records={dayRecords} initialId={initialId} />
+        /* 기록을 지우면 목록이 바뀌어 처음 위치를 다시 맞춘다 */
+        <DayRecords
+          key={`${date}:${dayRecords.length}`}
+          date={date}
+          records={dayRecords}
+          initialId={initialId}
+          onDeleted={handleDeleted}
+        />
       )}
 
       {dayRecords?.length === 0 && (
