@@ -1,19 +1,16 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '@/apis/client';
 import {
   getGarment,
   getImageExpiry,
-  getSignedImageUrl,
   toClothingDisplayItem,
   type ClosetReadOptions,
 } from '@/apis/closet';
 import ClosetItemScreen, { ClosetItemUnavailable } from '@/components/closet/ClosetItemScreen';
 import ClosetReadStatus from '@/components/closet/ClosetReadStatus';
-import ClothingColorChip from '@/components/closet/ClothingColorChip';
 import ClothingImage from '@/components/closet/ClothingImage';
 import DeleteClothingDialog from '@/components/closet/DeleteClothingDialog';
-import PhotoModeTabs, { type PhotoMode } from '@/components/closet/PhotoModeTabs';
 import Button from '@/components/common/Button';
 import { CLOTHING_CATEGORIES, getClothingSubcategoryLabel } from '@/constants/clothingCategories';
 import { useClosetRead } from '@/hooks/useClosetRead';
@@ -35,16 +32,12 @@ function ClothingDetail({
   item,
   returnToList,
   readOnly = false,
-  originalImageUrl,
 }: {
   item: ClothingDisplayItem;
   returnToList: () => void;
   readOnly?: boolean;
-  originalImageUrl?: string | null;
 }) {
   const navigate = useNavigate();
-  const photoId = useId();
-  const [imageMode, setImageMode] = useState<PhotoMode>('cutout');
   const [isDeleting, setIsDeleting] = useState(false);
   const confirmedDeletion = useRef(false);
   const category = CLOTHING_CATEGORIES[item.classification.category];
@@ -60,43 +53,18 @@ function ClothingDetail({
       }}
     >
       <h1 className="sr-only">의류 상세 정보</h1>
-      <div className="mt-7 grid gap-2">
-        <PhotoModeTabs id={photoId} value={imageMode} onChange={setImageMode} />
-        {(['cutout', 'original'] as const).map((mode) => {
-          const isOriginal = mode === 'original';
-          const src = isOriginal ? originalImageUrl : item.imageUrl;
-          return (
-            <div
-              key={mode}
-              id={`${photoId}-${mode}-panel`}
-              role="tabpanel"
-              aria-labelledby={`${photoId}-${mode}`}
-              hidden={mode !== imageMode}
-              tabIndex={0}
-              className="-order-1"
-            >
-              {mode === imageMode && (
-                <ClothingImage
-                  key={src}
-                  src={src}
-                  photo={isOriginal ? item.originalPhoto : undefined}
-                  label={isOriginal ? '원본 사진' : '누끼 이미지'}
-                  className="aspect-[335/260] max-h-[260px] w-full rounded-[18px]"
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <dl className="mt-4 grid gap-5">
+      <ClothingImage
+        key={item.imageUrl}
+        src={item.imageUrl}
+        label="누끼 이미지"
+        className="mt-7 aspect-[335/260] max-h-[260px] w-full rounded-[18px]"
+      />
+      <dl className="mt-7 grid gap-5">
         <ClothingDetailInfoRow label="이름">{item.name}</ClothingDetailInfoRow>
         <ClothingDetailInfoRow label="카테고리">
           {category.label}
           {item.classification.subcategory &&
             ` > ${getClothingSubcategoryLabel(item.classification)}`}
-        </ClothingDetailInfoRow>
-        <ClothingDetailInfoRow label="색상">
-          <ClothingColorChip colorHex={item.colorHex} />
         </ClothingDetailInfoRow>
         {category.supportsThickness && (
           <ClothingDetailInfoRow label="두께">
@@ -144,7 +112,7 @@ function ClothingDetail({
 }
 
 function getGarmentExpiry(garment: Awaited<ReturnType<typeof getGarment>>) {
-  return getImageExpiry([garment.image, garment.original_image]);
+  return getImageExpiry([garment.image]);
 }
 
 function ServerClothingDetail({
@@ -160,12 +128,11 @@ function ServerClothingDetail({
   );
   const { state, hasAccount, retry } = useClosetRead(request, getGarmentExpiry);
   if (hasAccount && state.status === 'success') {
-    const { id, attributes, image, original_image } = state.data;
+    const { id, attributes, image } = state.data;
     const item = toClothingDisplayItem({ id, ...attributes, image });
     return (
       <ClothingDetail
         item={{ ...item, memo: attributes.note ?? undefined }}
-        originalImageUrl={getSignedImageUrl(original_image)}
         returnToList={returnToList}
         readOnly
       />
