@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '@/apis/client';
-import { getFeedPost, type FeedPostResponse } from '@/apis/feedPosts';
+import { fromServerWeatherTag, getFeedPost, type FeedPostResponse } from '@/apis/feedPosts';
 import FollowWearIcon from '@/assets/images/feed/follow-wear.svg?react';
 import Icon from '@/components/common/Icon';
+import LoadingNotice from '@/components/stylemixer/LoadingNotice';
 import { getClothingCategoryLabel } from '@/constants/clothingCategories';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
@@ -35,7 +36,11 @@ type DetailState =
   | { status: 'missing' }
   | { status: 'error'; message: string };
 
+/** 좋아요 실패 안내를 보여 주는 시간 */
+const NOTICE_MS = 2500;
+
 function projectPost(post: FeedPostResponse): DetailState {
+  const weather = fromServerWeatherTag(post.weather_tag);
   return {
     status: 'ready',
     aestheticId: post.aesthetic_id,
@@ -44,7 +49,7 @@ function projectPost(post: FeedPostResponse): DetailState {
       authorName: post.author.display_name ?? '작성자',
       createdAt: post.created_at,
       caption: post.caption,
-      weatherName: post.weather_tag ? WEATHER_TAGS[post.weather_tag] : undefined,
+      weatherName: weather ? WEATHER_TAGS[weather] : undefined,
       isPrivate: post.visibility === 'private',
       likeCount: post.like_count,
       liked: post.liked_by_me,
@@ -87,6 +92,16 @@ function FeedPostDetail({
   const [detail, setDetail] = useState<DetailState>({ status: 'loading' });
   const { items: aesthetics } = useAesthetics();
   const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  /* 좋아요를 서버에 보내는 중 (연달아 누르면 무시) */
+  const liking = useRef(false);
+
+  /* 실패 안내는 잠깐 보였다가 사라진다 */
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,8 +116,8 @@ function FeedPostDetail({
                 status: 'ready',
                 post: {
                   ...post,
-                  styleName: PURSUIT_STYLES[post.style],
-                  weatherName: WEATHER_TAGS[post.weather],
+                  styleName: post.style ? PURSUIT_STYLES[post.style] : undefined,
+                  weatherName: post.weather ? WEATHER_TAGS[post.weather] : undefined,
                 },
               }
             : { status: 'missing' },
@@ -181,12 +196,29 @@ function FeedPostDetail({
     ? aesthetics?.find(({ id }) => id === aestheticId)?.display_name
     : post.styleName;
 
-  async function toggleMockLike() {
-    const updated = await setPostLiked(postId, !post.liked);
-    setDetail({
-      status: 'ready',
-      post: { ...post, liked: updated.liked, likeCount: updated.likeCount },
-    });
+  function setLike(liked: boolean, likeCount: number) {
+    setDetail((current) =>
+      current.status === 'ready'
+        ? { ...current, post: { ...current.post, liked, likeCount } }
+        : current,
+    );
+  }
+
+  /* 좋아요: 먼저 화면에 반영하고 서버에 보낸다. 실패하면 되돌리고 안내 (Issue #87) */
+  async function toggleLike() {
+    if (liking.current) return;
+    liking.current = true;
+    const before = { id: postId, liked: post.liked, likeCount: post.likeCount };
+    const liked = !post.liked;
+    setLike(liked, Math.max(0, post.likeCount + (liked ? 1 : -1)));
+    try {
+      await setPostLiked(before, liked);
+    } catch {
+      setLike(before.liked, before.likeCount);
+      setNotice('좋아요를 반영하지 못했어요');
+    } finally {
+      liking.current = false;
+    }
   }
 
   return (
@@ -194,32 +226,27 @@ function FeedPostDetail({
       <PostImage key={post.imageUrl} imageUrl={post.imageUrl} />
 
       <div className="mt-[12px] flex items-center gap-[24px]">
-        {isMock ? (
-          <>
-            <button
-              type="button"
-              onClick={toggleMockLike}
-              aria-pressed={post.liked}
-              aria-label={`좋아요 ${post.likeCount}개`}
-              className="-my-[10px] flex h-[44px] items-center gap-[6px]"
-            >
-              <LikeCount post={post} />
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate(`/feed/${postId}/follow`)}
-              className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko text-black"
-            >
-              <FollowWearIcon aria-hidden="true" width={24} height={24} />내 옷장으로 따라입기
-            </button>
-          </>
-        ) : (
-          <span className="flex h-[24px] items-center gap-[6px]">
-            <span className="sr-only">{post.liked ? '좋아요한 게시물, 좋아요' : '좋아요'}</span>
-            <LikeCount post={post} />
-          </span>
+        <button
+          type="button"
+          onClick={toggleLike}
+          aria-pressed={post.liked}
+          aria-label={`좋아요 ${post.likeCount}개`}
+          className="-my-[10px] flex h-[44px] items-center gap-[6px]"
+        >
+          <LikeCount post={post} />
+        </button>
+        {/* 따라입기는 옷장 API 연결 전이라 예시 게시물에서만 */}
+        {isMock && (
+          <button
+            type="button"
+            onClick={() => navigate(`/feed/${postId}/follow`)}
+            className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko text-black"
+          >
+            <FollowWearIcon aria-hidden="true" width={24} height={24} />내 옷장으로 따라입기
+          </button>
         )}
       </div>
+      {notice && <LoadingNotice message={notice} />}
 
       <div className="mt-[18px] flex items-baseline gap-[20px]">
         <p className="text-subheading2-ko text-black">{post.authorName}</p>
