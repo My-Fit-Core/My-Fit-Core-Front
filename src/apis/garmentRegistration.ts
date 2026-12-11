@@ -141,3 +141,98 @@ export async function uploadGarmentPhoto(task: GarmentUpload, request: Registrat
   }
   return batchId;
 }
+
+export type AnalysisJob = {
+  id: string;
+  batch_id: string;
+  status: 'queued' | 'running' | 'succeeded' | 'partial_failed' | 'failed' | 'cancelled';
+  attempt: number;
+  max_attempts: number;
+  retryable: boolean;
+  error: { code: string; message: string } | null;
+  overlap_regions?: { bbox: [number, number, number, number]; category: string }[];
+};
+
+export function canRetryAnalysis(job: AnalysisJob) {
+  return (
+    job.status === 'failed' &&
+    job.retryable === true &&
+    job.attempt < job.max_attempts &&
+    job.error?.code !== 'GARMENTS_OVERLAP'
+  );
+}
+
+export type GarmentAnalysisTask = {
+  upload: GarmentUpload;
+  userId: string;
+  createJobKey: string;
+  job?: AnalysisJob;
+  retry?: { attempt: number; key: string };
+  retryAfter?: number;
+};
+
+export function createGarmentAnalysis(file: File, userId: string): GarmentAnalysisTask {
+  return { userId, upload: createGarmentUpload(file), createJobKey: createIdempotencyKey() };
+}
+
+/** 재조회와 재시도는 기존 job을 사용한다. 응답을 잃어도 같은 회차의 키를 유지한다. */
+async function sendAnalysisRequest(task: GarmentAnalysisTask, signal: AbortSignal, retry = false) {
+  const request = { userId: task.userId, signal };
+  const batchId = await uploadGarmentPhoto(task.upload, request);
+  signal.throwIfAborted();
+  const previous = task.job;
+  const path = previous
+    ? `/analysis-jobs/${previous.id}`
+    : `/garment-batches/${batchId}/analysis-jobs`;
+  function accept(job: AnalysisJob) {
+    signal.throwIfAborted();
+    if (
+      !isRegistrationId(job?.id) ||
+      job.batch_id !== batchId ||
+      (previous && job.id !== previous.id) ||
+      !['queued', 'running', 'succeeded', 'partial_failed', 'failed', 'cancelled'].includes(
+        job.status,
+      ) ||
+      !Number.isInteger(job.attempt) ||
+      !Number.isInteger(job.max_attempts)
+    ) {
+      throw Error('분석 작업 정보를 확인할 수 없어요.');
+    }
+    task.job = job;
+    return job;
+  }
+  const job = accept(
+    await apiRequest<AnalysisJob>(
+      path,
+      previous
+        ? { ...request, expectedStatus: 200 }
+        : { ...request, method: 'POST', idempotencyKey: task.createJobKey, expectedStatus: 202 },
+    ),
+  );
+  if (!retry || !previous || !canRetryAnalysis(job) || job.attempt !== previous.attempt) return job;
+  if (task.retry?.attempt !== job.attempt)
+    task.retry = { attempt: job.attempt, key: createIdempotencyKey() };
+  return accept(
+    await apiRequest<AnalysisJob>(path + '/retry', {
+      ...request,
+      method: 'POST',
+      idempotencyKey: task.retry.key,
+      expectedStatus: 202,
+    }),
+  );
+}
+
+export async function requestAnalysisJob(
+  task: GarmentAnalysisTask,
+  signal: AbortSignal,
+  retry = false,
+) {
+  try {
+    return await sendAnalysisRequest(task, signal, retry);
+  } catch (error) {
+    if (error instanceof ApiError && error.retryAfter) {
+      task.retryAfter = Date.now() + error.retryAfter * 1000;
+    }
+    throw error;
+  }
+}
