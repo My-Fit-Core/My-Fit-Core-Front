@@ -27,17 +27,17 @@ export function useClosetRead<T>(
     if (!userId || !accountSignal) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, accountSignal]);
+    const scope = { userId, accountSignal, request, attempt };
     let timer: ReturnType<typeof setTimeout> | undefined;
 
+    function publish(state: ReadState<T>) {
+      if (!signal.aborted) setResult({ ...scope, state });
+    }
+
     async function load(renewed = false) {
-      if (!userId || !accountSignal || signal.aborted) return;
-      function publish(state: ReadState<T>) {
-        if (!signal.aborted && userId && accountSignal) {
-          setResult({ userId, accountSignal, request, attempt, state });
-        }
-      }
+      if (signal.aborted) return;
       try {
-        const data = await request({ userId, signal });
+        const data = await request({ userId: scope.userId, signal });
         if (signal.aborted) return;
         const remaining = getExpiry(data) - Date.now();
         publish({ status: 'success', data });
@@ -48,7 +48,8 @@ export function useClosetRead<T>(
             if (signal.aborted) return;
             // Re-render so expired URLs use the image placeholder during renewal.
             publish({ status: 'success', data });
-            void load(true);
+            // A replacement close to expiry still falls back, without an immediate loop.
+            if (!renewed || remaining >= 1000) void load(true);
           }, remaining);
         }
       } catch (error) {
