@@ -14,21 +14,9 @@ type ServerReview = {
 };
 ```
 
-`userId`는 현재 프로필 ID, `batchId`와 `jobId`는 응답에서 검증한 UUID다. 결과는 같은 계정·사진의 등록 Context에서만 유지한다. 사진 교체, 목록 복귀, 계정 변경, 새로고침 또는 등록 레이아웃 이탈 시 해당 세션이 끝난다. 분석 화면에서 사진 확인으로 돌아오면 같은 작업을 다시 조회할 수 있다. 프론트의 요청 취소 후에도 서버 작업은 계속될 수 있다.
+`userId`는 현재 프로필 ID, `batchId`와 `jobId`는 응답에서 검증한 UUID다. 결과는 같은 계정·사진의 등록 Context에서 유지한다. 분석 화면에서 사진 확인으로 돌아오면 같은 작업을 다시 조회할 수 있다. 프론트의 요청을 취소한 후에도 서버 작업은 계속될 수 있다.
 
-작업 4는 `ClosetReviewPage.tsx`의 `ServerReviewBoundary`에 서버용 검수 폼을 연결하고 `garmentRegistration.ts`에 초안·확정 API를 추가한다. Context에 편집본을 보관하려면 `closetRegistration.ts`와 `ClosetRegistrationLayout.tsx`에 서버 초안 타입을 추가한다. 기존 `analysis.detectedItems`와 `analysis.draft`는 데모 전용이다.
-
-```ts
-// 검수 화면의 effect/loader에서 account와 화면 수명을 합친 signal을 전달한다.
-function loadDrafts(review: ServerReview, signal: AbortSignal) {
-  return apiRequest<{ items: { id: string; version: number }[] }>(
-    `/garment-batches/${review.batchId}/drafts`,
-    { userId: review.userId, signal },
-  );
-}
-```
-
-`partial_failed`도 같은 경로로 성공한 초안을 검수한다. 현재 `GET /analysis-jobs/{jobId}`에는 검출 개수가 없다. 일반 실패는 내부 코드를 `ANALYSIS_FAILED`로 가려서 응답한다. 작업 4는 실제 초안 목록이 빈 경우에 미검출 안내를 표시한다. 작업 3의 인증 화면은 검수 준비 상태까지만 표시한다.
+작업 4의 실제 검수 화면은 이 결과를 사용해 초안을 조회한다. 카테고리·두께 편집과 저장, 응답 유실 복구 및 등록 세션의 수명은 [검수 API 인수인계](./closet-review-api.md)에 기록했다. `analysis.detectedItems`와 `analysis.draft`는 데모에서 사용한다.
 
 ## 호출과 복구
 
