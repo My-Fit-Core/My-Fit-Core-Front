@@ -4,8 +4,10 @@ import DayNavigator from '@/components/calendar/DayNavigator';
 import Rating from '@/components/calendar/Rating';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
+import StyleTag from '@/components/common/StyleTag';
 import TextField from '@/components/common/TextField';
 import WeatherChip from '@/components/common/WeatherChip';
+import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS, type WeatherTagId } from '@/constants/weatherTags';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { getRecord, saveRecord } from '@/mocks/calendar';
@@ -46,6 +48,7 @@ export default function CalendarRecordPage() {
   /* 날씨 칩 하나·별점 1~5. 안 고르면 null (Issue #97) */
   const [weather, setWeather] = useState<WeatherTagId | null>(null);
   const [rating, setRating] = useState<number | null>(null);
+  const [style, setStyle] = useState<PursuitStyleId | null>(null);
   const [memo, setMemo] = useState('');
   const [imageUrl, setImageUrl] = useState<string | undefined>(fromHome?.imageUrl);
   const [step, setStep] = useState<Step>('edit');
@@ -67,6 +70,7 @@ export default function CalendarRecordPage() {
         setEditingId(record.id);
         setWeather(record.weather);
         setRating(record.rating);
+        setStyle(record.style);
         setMemo(record.memo);
         setImageUrl((prev) => prev ?? record.imageUrl);
       } else {
@@ -130,6 +134,7 @@ export default function CalendarRecordPage() {
         imageUrl,
         weather,
         rating,
+        style,
         memo: memo.trim(),
       });
       setSaved(record);
@@ -144,7 +149,7 @@ export default function CalendarRecordPage() {
   }
 
   return (
-    /* 헤더(100)와 NavBar 자리(90)를 뺀 높이를 채우고, 항목들은 남은 공간에 고르게 띄운다 (최소 56) */
+    /* 헤더(100)와 NavBar 자리(90)를 뺀 높이를 채우고, 항목들은 남은 공간에 고르게 띄운다 (최소 36, 추구미가 늘어서 56에서 줄임 Issue #97) */
     <main className="flex min-h-[calc(100dvh-190px)] flex-col">
       {/* 날짜 + 오른쪽 저장 버튼 (Figma 653·654: 같은 줄) */}
       <div className="relative mt-[53px] flex items-center justify-center">
@@ -160,7 +165,7 @@ export default function CalendarRecordPage() {
       <fieldset
         disabled={!loaded}
         aria-busy={!loaded}
-        className="flex min-w-0 flex-1 flex-col justify-evenly gap-[56px] py-[48px]"
+        className="flex min-w-0 flex-1 flex-col justify-evenly gap-[36px] py-[40px]"
       >
         <div className="flex flex-col gap-[12px]">
           <p id="record-weather-label" className="text-body1-ko text-black">
@@ -183,6 +188,34 @@ export default function CalendarRecordPage() {
               >
                 {WEATHER_TAGS[id]}
               </WeatherChip>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-[12px]">
+          <p id="record-style-label" className="text-body1-ko text-black">
+            어떤 추구미의 코디였나요?
+          </p>
+          {/*
+           * 추구미 하나 고르기: 홈처럼 글자 + 고르면 분홍 글로우 (사용자 결정). 한 줄, 옆으로 밀어서 보기.
+           * 글자 안쪽 여백(10)만큼 바깥으로 빼서 첫 글자를 제목과 맞춘다. 다시 누르면 풀린다 (Issue #97)
+           */}
+          <div
+            role="radiogroup"
+            aria-labelledby="record-style-label"
+            className="-mx-[10px] -my-[10px] flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {(Object.keys(PURSUIT_STYLES) as PursuitStyleId[]).map((id) => (
+              <StyleTag
+                key={id}
+                type="text"
+                role="radio"
+                aria-checked={style === id}
+                state={style === id ? 'selected' : 'default'}
+                onClick={() => setStyle((prev) => (prev === id ? null : id))}
+              >
+                {PURSUIT_STYLES[id]}
+              </StyleTag>
             ))}
           </div>
         </div>

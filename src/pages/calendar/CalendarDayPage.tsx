@@ -4,10 +4,25 @@ import EditIcon from '@/assets/images/calendar/edit.svg?react';
 import DayNavigator from '@/components/calendar/DayNavigator';
 import Icon from '@/components/common/Icon';
 import { useHeader } from '@/components/layout/HeaderContext';
+import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
 import { getDayRecords } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { addDays, parseDateKey, toDateKey } from '@/utils/calendarDate';
+
+/**
+ * 일 상세 글: 첫 줄 "날씨 · 추구미", 다음 줄 메모 (Issue #97, 사용자 결정)
+ * 고르지 않은 항목은 빼고, 둘 다 없으면 메모만
+ */
+function recordLines(record: CalendarRecord): string[] {
+  const head = [
+    record.weather && WEATHER_TAGS[record.weather],
+    record.style && PURSUIT_STYLES[record.style],
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return [head, record.memo].filter(Boolean);
+}
 
 /**
  * 같은 날 기록들 (Issue #66). 사진을 좌우로 밀어 넘기고, 여러 건이면 사진 아래 점으로 몇 번째인지 표시.
@@ -89,8 +104,8 @@ function DayRecords({
       <p
         className={`${multiple ? 'mt-[26px]' : 'mt-[44px]'} text-center text-body1-ko whitespace-pre-line text-black`}
       >
-        {/* 날씨는 고른 칩 이름 (Issue #97). 고르지 않았으면 메모만 */}
-        {[record.weather && WEATHER_TAGS[record.weather], record.memo].filter(Boolean).join('\n')}
+        {/* 날씨·추구미는 고른 이름, 고르지 않은 것은 빼고 보여 준다 (Issue #97) */}
+        {recordLines(record).join('\n')}
       </p>
 
       <div className="mt-[44px] flex gap-[40px]">

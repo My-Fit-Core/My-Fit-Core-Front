@@ -4,6 +4,7 @@ import sample3 from '@/assets/images/samples/outfit-03.jpg';
 import sample4 from '@/assets/images/samples/outfit-04.jpg';
 import sample5 from '@/assets/images/samples/outfit-05.jpg';
 import sample6 from '@/assets/images/samples/outfit-06.jpg';
+import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import type { WeatherTagId } from '@/constants/weatherTags';
 import type { CalendarRecord, CalendarRecordInput, DateKey } from '@/types/calendar';
 import { toDateKey } from '@/utils/calendarDate';
@@ -59,14 +60,26 @@ const EXAMPLES: Example[] = [
   [25, 'snow', 3, '집', sample3],
 ];
 
+const SEED_STYLES = Object.keys(PURSUIT_STYLES) as PursuitStyleId[];
+
 function seedRecords(): Map<string, CalendarRecord> {
   const now = new Date();
   return new Map(
     EXAMPLES.map(([day, weather, rating, memo, imageUrl], index) => {
+      /* 추구미는 사진이 있는 기록에만 예시로 돌아가며 넣는다 (Issue #97) */
+      const style = imageUrl ? SEED_STYLES[index % SEED_STYLES.length] : null;
       const date = toDateKey(new Date(now.getFullYear(), now.getMonth(), day));
       /* 배열 순서대로, 지금보다 앞선 시각에 기록한 것으로 친다 (새로 저장한 기록이 맨 뒤에 오게) */
       const createdAt = new Date(now.getTime() - (EXAMPLES.length - index) * 60_000).toISOString();
-      const record: CalendarRecord = { id: createId(), date, createdAt, weather, rating, memo };
+      const record: CalendarRecord = {
+        id: createId(),
+        date,
+        createdAt,
+        weather,
+        rating,
+        style,
+        memo,
+      };
       if (imageUrl) record.imageUrl = imageUrl;
       return [record.id, record];
     }),
