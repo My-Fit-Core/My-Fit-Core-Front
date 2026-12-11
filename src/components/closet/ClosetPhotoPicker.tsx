@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { checkPhoto, PHOTO_TYPES } from '@/apis/upload';
 import galleryImage from '@/assets/images/closet/gallery.svg';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
@@ -88,8 +89,10 @@ export default function ClosetPhotoPicker({
       onPickerCancel?.();
       return;
     }
-    if (file.type && !file.type.startsWith('image/')) {
-      setError('이미지 파일을 선택해 주세요');
+    try {
+      checkPhoto(file);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '사진을 확인해 주세요.');
       return;
     }
     onSelect(file);
@@ -192,7 +195,7 @@ export default function ClosetPhotoPicker({
           <input
             ref={galleryInput}
             type="file"
-            accept="image/*"
+            accept={PHOTO_TYPES.join(',')}
             aria-label="갤러리 사진"
             hidden
             onChange={handleFileChange}
