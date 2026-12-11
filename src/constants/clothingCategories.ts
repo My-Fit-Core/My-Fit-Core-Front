@@ -89,7 +89,9 @@ export type ClothingSubcategoryId<C extends ClothingCategoryId> =
 export const CLOTHING_CATEGORY_IDS = Object.keys(CLOTHING_CATEGORIES) as ClothingCategoryId[];
 
 export function getClothingCategoryLabel(category: ClothingCategoryId): string {
-  return CLOTHING_CATEGORIES[category].label;
+  return Object.hasOwn(CLOTHING_CATEGORIES, category)
+    ? CLOTHING_CATEGORIES[category].label
+    : '미확정';
 }
 
 export function getClothingSubcategoryLabel(classification: ClothingClassification): string {

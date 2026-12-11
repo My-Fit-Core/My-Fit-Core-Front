@@ -180,7 +180,6 @@ function ReviewForm({
                 key={item.id}
                 name={item.name}
                 imageUrl={item.imageUrl}
-                colorHex={item.colorHex}
                 categoryLabel={
                   category && item.classification
                     ? `${category.label} > ${getClothingSubcategoryLabel(item.classification)}`

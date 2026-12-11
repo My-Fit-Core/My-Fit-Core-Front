@@ -4,9 +4,16 @@ import Button from '@/components/common/Button';
 type DeleteClothingDialogProps = {
   onClose: () => void;
   onDelete: () => void;
+  pending?: boolean;
+  error?: string;
 };
 
-export default function DeleteClothingDialog({ onClose, onDelete }: DeleteClothingDialogProps) {
+export default function DeleteClothingDialog({
+  onClose,
+  onDelete,
+  pending = false,
+  error,
+}: DeleteClothingDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -31,10 +38,10 @@ export default function DeleteClothingDialog({ onClose, onDelete }: DeleteClothi
       aria-describedby="delete-clothing-description"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!pending) onClose();
       }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
+        if (pending || event.target !== event.currentTarget) return;
         const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
         const { clientX, clientY } = event;
         if (clientX < left || clientX > right || clientY < top || clientY > bottom) onClose();
@@ -51,12 +58,23 @@ export default function DeleteClothingDialog({ onClose, onDelete }: DeleteClothi
         >
           삭제하면 옷장에서 이 옷이 사라져요.
         </p>
+        {error && (
+          <p role="alert" className="mt-3 text-body2-ko text-error">
+            {error}
+          </p>
+        )}
         <div className="mt-auto grid grid-cols-2 gap-3 pt-5">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={pending}>
             취소
           </Button>
-          <Button variant="secondary" state="selected" aria-pressed={undefined} onClick={onDelete}>
-            삭제하기
+          <Button
+            variant="secondary"
+            state="selected"
+            aria-pressed={undefined}
+            onClick={onDelete}
+            disabled={pending}
+          >
+            {pending ? '삭제 중…' : '삭제하기'}
           </Button>
         </div>
       </div>
