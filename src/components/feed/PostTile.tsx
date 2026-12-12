@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import KeepIcon from '@/assets/images/feed/keep.svg?react';
 import Icon from '@/components/common/Icon';
 import type { FeedPost } from '@/types/feed';
@@ -17,6 +17,8 @@ export type PostTileProps = {
   onLongPress: () => void;
   onLike: () => void;
   onSave: () => void;
+  /** 사진을 읽었을 때 실제 세로 ÷ 가로 (서버 게시물은 비율을 몰라서, Issue #87) */
+  onImageRatio?: (ratio: number) => void;
 };
 
 const LABEL: Record<PostTileAction, string> = { like: '좋아요', save: '폴더에 저장하기' };
@@ -65,7 +67,10 @@ export default function PostTile({
   onLongPress,
   onLike,
   onSave,
+  onImageRatio,
 }: PostTileProps) {
+  /* 사진을 못 읽었으면(주소 만료 등) 회색 칸만 */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   /* 꾹 누름이 일어났으면 바로 뒤따르는 click(상세로)은 무시 */
@@ -125,11 +130,16 @@ export default function PostTile({
         className="block w-full touch-manipulation overflow-hidden rounded-codi bg-gray/20 select-none [-webkit-touch-callout:none]"
         style={{ aspectRatio: `1 / ${post.imageRatio}` }}
       >
-        {post.imageUrl && (
+        {post.imageUrl && post.imageUrl !== failedUrl && (
           <img
             src={post.imageUrl}
             alt=""
             draggable={false}
+            onLoad={(e) => {
+              const { naturalWidth, naturalHeight } = e.currentTarget;
+              if (naturalWidth > 0) onImageRatio?.(naturalHeight / naturalWidth);
+            }}
+            onError={() => setFailedUrl(post.imageUrl ?? null)}
             className="pointer-events-none size-full object-cover"
           />
         )}

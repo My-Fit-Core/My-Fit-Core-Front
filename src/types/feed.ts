@@ -16,8 +16,9 @@ export type FeedPost = {
   authorName: string;
   /** 게시 시각 (ISO 날짜·시각, 명세 created_at과 같음. 예: '2026-10-06T14:32:00+09:00') */
   createdAt: string;
-  style: PursuitStyleId;
-  weather: WeatherTagId;
+  /** 서버 게시물은 추구미 목록에 없는 스타일·날씨 미선택이면 없음 */
+  style?: PursuitStyleId;
+  weather?: WeatherTagId;
   likeCount: number;
   /** 내가 좋아요 했는지 */
   liked: boolean;
@@ -25,6 +26,9 @@ export type FeedPost = {
   saved: boolean;
   items: FeedItem[];
 };
+
+/** 피드 한 묶음. nextCursor가 null이면 끝 */
+export type FeedPage = { items: FeedPost[]; nextCursor: string | null };
 
 /** 피드 필터 (같은 줄은 하나라도 맞으면, 두 줄은 둘 다 맞아야 보인다. 비어 있으면 전체) */
 export type FeedFilter = {
