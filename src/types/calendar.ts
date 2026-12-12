@@ -1,3 +1,6 @@
+import type { PursuitStyleId } from '@/constants/pursuitStyles';
+import type { WeatherTagId } from '@/constants/weatherTags';
+
 /** 'YYYY-MM-DD' 형식의 날짜 */
 export type DateKey = string;
 
@@ -10,10 +13,12 @@ export type CalendarRecord = {
   createdAt: string;
   /** 착장 사진 */
   imageUrl?: string;
-  /** "날씨는 어땠나요?" */
-  weather: string;
-  /** 별점 0~5 */
-  rating: number;
+  /** "날씨는 어땠나요?" 칩 하나 (서버 `weather_tag`). 안 골랐으면 null (Issue #97) */
+  weather: WeatherTagId | null;
+  /** 별점 1~5 정수 (서버 `rating`). 안 눌렀으면 null (Issue #97) */
+  rating: number | null;
+  /** 추구미 하나 (서버 `aesthetic_id`). 안 골랐으면 null (Issue #97) */
+  style: PursuitStyleId | null;
   /** "추가로 기록하고 싶은 내용이 있나요?" */
   memo: string;
 };
