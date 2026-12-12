@@ -7,12 +7,8 @@ import StyleTag from '@/components/common/StyleTag';
 import AICodiCard from '@/components/home/AICodiCard';
 import OnboardingChoice from '@/components/onboarding/OnboardingChoice';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
-import {
-  getDiagnosisCards,
-  requestPursuitDiagnosis,
-  type CodiImage,
-  type PursuitDiagnosisResult,
-} from '@/mocks/pursuitDiagnosis';
+import { diagnosisCards, diagnosePursuit } from '@/utils/pursuitDiagnosis';
+import type { PursuitPreferences } from '@/types/pursuit';
 import { savePursuitPreferences } from '@/mocks/pursuitPreferences';
 
 import { apiRequest } from '@/apis/client';
@@ -28,8 +24,6 @@ const STYLE_IDS = Object.keys(PURSUIT_STYLES) as StyleId[];
 const MAX_SECONDARY = 2;
 const DIAGNOSIS_MIN = 3;
 const DIAGNOSIS_MAX = 5;
-/* 진단용 코디를 불러오는 동안 보여 줄 빈 카드 수 (Figma 15장) */
-const DIAGNOSIS_PLACEHOLDER_COUNT = 15;
 /* 선택 카드를 누른 뒤 초록 빛을 보여 주고 넘어가기까지의 시간 */
 const CHOICE_DELAY_MS = 300;
 
@@ -87,29 +81,12 @@ export default function OnboardingPage() {
   const [primary, setPrimary] = useState<StyleId | null>(null);
   const [secondary, setSecondary] = useState<StyleId[]>([]);
   const [picks, setPicks] = useState<string[]>([]);
-  const [result, setResult] = useState<PursuitDiagnosisResult | null>(null);
+  const [result, setResult] = useState<PursuitPreferences | null>(null);
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
   const saveAttempt = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => saveAttempt.current?.abort(), []);
-  const [diagnosing, setDiagnosing] = useState(false);
-  const [diagnosisCards, setDiagnosisCards] = useState<CodiImage[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /* 진단 요청 번호. 화면을 벗어나거나 새로 요청하면 바뀌어서, 늦게 온 이전 응답은 버린다 */
-  const diagnosisRequestRef = useRef(0);
-
-  /* 진단용 코디 목록은 백엔드에서 받아 온다 (지금은 Mock) */
-  useEffect(() => {
-    let active = true;
-    if (auth) return;
-    getDiagnosisCards().then((cards) => {
-      if (active) setDiagnosisCards(cards);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -146,34 +123,16 @@ export default function OnboardingPage() {
     });
   }
 
-  async function submitDiagnosis() {
-    const requestId = ++diagnosisRequestRef.current;
-    setDiagnosing(true);
-    try {
-      const response = await requestPursuitDiagnosis(picks);
-      if (requestId !== diagnosisRequestRef.current) return;
-      setResult(response);
-      setStep('result');
-    } finally {
-      if (requestId === diagnosisRequestRef.current) setDiagnosing(false);
-    }
-  }
-
-  /** 진단 화면에서 질문으로 돌아가기: 진행 중인 요청 결과는 무시한다 */
-  function leaveDiagnosis() {
-    diagnosisRequestRef.current += 1;
-    setDiagnosing(false);
-    setStep('question');
-  }
-
-  /*
-   * 마이페이지와 같은 형식(대표 1 + 보조 최대 2)으로 저장하고 홈으로 간다.
-   * - 추구미를 아는 경우: 대표 = 1순위, 보조 = 2순위
-   * - 진단한 경우: 백엔드(지금은 Mock)가 정한 대표·보조
-   */
   async function finish() {
+    const preferences =
+      path === 'find'
+        ? result
+        : primary
+          ? { primaryStyle: primary, secondaryStyles: secondary }
+          : null;
+    if (!preferences) return;
     if (auth) {
-      if (!account || account.signal.aborted || !primary || saveAttempt.current) return;
+      if (!account || account.signal.aborted || saveAttempt.current) return;
       const userId = account.account.id;
       const controller = new AbortController();
       saveAttempt.current = controller;
@@ -183,13 +142,18 @@ export default function OnboardingPage() {
       try {
         const catalog = await getAesthetics(signal);
         signal.throwIfAborted();
-        await saveAesthetics(catalog, [primary, ...secondary], userId, signal);
+        await saveAesthetics(
+          catalog,
+          [preferences.primaryStyle, ...preferences.secondaryStyles],
+          userId,
+          signal,
+        );
         signal.throwIfAborted();
         const state = await apiRequest<{ completed: boolean }>('/me/onboarding', {
           method: 'PUT',
           userId,
           signal,
-          body: { knows_aesthetic: true, tutorial_seen: false, completed: true },
+          body: { knows_aesthetic: path === 'know', tutorial_seen: false, completed: true },
         });
         signal.throwIfAborted();
         if (!state.completed) throw new Error('온보딩 저장을 다시 시도해 주세요.');
@@ -204,14 +168,7 @@ export default function OnboardingPage() {
       }
       return;
     }
-    if (path === 'find' && result) {
-      savePursuitPreferences({
-        primaryStyle: result.primaryStyle,
-        secondaryStyles: result.secondaryStyles,
-      });
-    } else if (path === 'know' && primary) {
-      savePursuitPreferences({ primaryStyle: primary, secondaryStyles: secondary });
-    }
+    savePursuitPreferences(preferences);
     navigate('/home', { replace: true });
   }
 
@@ -224,12 +181,7 @@ export default function OnboardingPage() {
         <p aria-hidden="true" className="mt-[21px] mb-[29px] font-en text-heading1-en">
           vs
         </p>
-        {auth && <p role="status">사진 진단을 준비 중입니다. 추구미를 직접 선택해 주세요.</p>}
-        <OnboardingChoice
-          disabled={Boolean(auth)}
-          selected={path === 'find'}
-          onClick={() => choosePath('find')}
-        >
+        <OnboardingChoice selected={path === 'find'} onClick={() => choosePath('find')}>
           {'당신의 추구미를 찾고\n싶나요?'}
         </OnboardingChoice>
       </main>
@@ -284,35 +236,39 @@ export default function OnboardingPage() {
   }
 
   if (step === 'diagnose') {
-    const canSubmit = picks.length >= DIAGNOSIS_MIN && picks.length <= DIAGNOSIS_MAX && !diagnosing;
+    const canSubmit = picks.length >= DIAGNOSIS_MIN && picks.length <= DIAGNOSIS_MAX;
     return (
       <main className="flex min-h-dvh flex-col bg-white px-5">
-        <StepTitle title="3~5장 선택해 주세요" onBack={leaveDiagnosis} />
+        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} />
         <div className="mt-[20px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
-          {diagnosisCards.length === 0
-            ? Array.from({ length: DIAGNOSIS_PLACEHOLDER_COUNT }, (_, index) => (
-                <AICodiCard key={index} label="코디 불러오는 중" />
-              ))
-            : diagnosisCards.map((card, index) => {
-                const selected = picks.includes(card.id);
-                return (
-                  <AICodiCard
-                    key={card.id}
-                    label={`코디 ${index + 1}`}
-                    imageUrl={card.imageUrl}
-                    selected={selected}
-                    disabled={!selected && picks.length >= DIAGNOSIS_MAX}
-                    onClick={() => togglePick(card.id)}
-                  />
-                );
-              })}
+          {diagnosisCards.map((card, index) => {
+            const selected = picks.includes(card.id);
+            return (
+              <AICodiCard
+                key={card.id}
+                label={`코디 ${index + 1}`}
+                imageUrl={card.imageUrl}
+                className="[&_img]:object-contain"
+                selected={selected}
+                disabled={!selected && picks.length >= DIAGNOSIS_MAX}
+                onClick={() => togglePick(card.id)}
+              />
+            );
+          })}
         </div>
         <BottomAction sticky>
           <p aria-live="polite" className="sr-only">
             {picks.length}장 선택됨
           </p>
-          <Button disabled={!canSubmit} onClick={submitDiagnosis}>
-            {diagnosing ? '분석 중...' : '확인'}
+          <Button
+            disabled={!canSubmit}
+            onClick={() => {
+              setResult(diagnosePursuit(picks));
+              setSaveError('');
+              setStep('result');
+            }}
+          >
+            확인
           </Button>
         </BottomAction>
       </main>
@@ -326,13 +282,31 @@ export default function OnboardingPage() {
         <br />
         {result ? PURSUIT_STYLES[result.primaryStyle] : ''} 입니다!!
       </h1>
-      <div className="mt-[40px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
-        {(result?.recommendations ?? []).map((card, index) => (
-          <AICodiCard key={card.id} label={`추천 코디 ${index + 1}`} imageUrl={card.imageUrl} />
+      {result &&
+        [result.primaryStyle, ...result.secondaryStyles].map((style, index) => (
+          <section key={style} className="mt-[24px]">
+            <h2 className="mb-[10px] text-body2-ko">
+              {index === 0 ? '대표' : '보조'} · {PURSUIT_STYLES[style]}
+            </h2>
+            <div className="grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
+              {diagnosisCards
+                .filter((card) => card.style === style)
+                .map((card, i) => (
+                  <AICodiCard
+                    key={card.id}
+                    label={`${PURSUIT_STYLES[style]} 코디 ${i + 1}`}
+                    imageUrl={card.imageUrl}
+                    className="[&_img]:object-contain"
+                  />
+                ))}
+            </div>
+          </section>
         ))}
-      </div>
       <BottomAction>
-        <Button onClick={finish}>시작하기</Button>
+        {saveError && <p role="alert">{saveError}</p>}
+        <Button disabled={saving} onClick={finish}>
+          시작하기
+        </Button>
       </BottomAction>
     </main>
   );
