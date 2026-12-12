@@ -248,6 +248,7 @@ export default function OnboardingPage() {
                 key={card.id}
                 label={`코디 ${index + 1}`}
                 imageUrl={card.imageUrl}
+                className="[&_img]:object-contain"
                 selected={selected}
                 disabled={!selected && picks.length >= DIAGNOSIS_MAX}
                 onClick={() => togglePick(card.id)}
@@ -295,6 +296,7 @@ export default function OnboardingPage() {
                     key={card.id}
                     label={`${PURSUIT_STYLES[style]} 코디 ${i + 1}`}
                     imageUrl={card.imageUrl}
+                    className="[&_img]:object-contain"
                   />
                 ))}
             </div>
