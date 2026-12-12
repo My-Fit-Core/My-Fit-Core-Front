@@ -176,7 +176,7 @@ export default function CalendarRecordPage() {
           </p>
           {/* 칩 하나 고르기 (피드 올리기와 같은 7개·같은 줄 모양). 고른 칩을 다시 누르면 풀린다 (Issue #97) */}
           <div
-            role="radiogroup"
+            role="group"
             aria-labelledby="record-weather-label"
             className="flex justify-between gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
@@ -184,8 +184,6 @@ export default function CalendarRecordPage() {
               <WeatherChip
                 key={id}
                 type="pill"
-                role="radio"
-                aria-checked={weather === id}
                 state={weather === id ? 'selected' : 'default'}
                 onClick={() => setWeather((prev) => (prev === id ? null : id))}
               >
@@ -204,7 +202,7 @@ export default function CalendarRecordPage() {
            * 글자 안쪽 여백(10)만큼 바깥으로 빼서 첫 글자를 제목과 맞춘다. 다시 누르면 풀린다 (Issue #97)
            */}
           <div
-            role="radiogroup"
+            role="group"
             aria-labelledby="record-style-label"
             className="-mx-[10px] -my-[10px] flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
@@ -212,8 +210,6 @@ export default function CalendarRecordPage() {
               <StyleTag
                 key={id}
                 type="text"
-                role="radio"
-                aria-checked={style === id}
                 state={style === id ? 'selected' : 'default'}
                 onClick={() => setStyle((prev) => (prev === id ? null : id))}
               >
