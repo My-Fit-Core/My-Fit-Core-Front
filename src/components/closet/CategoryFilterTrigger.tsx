@@ -10,12 +10,13 @@ export type CategoryFilterTriggerProps = {
   onOpen: () => void;
   disabled?: boolean;
   showClosetIcon?: boolean;
-  totalItemCount?: number;
+  totalItemCount?: number | null;
   className?: string;
 };
 
-function getFilterLabel(value: ClothingCategoryFilter, totalItemCount?: number): string {
+function getFilterLabel(value: ClothingCategoryFilter, totalItemCount?: number | null): string {
   if (value.kind === 'all') {
+    if (totalItemCount === null) return '전체 카테고리 (총수 미확인)';
     return totalItemCount === undefined
       ? '전체 카테고리'
       : `전체 카테고리 (총 ${totalItemCount}벌)`;
