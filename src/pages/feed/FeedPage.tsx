@@ -52,6 +52,11 @@ export default function FeedPage() {
   const [notice, setNotice] = useState<string | null>(null);
   /* 서버에 보내는 중인 ♥/📌 (같은 게시물을 연달아 누르면 무시) */
   const pending = useRef(new Set<string>());
+  /*
+   * 지금 받는 중인 다음 묶음. 상태(loadingMore)가 아니라 ref로 들고 있어야
+   * 화면이 다시 그려져도 요청이 취소되지 않는다 (PR #90 리뷰)
+   */
+  const moreRequest = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   /* 스타일 필터는 서버 추구미 ID로 바꿔야 해서 추구미 목록이 필요하다 */
   const { items: aesthetics, error: catalogError, retry: retryCatalog } = useAesthetics();
@@ -69,11 +74,22 @@ export default function FeedPage() {
   /* 스타일 필터를 골랐는데 추구미 목록을 못 받았으면 피드도 받을 수 없다 */
   const catalogFailed = needsCatalog && !catalog && Boolean(catalogError);
 
+  /** 받는 중인 다음 묶음을 취소하고 진행 표시도 내린다 */
+  function cancelMore() {
+    moreRequest.current?.abort();
+    moreRequest.current = null;
+    setLoadingMore(false);
+  }
+
   /** 처음부터 다시 받기 (필터 바꿈·다시 시도) */
   function restart() {
+    cancelMore();
     setFeed({ status: 'loading' });
     setMoreError(false);
   }
+
+  /* 화면을 떠나면 받는 중인 다음 묶음도 취소 */
+  useEffect(() => () => moreRequest.current?.abort(), []);
 
   /* 필터가 바뀌면 처음부터 다시 받는다 (상태는 restart가 먼저 '불러오는 중'으로 바꿔 둔다) */
   useEffect(() => {
@@ -88,8 +104,10 @@ export default function FeedPage() {
         setFeed({
           status: 'error',
           message: '피드를 불러오지 못했어요',
+          /* 첫 묶음이 실패한 상태라 받는 중인 다음 묶음은 없다 (restart 대신 상태만 되돌림) */
           retry: () => {
-            restart();
+            setFeed({ status: 'loading' });
+            setMoreError(false);
             setAttempt((n) => n + 1);
           },
         });
@@ -98,20 +116,34 @@ export default function FeedPage() {
   }, [filter, needsCatalog, catalog, attempt]);
 
   /*
-   * 목록 끝이 보이면 다음 묶음. 받는 사이 필터를 바꿨거나 처음부터 다시 받았으면(이어 받을 위치가 바뀜)
-   * 그 응답은 버린다 (PR #82 리뷰와 같은 문제)
+   * 목록 끝이 보이면 다음 묶음. 관찰(observer)과 요청의 수명을 나눈다:
+   * 관찰은 이어 받을 위치가 바뀔 때마다 새로 하고, 요청은 restart(필터 바꿈·다시 시도)나 화면 이탈 때만 취소한다.
+   * 받는 사이 처음부터 다시 받았으면(이어 받을 위치가 바뀜) 그 응답은 버린다 (PR #82·#90 리뷰)
    */
   const nextCursor = feed.status === 'ready' ? feed.nextCursor : null;
   useEffect(() => {
     const end = endRef.current;
-    if (!end || !nextCursor || loadingMore || moreError) return;
-    const controller = new AbortController();
+    if (!end || !nextCursor || moreError) return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (!entry?.isIntersecting) return;
+      if (!entry?.isIntersecting || moreRequest.current) return;
       observer.disconnect();
+      const controller = new AbortController();
+      moreRequest.current = controller;
+      /*
+       * 응답이 오면: 이 요청이 아직 유효한지(취소됐거나 다른 요청으로 바뀌지 않았는지) 보고,
+       * 유효하면 진행 표시를 내린 뒤 true. 화면을 다시 그리기 전에 ref를 비워야 다음 관찰이 막히지 않는다.
+       * 취소된 요청은 cancelMore가 이미 정리했다
+       */
+      const settle = () => {
+        if (moreRequest.current !== controller || controller.signal.aborted) return false;
+        moreRequest.current = null;
+        setLoadingMore(false);
+        return true;
+      };
       setLoadingMore(true);
       getFeedPosts(filter, { cursor: nextCursor, catalog, signal: controller.signal })
         .then((page) => {
+          if (!settle()) return;
           setFeed((current) =>
             current.status === 'ready' && current.nextCursor === nextCursor
               ? {
@@ -127,19 +159,13 @@ export default function FeedPage() {
           );
         })
         .catch(() => {
-          if (!controller.signal.aborted) setMoreError(true);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoadingMore(false);
+          if (settle()) setMoreError(true);
         });
     });
     observer.observe(end);
-    return () => {
-      observer.disconnect();
-      controller.abort();
-    };
-    /* loadingMore는 받는 동안 다시 관찰하지 않으려고 넣었다. 끝나면 다음 위치로 다시 관찰 */
-  }, [filter, catalog, nextCursor, loadingMore, moreError]);
+    /* 관찰만 멈춘다. 받는 중인 요청은 여기서 취소하지 않는다 */
+    return () => observer.disconnect();
+  }, [filter, catalog, nextCursor, moreError]);
 
   /* 실패 안내는 잠깐 보였다가 사라진다 */
   useEffect(() => {
