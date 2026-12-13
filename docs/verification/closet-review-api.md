@@ -73,9 +73,23 @@ PYTHONDONTWRITEBYTECODE=1 python tests/closet_review_api.py
 
 정적 검증은 `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, `git diff --check`를 사용한다. 빌드에 Vite의 500 kB 청크 크기 경고가 있다.
 
+### STEP 2 동기화 후 검증
+
+`npm ci`, 위 정적 검사, 캐시된 diff 검사와 검수 스위트 39개를 다시 실행했다. #89 의류 상세와 검수 카드, 8대분류·36소분류의 두께 적용 대상도 모바일 Chromium에서 확인했다. 등록 스위트의 첫 실행은 22개 통과 후 데모의 초과 용량 fixture를 Playwright로 전송하다 시간 초과가 발생했다. 같은 20 MiB + 1바이트 파일을 디스크에서 읽도록 바꿔 데모부터 재실행했다.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python tests/closet_registration.py \
+  demo profile consent_cancel consent_accept consent_failure consent_unconfirmed \
+  consent_unknown consent_unknown_accepted consent_unknown_unavailable consent_switch \
+  consent_logout notice notice_retry jpeg webp heic heif photo_prepare_race
+```
+
+재실행 18개가 통과해 등록 시나리오 40개를 모두 확인했다. 검수 스위트 39개도 통과했다. 목록 갱신과 UUID 상세 이동을 검사하는 `--integration`은 #94가 포함된 STEP 4 체크아웃에서 다시 실행한다.
+
 ## #94 목록 통합과 병합 순서
 
 - #102 브랜치는 #95 `66548ac13b9a07bbf04ff33ebe4c7e3681f23729`에서 시작했고, #89 `42977afc3e8706267063bfc33b51ed84e4ccbf6b`를 병합 커밋 `c2e6bb2721396fa0f969e51ce042d82ad6d3a9fa`으로 통합했다. Draft PR의 최초 Base는 `feat/93-closet-analysis-api`다. [#89](https://github.com/My-Fit-Core/My-Fit-Core-Front/pull/89) · [#95](https://github.com/My-Fit-Core/My-Fit-Core-Front/pull/95)
+- STEP 2의 #95 `b0394a8d1941bccd9a7ab1a059867d1930b0af88`을 #104에 병합했다. HEIC/HEIF 변환 후 JPEG 미리보기, 배치 MIME·크기와 Storage PUT 바이트, 같은 `ServerReview`의 초안 조회를 한 흐름에서 검증한다. #94·#103을 포함한 목록·상세 검증은 STEP 4의 별도 로컬 통합에서 수행한다.
 - #94 `e85c6290fe114919d722f96a766bd3a90ecc7deb`를 별도 검증 체크아웃에 통합했다. confirm 성공 후 `/closet` 재마운트가 `GET /garments`를 호출하고 새 행이 실제 garment UUID의 상세 URL을 여는 것을 확인했다. 등록 브랜치에 #94 코드를 병합할 필요 없이 두 변경이 develop에 반영되면 연결된다. #94의 이미지 갱신 리뷰 코멘트와 후속 수정 커밋을 확인했다. #94의 기존 브라우저 회귀 8개와 저장→목록→상세 통합 1개를 통과했다. [#94](https://github.com/My-Fit-Core/My-Fit-Core-Front/pull/94)
 - #89와 #95를 develop에 반영한 뒤 커밋·파일 diff로 중복 반영 여부를 확인하고 최종 Base를 develop으로 조정한다. squash merge로 선행 코드의 SHA가 달라졌으면 내용까지 비교해야 한다. #94와 함께 최종 통합 검수를 진행한다. Stacked 상태에서는 `Refs #102`로 연결한다. develop 대상에서 종료 조건을 충족하면 `Closes #102`로 조정한다.
 
@@ -86,4 +100,4 @@ PYTHONDONTWRITEBYTECODE=1 python tests/closet_review_api.py
 1. 백엔드 팀과 배포 SHA, 8종·36종 마이그레이션, 대상 승인 테스트 계정, 사진과 배치의 소유 범위를 확인한다. `GET /analysis-jobs/{jobId}`의 완료 상태와 `batch_id`, `GET /garment-batches/{batchId}/drafts`의 검수 가능 여부를 그 계정으로 확인한다.
 2. 인증 설정을 사용해 테스트 계정으로 로그인하고 `/closet`의 등록 메뉴에서 승인된 사진으로 분석한다. 이미 완료된 배치는 같은 계정의 살아 있는 등록 세션에서 작업 3의 **분석 상태 확인** 또는 **검수 계속하기**를 사용한다. 기존 세션이 없으면 새로 등록을 진행하거나 별도 시험 환경에서 승인된 배치의 API 계약을 확인한다.
 3. 기존 분류 및 모자 소분류, 적용↔미적용 두께, 제외 항목을 확인하고 저장한다. 개발자 도구에서 PATCH·확정 요청의 상태와 version, 201의 실제 garment UUID를 확인한다. #94가 적용된 옷장에서 새 카드와 같은 UUID의 상세가 열리는지 다시 접속해 확인한다.
-4. 운영에선 AI Worker가 처리하지 못한 `queued` 상태가 보고됐으며 승인된 완료 배치·draft가 제공되지 않았다. 모의 API에서 확인한 검수 경로와 별도로 실제 AI 분석, 서버 draft 조회·수정·저장, 실기기 카메라, 새 분류 배포와 DB migration 적용을 확인해야 한다.
+4. 백엔드 담당자는 BE #48의 AI 결과 형식 호환 수정과 운영 재배포를 보고했다. 멈췄던 `f1a07cd2…` 작업은 새 사진으로 분석을 시작해 검증한다. 운영 AI 분석과 초안 조회·수정·확정, 실기기 카메라와 HEIC 선택은 승인된 시험으로 확인한다. [백엔드 후속 코멘트](https://github.com/My-Fit-Core/My-Fit-Core-Front/pull/95#issuecomment-7650550935)

@@ -5,6 +5,7 @@ import re
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from os import environ
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -499,10 +500,17 @@ def demo_checks(browser):
             (heic_fixture()[:48], "image/heic", "사진을 변환하지 못했어요"),
             (b"<svg/>", "image/svg+xml", "JPG, PNG, WebP"),
             (b"", "image/png", "사진을 읽지 못했어요"),
-            (bytes(20 * 1024 * 1024 + 1), "image/png", "20MB 이하"),
         ]:
             choose(page, data, mime)
             expect(page.get_by_role("alert")).to_contain_text(message, timeout=15000)
+        # Let Chromium read the oversized fixture from disk instead of sending 20 MiB over Playwright.
+        with TemporaryDirectory() as directory:
+            oversized = f"{directory}/oversized.png"
+            with open(oversized, "wb") as file:
+                file.write(PNG)
+                file.truncate(20 * 1024 * 1024 + 1)
+            page.get_by_label("갤러리 사진").set_input_files(oversized)
+            expect(page.get_by_role("alert")).to_contain_text("20MB 이하")
         result = page.evaluate("""async () => {
           const {checkPhoto} = await import('/src/apis/upload.ts');
           const accepted = (type, size) => {
@@ -574,9 +582,14 @@ def check_photo_format(browser, mime):
         else:
             assert media_type == mime and be.photo_bytes == data
         analyze.click()
-        expect(page.get_by_role("heading", name="사진 분석이 끝났어요")).to_be_visible()
+        expect(page.get_by_role("heading", name="1벌의 옷을 찾았어요")).to_be_visible()
+        expect(button(page, "저장하기")).to_be_enabled()
+        assert be.calls["drafts"] == 1
         assert be.calls["batch"] == be.calls["put"] == be.calls["complete"] == be.calls["start"] == 1
-        assert page.evaluate("window.reviewHandoff.jobId") == be.job
+        assert page.evaluate("window.reviewHandoff") == {
+            "mode": "server", "userId": be.user, "batchId": be.batch, "jobId": be.job,
+            "status": "succeeded",
+        }
 
 
 def check_photo_prepare_race(browser):
