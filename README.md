@@ -150,3 +150,11 @@ Commit 메시지는 `type: 작업 내용` 형식을 사용합니다. 예: `feat:
 | 최종 발표 전    | 통합 테스트 및 모바일 실기기 검증 후 `develop` → `main`       |
 
 12월 2일 페이지 구현 완료 시 Mock 데이터 사용 여부와 실제 API 연동 상태를 구분하여 기록합니다. 검증을 통과하지 못한 코드는 `main`에 병합하지 않습니다.
+
+## 팀 테스트 배포
+
+팀원은 변경 사항을 `develop`에 병합한 뒤 [배포 기록](https://github.com/My-Fit-Core/My-Fit-Core-Front/actions/workflows/team-test.yml)을 확인합니다. 배포가 성공하면 [팀 테스트 페이지](https://mafico-demo.vercel.app/)에서 **앱 테스트**를 엽니다.
+
+GitHub Actions는 해당 커밋으로 React 앱을 빌드합니다. 기존 테스트 배포에서 앱 파일을 교체하고 Swagger UI와 AI 모델 테스트를 함께 배포합니다. 공개 로그인 페이지와 JavaScript 파일이 빌드 결과와 일치하는지 확인합니다. 확인에 실패하면 직전 배포로 복구합니다.
+
+배포 담당자는 GitHub 환경 `mafico-team-test`에서 공개 변수 `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`와 비밀값 `MAFICO_TEAM_TEST_DEPLOY_TOKEN`을 관리합니다. 토큰은 Vercel의 같은 이름 프로젝트로 범위를 제한하고 만료 전에 교체합니다. API 경로는 `/api/v1`입니다.

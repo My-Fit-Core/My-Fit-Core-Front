@@ -1,0 +1,46 @@
+name: 팀 테스트 배포
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mafico-team-test
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: mafico-team-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: React 앱 빌드
+        env:
+          VITE_ROUTER_BASE: /
+          VITE_API_BASE_URL: /api/v1
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
+          npm run build -- --base="/team-react/$GITHUB_SHA/"
+      - run: npm install --global vercel@59.14.0
+      - name: 팀 테스트 배포 및 공개 파일 확인
+        env:
+          MAFICO_TEAM_TEST_DEPLOY_TOKEN: ${{ secrets.MAFICO_TEAM_TEST_DEPLOY_TOKEN }}
+        run: |
+          test -n "$MAFICO_TEAM_TEST_DEPLOY_TOKEN" || { echo '::error::팀 테스트 배포 토큰을 등록하세요.'; exit 1; }
+          python .github/scripts/deploy_team_test.py "$GITHUB_SHA"

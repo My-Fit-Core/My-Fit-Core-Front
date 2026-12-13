@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { checkPhoto, PHOTO_TYPES } from '@/apis/upload';
+import { checkPhoto } from '@/apis/upload';
 import galleryImage from '@/assets/images/closet/gallery.svg';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
+import { prepareClosetPhoto } from '@/utils/closetPhoto';
 
 const PHOTO_SOURCES = [
   { label: '촬영하기', source: 'camera' },
@@ -28,6 +29,8 @@ export default function ClosetPhotoPicker({
   const id = useId();
   const [source, setSource] = useState<PhotoSource | null>(null);
   const [error, setError] = useState('');
+  const [isPreparing, setIsPreparing] = useState(false);
+  const selection = useRef(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const sourcesTitle = useRef<HTMLHeadingElement>(null);
   const guideTitle = useRef<HTMLHeadingElement>(null);
@@ -36,6 +39,13 @@ export default function ClosetPhotoPicker({
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
   const isOpen = !inline || source !== null;
+
+  useEffect(
+    () => () => {
+      selection.current += 1;
+    },
+    [],
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -82,20 +92,29 @@ export default function ClosetPhotoPicker({
     setSource(null);
   }
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) {
       onPickerCancel?.();
       return;
     }
+    const current = ++selection.current;
+    setError('');
+    setIsPreparing(true);
+    let prepared: File;
     try {
-      checkPhoto(file);
+      prepared = await prepareClosetPhoto(file);
+      checkPhoto(prepared);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '사진을 확인해 주세요.');
+      if (current === selection.current) {
+        setError(cause instanceof Error ? cause.message : '사진을 다시 선택해 주세요.');
+      }
       return;
+    } finally {
+      if (current === selection.current) setIsPreparing(false);
     }
-    onSelect(file);
+    if (current === selection.current) onSelect(prepared);
   }
 
   const SourcesTitle = inline ? 'h1' : 'h2';
@@ -123,6 +142,7 @@ export default function ClosetPhotoPicker({
               sourceButtons.current[option] = button;
             }}
             type="button"
+            disabled={isPreparing}
             onClick={() => {
               lastSourceRef.current = option;
               setError('');
@@ -142,6 +162,11 @@ export default function ClosetPhotoPicker({
           </button>
         ))}
       </div>
+      {isPreparing && (
+        <p role="status" className="mt-3 text-body2-ko">
+          사진을 준비하고 있어요.
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-3 text-body2-ko text-[#8b3440]">
           {error}
@@ -195,7 +220,7 @@ export default function ClosetPhotoPicker({
           <input
             ref={galleryInput}
             type="file"
-            accept={PHOTO_TYPES.join(',')}
+            accept="image/*"
             aria-label="갤러리 사진"
             hidden
             onChange={handleFileChange}
