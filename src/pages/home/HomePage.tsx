@@ -1,18 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ApiError } from '@/apis/client';
+import { ApiError, createIdempotencyKey } from '@/apis/client';
 import StyleTag from '@/components/common/StyleTag';
 import FolderPicker from '@/components/feed/FolderPicker';
 import RegionSheet from '@/components/home/RegionSheet';
 import TodayCodiCarousel from '@/components/home/TodayCodiCarousel';
 import WeatherBar from '@/components/home/WeatherBar';
+import LoadingNotice from '@/components/stylemixer/LoadingNotice';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import AestheticsStatus from '@/components/mypage/AestheticsStatus';
 import { useAesthetics } from '@/hooks/useAesthetics';
+import { MyProfileContext } from '@/hooks/useMyProfile';
 import {
   REGIONS,
   getTodayRecommendations,
   getTodayWeather,
+  recommendationsFromServer,
+  wearRecommendationToday,
   weatherNeedsLocation,
 } from '@/mocks/home';
 import type { CodiRecommendation, RegionCode, TodayWeather, WeatherLocation } from '@/types/home';
@@ -21,6 +25,9 @@ import { toDateKey } from '@/utils/calendarDate';
 
 /** 직접 고른 날씨 지역을 기억하는 브라우저 저장소 이름 (Issue #83) */
 const REGION_STORAGE_KEY = 'mapiko.weatherRegion';
+
+/** "오늘입기" 실패 안내를 보여 주는 시간 (피드와 같음) */
+const NOTICE_MS = 2500;
 
 type WeatherState =
   | { status: 'loading' }
@@ -91,15 +98,29 @@ export default function HomePage() {
   const code = selectedStyle?.code;
   const recommendationStyle =
     code && Object.hasOwn(PURSUIT_STYLES, code) ? (code as PursuitStyleId) : undefined;
-  /* 스타일별 추천 코디. 한 번 받은 스타일은 다시 받지 않는다 */
+  const userId = useContext(MyProfileContext)?.account.id;
+  /** 추천에 쓰는 위치 = 날씨를 받은 위치 (Issue #108). 모르면 undefined */
+  const [location, setLocation] = useState<WeatherLocation>();
+  /*
+   * 스타일별 추천 코디. 한 번 받은 스타일은 다시 받지 않는다.
+   * 키: 서버는 추구미 id(추구미가 없는 사용자는 'main' = 서버가 메인으로), 데모는 스타일 코드
+   */
   const [recommendations, setRecommendations] = useState<
-    Partial<Record<PursuitStyleId, CodiRecommendation[]>>
+    Record<string, CodiRecommendation[] | 'error'>
   >({});
-  const todayRecommendations = recommendationStyle
-    ? (recommendations[recommendationStyle] ?? null)
+  const recommendationKey = isLoadingAesthetics
+    ? undefined
+    : recommendationsFromServer
+      ? (selectedStyle?.id ?? 'main')
+      : recommendationStyle;
+  const recommendationEntry = recommendationKey
+    ? (recommendations[recommendationKey] ?? null)
     : isLoadingAesthetics
       ? null
       : [];
+  /* "오늘입기" 저장 중 / 잠깐 보이는 안내 */
+  const [wearing, setWearing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +143,7 @@ export default function HomePage() {
         }
         if (!active) return;
         if (!location) {
+          setLocation(undefined);
           setWeatherState({ status: 'need-region' });
           return;
         }
@@ -131,6 +153,7 @@ export default function HomePage() {
         const weather = await getTodayWeather(location);
         if (!active) return;
         setUsingRegion(byRegion);
+        setLocation(location);
         setWeatherState({ status: 'ready', weather });
       } catch (e) {
         if (!active) return;
@@ -140,6 +163,8 @@ export default function HomePage() {
          * 골라 둔 지역이 없으면 지역을 고르게 한다
          */
         const unsupported = e instanceof ApiError && e.code === 'UNSUPPORTED_LOCATION';
+        /* 날씨만 실패한 것이면 추천은 같은 위치로 받는다. 지원 안 되는 위치면 추천도 못 받는다 */
+        setLocation(unsupported ? undefined : location);
         if (unsupported && !byRegion) {
           setPositionUnsupported(true);
           if (!region) setWeatherState({ status: 'need-region' });
@@ -221,21 +246,101 @@ export default function HomePage() {
           ? { onPress: openRegionSheet, pressLabel: '날씨 지역 바꾸기' }
           : {};
 
+  /*
+   * 추천 받기 (Issue #108). 로그인 상태는 위치(날씨와 같은 값)와 계정이 있어야 한다.
+   * 스타일을 바꾸면 받던 요청은 취소하고, 받은 스타일은 다시 받지 않는다
+   */
+  const canRequestRecommendations = !recommendationsFromServer || Boolean(location && userId);
   useEffect(() => {
-    if (!recommendationStyle || recommendations[recommendationStyle]) return;
-    let active = true;
-    getTodayRecommendations(recommendationStyle).then((data) => {
-      if (active) setRecommendations((current) => ({ ...current, [recommendationStyle]: data }));
-    });
-    return () => {
-      active = false;
-    };
-  }, [recommendationStyle, recommendations]);
+    if (!recommendationKey || recommendations[recommendationKey]) return;
+    if (!canRequestRecommendations) return;
+    const key = recommendationKey;
+    const controller = new AbortController();
+    getTodayRecommendations({
+      aestheticId: key === 'main' ? undefined : key,
+      style: recommendationStyle,
+      location,
+      userId,
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (!controller.signal.aborted) setRecommendations((c) => ({ ...c, [key]: data }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRecommendations((c) => ({ ...c, [key]: 'error' }));
+      });
+    return () => controller.abort();
+  }, [
+    recommendationKey,
+    recommendations,
+    canRequestRecommendations,
+    recommendationStyle,
+    location,
+    userId,
+  ]);
 
-  /* 오늘 날짜 캘린더 기록으로 (코디 사진을 미리 채움) */
-  function handleWearToday(codi: CodiRecommendation) {
-    navigate(`/calendar/${toDateKey(new Date())}/edit`, { state: { wearToday: codi } });
+  function retryRecommendations() {
+    if (!recommendationKey) return;
+    const key = recommendationKey;
+    setRecommendations((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   }
+
+  /* 실패 안내는 잠깐 보였다가 사라진다 */
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  /*
+   * 오늘입기 (Issue #108): 로그인 상태면 이 코디를 오늘 기록으로 바로 저장하고 캘린더 오늘 날짜로.
+   * 오늘 기록이 이미 있으면(409) 안내만. 데모 모드는 기록 화면으로 가서 코디 사진을 미리 채운다
+   */
+  async function handleWearToday(codi: CodiRecommendation) {
+    const today = toDateKey(new Date());
+    const { setId } = codi;
+    if (!setId || !userId) {
+      navigate(`/calendar/${today}/edit`, { state: { wearToday: codi } });
+      return;
+    }
+    if (wearing) return;
+    setWearing(true);
+    try {
+      await wearRecommendationToday(
+        { ...codi, setId },
+        { userId, idempotencyKey: createIdempotencyKey() },
+      );
+      navigate(`/calendar/${today}`);
+    } catch (e) {
+      setNotice(
+        e instanceof ApiError && e.status === 409
+          ? '오늘 기록이 이미 있어요'
+          : '오늘 기록에 저장하지 못했어요',
+      );
+    } finally {
+      setWearing(false);
+    }
+  }
+
+  /* 추천 대신 큰 카드에 띄우는 안내 */
+  const recommendationNotice =
+    recommendationsFromServer && !location && weatherState.status === 'need-region'
+      ? {
+          title: '지역을 고르면 코디를 추천해 드려요',
+          caption: '눌러서 지역 고르기',
+          onPress: openRegionSheet,
+        }
+      : recommendationEntry === 'error'
+        ? {
+            title: '추천을 불러오지 못했어요',
+            caption: '눌러서 다시 시도',
+            onPress: retryRecommendations,
+          }
+        : undefined;
 
   /*
    * 나만의 스타일로 추가 스타일링: 폴더 고르기 → 스타일믹서 "코디에 사용할 옷" (추천 코디의 옷을 미리 선택)
@@ -284,11 +389,18 @@ export default function HomePage() {
       <div className="mt-[8px]">
         <TodayCodiCarousel
           key={selectedStyle?.id}
-          recommendations={todayRecommendations}
-          onWearToday={handleWearToday}
+          recommendations={recommendationEntry === 'error' ? null : recommendationEntry}
+          notice={recommendationNotice}
+          onWearToday={(codi) => void handleWearToday(codi)}
           onStyleMore={setStyleMoreCodi}
         />
       </div>
+
+      {wearing ? (
+        <LoadingNotice message="오늘 기록에 저장하고 있어요" />
+      ) : (
+        notice && <LoadingNotice message={notice} />
+      )}
 
       {regionSheetOpen && (
         <RegionSheet

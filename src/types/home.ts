@@ -1,3 +1,5 @@
+import type { ClothingDisplayItem } from '@/types/clothing';
+
 /** 날씨 종류. 공통 Icon의 weather-* 아이콘과 1:1로 대응한다 */
 export type WeatherCondition =
   'sunny' | 'slightly-sunny' | 'partly-cloudy' | 'rainy' | 'snowy' | 'snowy-rainy' | 'cold';
@@ -40,8 +42,15 @@ export type WeatherLocation = { lat: number; lon: number } | { region: RegionCod
 export type CodiItem = { id: string; imageUrl?: string };
 
 export type CodiRecommendation = {
+  /** 코디 하나의 id (서버: outfits[].id) */
   id: string;
+  /** 코디 전체 사진. 데모 예시에만 있다. 서버 추천은 없어서 옷 콜라주로 보여 준다 (Issue #108) */
   imageUrl?: string;
-  /** 이 코디에 쓰인 내 옷장 아이템 (Figma 기준 3개) */
+  /** 이 코디에 쓰인 내 옷장 아이템 (오른쪽 칸은 앞쪽 3개) */
   items: CodiItem[];
+  /** 서버 추천 세트 id. "오늘입기"(accept)에 쓴다. 데모 예시는 없음 */
+  setId?: string;
+  /** 서버 추천: 콜라주에 쓰는 옷 정보(분류 포함)와 옷장에서 삭제된 옷 수 */
+  garments?: ClothingDisplayItem[];
+  missingCount?: number;
 };
