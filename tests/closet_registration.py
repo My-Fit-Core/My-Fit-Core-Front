@@ -3,7 +3,6 @@ import base64
 import json
 from collections import Counter, defaultdict
 from contextlib import contextmanager
-from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -15,7 +14,6 @@ DEMO = "http://localhost:5173"
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAPAAAAFoAQAAAABBbEulAAAAN0lEQVR42u3JQQEAAAQEsKN/ZxpQYPuuJpeO1lprrbXWWmuttdZaa6211lprrbXWWmuttdb67QXq2QPPT0NYSwAAAABJRU5ErkJggg==")
 
 ACCEPTED_AT = "2026-12-12T00:00:00Z"
-HEIC_FILE = Path(__file__).with_name("fixtures") / "closet-photo.heic"
 CONSENT_CASES = ("consent_cancel", "consent_accept", "consent_failure", "consent_unconfirmed",
                  "consent_unknown", "consent_unknown_accepted", "consent_unknown_unavailable",
                  "consent_switch", "consent_logout", "notice", "notice_retry")
@@ -227,6 +225,12 @@ export default function ReviewProbe() {
         yield page
     finally:
         ctx.close()
+
+
+def heic_fixture():
+    from pathlib import Path
+
+    return (Path(__file__).with_name("fixtures") / "closet-photo.heic").read_bytes()
 
 
 def choose(page, data=PNG, mime="image/png", label="갤러리 사진"):
@@ -462,7 +466,7 @@ def demo_checks(browser):
         page.goto(DEMO + "/closet")
         button(page, "옷 등록하기").click()
         for data, mime, message in [
-            (HEIC_FILE.read_bytes()[:48], "image/heic", "사진을 변환하지 못했어요"),
+            (heic_fixture()[:48], "image/heic", "사진을 변환하지 못했어요"),
             (b"<svg/>", "image/svg+xml", "JPG, PNG, WebP"),
             (b"", "image/png", "사진을 읽지 못했어요"),
             (bytes(20 * 1024 * 1024 + 1), "image/png", "20MB 이하"),
@@ -512,7 +516,7 @@ def check_photo_format(browser, mime):
         page.goto(LIVE + "/closet/add")
         heif = mime in ("image/heic", "image/heif")
         if heif:
-            data = HEIC_FILE.read_bytes()
+            data = heic_fixture()
         else:
             # Generate real JPEG/WebP bytes without adding a test dependency.
             encoded = page.evaluate("""type => {
@@ -568,7 +572,7 @@ export function prepareClosetPhoto(file) {
         expect(page.get_by_text("사진을 준비하고 있어요.")).to_be_visible()
         expect(button(page, "촬영하기")).to_be_disabled()
         expect(button(page, "불러오기")).to_be_disabled()
-        choose(page, HEIC_FILE.read_bytes(), "image/heic")
+        choose(page, heic_fixture(), "image/heic")
         page.wait_for_function("window.pendingPhotos.length === 2")
         # The newer HEIC selection wins even if the first PNG finishes afterwards.
         page.evaluate("window.pendingPhotos.pop()()")
