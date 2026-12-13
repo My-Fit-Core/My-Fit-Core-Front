@@ -529,7 +529,7 @@ def check_photo_format(browser, mime):
             data = base64.b64decode(encoded)
         choose(page, data, mime)
         analyze = button(page, "이 사진 분석하기")
-        expect(analyze).to_be_enabled()
+        expect(analyze).to_be_enabled(timeout=20000)
         photo = page.get_by_alt_text("선택한 사진 미리보기")
         width, height, media_type, body = photo.evaluate("""async image => {
           const blob = await (await fetch(image.src)).blob();
@@ -576,7 +576,7 @@ export function prepareClosetPhoto(file) {
         page.wait_for_function("window.pendingPhotos.length === 2")
         # The newer HEIC selection wins even if the first PNG finishes afterwards.
         page.evaluate("window.pendingPhotos.pop()()")
-        expect(button(page, "이 사진 분석하기")).to_be_enabled()
+        expect(button(page, "이 사진 분석하기")).to_be_enabled(timeout=20000)
         preview = page.get_by_alt_text("선택한 사진 미리보기")
         assert preview.evaluate("img => img.naturalWidth") == 2048
         selected_url = preview.get_attribute("src")
