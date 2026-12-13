@@ -31,9 +31,11 @@ type ServerReview = {
 | 서비스 오류             | 401 재인증은 공통 클라이언트를 사용하고, 429·503 및 Retry-After를 안내한다.                                                                                                                                                   |
 | 겹침                    | `GARMENTS_OVERLAP`이면 재촬영을 안내한다. 선택적 `overlap_regions[].bbox`는 원본 기준 0~1의 좌상단·우하단 좌표다. 표시 중인 사진과 같은 크기의 영역에 그린다.                                                                 |
 
+카메라·갤러리에서 HEIC/HEIF를 고르면 `prepareClosetPhoto`가 비율을 유지해 긴 변을 최대 2,048px로 줄이고 JPEG로 변환한다. 준비가 끝난 파일에 `checkPhoto`를 적용한다. 같은 파일의 MIME과 바이트 수를 배치 생성에 보내고 파일 바이트를 Storage에 전송한다.
+
 분석 전 프로필의 AI 이용 고지 동의 시각을 확인한다. 값이 누락되거나 형식이 불확실하면 `GET /me`로 확인한다. 미동의 사용자가 고지 창에서 동의하면 `PATCH /me` 응답의 동의 시각을 확인한 뒤 분석을 시작한다. 분석 생성 또는 재시도에서 `AI_NOTICE_REQUIRED`가 오면 동의 저장 후 같은 배치·작업과 멱등 키를 사용해 재개한다.
 
-공통 계약과 12월 7일 배포 안내의 `d42ad4d` 코드를 대조했다. 8대분류·36소분류와 직접 등록용 선택 필드는 작업 4 및 배포 확인 대상이다. 운영 배포 SHA, Storage와 AI Worker의 현재 상태는 BE·AI 팀 확인이 필요하다. [FE 배포 안내](https://github.com/My-Fit-Core/My-Fit-Core-Front/issues/68) · [고정 OpenAPI](https://github.com/My-Fit-Core/My-fit-core-BE/blob/d42ad4d192a24ff16fc4eb33c27bb30081b9aef4/backend/docs/openapi.yaml) · [겹침 계약](https://github.com/My-Fit-Core/My-fit-core-BE/pull/12) · [통합 시험](https://github.com/My-Fit-Core/My-fit-core-BE/pull/36)
+공통 계약과 12월 7일 배포 안내의 `d42ad4d` 코드를 대조했다. 8대분류·36소분류와 직접 등록용 선택 필드는 작업 4 및 배포 확인 대상이다. 백엔드 담당자는 요청·결과 서명 키 등록과 BE #48 재배포를 보고했다. 이전에 멈춘 `f1a07cd2…` 작업의 운영 재검수는 새 사진으로 시작한다. [백엔드 후속 안내](https://github.com/My-Fit-Core/My-Fit-Core-Front/pull/95#issuecomment-7650550935) [FE 배포 안내](https://github.com/My-Fit-Core/My-Fit-Core-Front/issues/68) · [고정 OpenAPI](https://github.com/My-Fit-Core/My-fit-core-BE/blob/d42ad4d192a24ff16fc4eb33c27bb30081b9aef4/backend/docs/openapi.yaml) · [겹침 계약](https://github.com/My-Fit-Core/My-fit-core-BE/pull/12) · [통합 시험](https://github.com/My-Fit-Core/My-fit-core-BE/pull/36)
 
 ## localhost 검증
 
@@ -57,6 +59,7 @@ python tests/closet_registration.py
 375×812 모바일 Chromium에서 로컬 테스트 세션과 합성 PNG로 검증한다. 모의 API는 각 요청의 경로·method·본문·키, Storage의 Bearer 헤더 부재, 같은 작업의 조회 횟수와 최종 Context를 확인한다. 실행 시 시나리오명을 인자로 전달하면 해당 경우만 재현할 수 있다.
 
 - `/closet`의 옷 등록하기에서 촬영·갤러리, 파일 제한, 미리보기, 취소·재선택, 이전 object URL 해제를 확인한다.
+- `jpeg`·`webp`는 원본 미리보기·업로드를, `heic`·`heif`는 2,400×1,200 합성 HEIF/HEVC 파일을 실제 디코더로 2,048×1,024 JPEG로 변환해 검증한다. 모의 API에서 배치 MIME·파일 크기와 Storage PUT 바이트를 대조한다. `photo_prepare_race`는 준비 완료 순서를 제어해 중복 선택과 화면 이탈 시 오래된 결과가 적용되지 않는지 확인한다.
 - `expired`, `renew_race`, `lost_put`, `lost_complete`, `lost_create`, `lost_job`으로 단계별 복구를 확인한다.
 - `running`, `partial_failed`, `failed`, `last_attempt`, `retry`, `lost_retry`, `accepted_retry`, `cancelled`, `reselect`, `timeout`, `delay`, `switch`로 상태, 동일 job 재조회, 계정 격리, 새 사진의 키 교체를 확인한다.
 - `consent_*`, `notice`, `notice_retry`로 업로드 전 동의, 취소, 확인되지 않은 응답, 실패 후 저장 재시도, 계정 변경, 로그아웃 및 같은 배치·job 재개를 확인한다. `profile`은 닉네임 저장과 SNS 링크 유지를 확인한다.

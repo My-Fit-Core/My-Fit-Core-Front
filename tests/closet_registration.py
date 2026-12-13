@@ -51,6 +51,8 @@ class Backend:
         ) else ACCEPTED_AT
         self.display_name = "기존 닉네임"
         self.patches = []
+        self.photo_type = "image/png"
+        self.photo_bytes = PNG
 
     def profile(self):
         return {
@@ -118,7 +120,8 @@ class Backend:
         n = self.calls[name]
         if name == "put":
             assert "authorization" not in req.headers and req.method == "PUT"
-            assert req.headers["x-test-upload"] == "photo" and req.post_data_buffer == PNG
+            assert req.headers["x-test-upload"] == "photo" and req.post_data_buffer == self.photo_bytes
+            assert req.headers["content-type"] == self.photo_type
         else:
             assert req.headers.get("authorization", "").startswith("Bearer ")
             assert req.method == ("GET" if name in ("poll", "read_batch") else "POST")
@@ -127,7 +130,7 @@ class Backend:
         if name in ("batch", "start", "retry", "complete"):
             self.keys[name].append(req.headers["idempotency-key"])
         upload = {"url": LIVE + "/storage-fixture", "method": "PUT",
-                  "headers": {"Content-Type": "image/png", "x-test-upload": "photo"},
+                  "headers": {"Content-Type": self.photo_type, "x-test-upload": "photo"},
                   "expires_at": "2099-01-01T00:00:00Z"}
         batch = {"id": self.batch, "status": "uploaded" if self.completed else "awaiting_upload"}
 
@@ -136,7 +139,7 @@ class Backend:
                 "error": {"code": code, "message": "시험 오류", "retryable": retryable}})
 
         if name == "batch":
-            assert req.post_data_json == {"content_type": "image/png", "file_size": len(PNG)}
+            assert req.post_data_json == {"content_type": self.photo_type, "file_size": len(self.photo_bytes)}
             if self.scenario == "lost_create" and n == 1:
                 return route.abort()
             return route.fulfill(status=201, json={"batch": batch, "upload": upload})
@@ -217,6 +220,7 @@ def mobile(browser, backend=None, *, width=375, probe=True):
     try:
         page = ctx.new_page()
         page.set_default_timeout(8000)
+        page.set_default_navigation_timeout(20000)
         if backend:
             # Seed the SDK's local test session. Exercise the real AccountGate and auth provider.
             ctx.add_init_script("""(() => {
@@ -245,6 +249,12 @@ export default function ReviewProbe() {
         yield page
     finally:
         ctx.close()
+
+
+def heic_fixture():
+    from pathlib import Path
+
+    return (Path(__file__).with_name("fixtures") / "closet-photo.heic").read_bytes()
 
 
 def choose(page, data=PNG, mime="image/png", label="갤러리 사진"):
@@ -485,9 +495,14 @@ def demo_checks(browser):
     with mobile(browser) as page:
         page.goto(DEMO + "/closet")
         button(page, "옷 등록하기").click()
-        for data, mime, message in [(b"x", "image/heic", "JPG"), (b"", "image/png", "읽지")]:
+        for data, mime, message in [
+            (heic_fixture()[:48], "image/heic", "사진을 변환하지 못했어요"),
+            (b"<svg/>", "image/svg+xml", "JPG, PNG, WebP"),
+            (b"", "image/png", "사진을 읽지 못했어요"),
+            (bytes(20 * 1024 * 1024 + 1), "image/png", "20MB 이하"),
+        ]:
             choose(page, data, mime)
-            expect(page.get_by_role("alert")).to_contain_text(message)
+            expect(page.get_by_role("alert")).to_contain_text(message, timeout=15000)
         result = page.evaluate("""async () => {
           const {checkPhoto} = await import('/src/apis/upload.ts');
           const accepted = (type, size) => {
@@ -498,7 +513,8 @@ def demo_checks(browser):
         }""")
         assert result
         expect(page.get_by_label("카메라 사진")).to_have_attribute("accept", "image/*")
-        expect(page.get_by_label("갤러리 사진")).to_have_attribute("accept", "image/jpeg,image/png,image/webp")
+        expect(page.get_by_label("카메라 사진")).to_have_attribute("capture", "environment")
+        expect(page.get_by_label("갤러리 사진")).to_have_attribute("accept", "image/*")
         choose(page, label="카메라 사진")
         preview = page.get_by_alt_text("선택한 사진 미리보기")
         expect(preview).to_be_visible()
@@ -524,18 +540,115 @@ def demo_checks(browser):
             expect(page.get_by_role("heading", name=title)).to_be_visible()
 
 
+def check_photo_format(browser, mime):
+    be = Backend("photo_format")
+    with mobile(browser, be) as page:
+        page.goto(LIVE + "/closet/add")
+        heif = mime in ("image/heic", "image/heif")
+        if heif:
+            data = heic_fixture()
+        else:
+            # Generate real JPEG/WebP bytes without adding a test dependency.
+            encoded = page.evaluate("""type => {
+              const canvas = document.createElement('canvas');
+              canvas.width = 64;
+              canvas.height = 32;
+              canvas.getContext('2d').fillRect(0, 0, 64, 32);
+              return canvas.toDataURL(type).split(',')[1];
+            }""", mime)
+            data = base64.b64decode(encoded)
+        choose(page, data, mime)
+        analyze = button(page, "이 사진 분석하기")
+        expect(analyze).to_be_enabled(timeout=20000)
+        photo = page.get_by_alt_text("선택한 사진 미리보기")
+        width, height, media_type, body = photo.evaluate("""async image => {
+          const blob = await (await fetch(image.src)).blob();
+          return [image.naturalWidth, image.naturalHeight, blob.type,
+                  Array.from(new Uint8Array(await blob.arrayBuffer()))];
+        }""")
+        assert (width, height) == ((2048, 1024) if heif else (64, 32))
+        be.photo_type, be.photo_bytes = media_type, bytes(body)
+        if heif:
+            assert media_type == "image/jpeg" and be.photo_bytes.startswith(b"\xff\xd8\xff")
+            assert be.photo_bytes != data
+        else:
+            assert media_type == mime and be.photo_bytes == data
+        analyze.click()
+        expect(page.get_by_role("heading", name="사진 분석이 끝났어요")).to_be_visible()
+        assert be.calls["batch"] == be.calls["put"] == be.calls["complete"] == be.calls["start"] == 1
+        assert page.evaluate("window.reviewHandoff.jobId") == be.job
+
+
+def check_photo_prepare_race(browser):
+    with mobile(browser) as page:
+        # Delay the real preparation result to control which selection finishes first.
+        page.route("**/src/utils/closetPhoto.ts", lambda route: route.fulfill(
+            content_type="application/javascript", body="""
+import {prepareClosetPhoto as prepare} from '/src/utils/closetPhoto.ts?original';
+window.pendingPhotos = [];
+export function prepareClosetPhoto(file) {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const result = gate.then(() => prepare(file));
+  window.pendingPhotos.push(() => {
+    release();
+    return result.then(() => undefined);
+  });
+  return result;
+}
+"""))
+        page.goto(DEMO + "/closet/add")
+        choose(page)
+        expect(page.get_by_text("사진을 준비하고 있어요.")).to_be_visible()
+        expect(button(page, "촬영하기")).to_be_disabled()
+        expect(button(page, "불러오기")).to_be_disabled()
+        choose(page, heic_fixture(), "image/heic")
+        page.wait_for_function("window.pendingPhotos.length === 2")
+        # The newer HEIC selection wins even if the first PNG finishes afterwards.
+        page.evaluate("window.pendingPhotos.pop()()")
+        expect(button(page, "이 사진 분석하기")).to_be_enabled(timeout=20000)
+        preview = page.get_by_alt_text("선택한 사진 미리보기")
+        assert preview.evaluate("img => img.naturalWidth") == 2048
+        selected_url = preview.get_attribute("src")
+        page.evaluate("window.pendingPhotos.shift()()")
+        expect(preview).to_have_attribute("src", selected_url)
+
+        page.goto(DEMO + "/closet/add")
+        choose(page)
+        expect(page.get_by_text("사진을 준비하고 있어요.")).to_be_visible()
+        button(page, "뒤로 가기").click()
+        page.wait_for_url("**/closet")
+        created = page.evaluate("""async () => {
+          const calls = [];
+          const createURL = URL.createObjectURL;
+          URL.createObjectURL = file => {
+            calls.push(file);
+            return createURL.call(URL, file);
+          };
+          await window.pendingPhotos.shift()();
+          return calls.length;
+        }""")
+        assert created == 0
+        expect(preview).to_have_count(0)
+
+
 if __name__ == "__main__":
     import sys
     from shutil import which
 
+    formats = {extension: "image/" + extension for extension in ("jpeg", "webp", "heic", "heif")}
     cases = sys.argv[1:] or ["running", "partial_failed", "expired", "lost_put", "lost_complete",
         "renew_race", "accepted_retry", "reselect", "lost_create", "lost_job", "failed", "cancelled", "last_attempt", "retry", "lost_retry",
-        "delay", "timeout", "switch", "401", "429", "503", "overlap", "demo", "profile", *CONSENT_CASES]
+        "delay", "timeout", "switch", "401", "429", "503", "overlap", "demo", "profile", *CONSENT_CASES, *formats, "photo_prepare_race"]
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for case in cases:
             if case == "demo":
                 demo_checks(browser)
+            elif case in formats:
+                check_photo_format(browser, formats[case])
+            elif case == "photo_prepare_race":
+                check_photo_prepare_race(browser)
             elif case == "profile":
                 check_profile_edit(browser)
             elif case in CONSENT_CASES:
