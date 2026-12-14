@@ -16,6 +16,8 @@ export type AccountProfile = {
   display_name: string | null;
   avatar: { url: string; expires_at: string } | null;
   sns_links: SocialLinks;
+  /** 사용자 시간대 (IANA, 예: Asia/Seoul). 홈 추천의 "오늘"을 서버와 같은 기준으로 잡는다 (PR #109 리뷰) */
+  timezone?: string;
 };
 
 export type ProfilePatch = {

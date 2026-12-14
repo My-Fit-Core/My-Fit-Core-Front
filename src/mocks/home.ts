@@ -6,17 +6,26 @@ import sampleCodi5 from '@/assets/images/samples/outfit-05.jpg';
 import sampleCodi6 from '@/assets/images/samples/outfit-06.jpg';
 import sampleCodi7 from '@/assets/images/samples/outfit-07.jpg';
 import sampleCodi8 from '@/assets/images/samples/outfit-08.jpg';
-import { apiRequest } from '@/apis/client';
+import { ApiError, apiRequest, createIdempotencyKey } from '@/apis/client';
+import { getGarment, toClothingDisplayItem } from '@/apis/closet';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
-import type { CodiRecommendation, RegionCode, TodayWeather, WeatherLocation } from '@/types/home';
+import type { ClothingDisplayItem } from '@/types/clothing';
+import type {
+  CodiRecommendation,
+  RegionCode,
+  TodayRecommendations,
+  TodayWeather,
+  WeatherLocation,
+} from '@/types/home';
+import { toDateKey } from '@/utils/calendarDate';
 
 /*
  * 홈 화면 데이터 (UI 개발 전용 Mock)
  * 날씨와 추천 코디는 백엔드에서 받는다. API가 생기면 아래 함수 안쪽만 실제 서버 호출로 바꾼다.
  * 날씨는 연결됨 (Issue #83): 로그인 상태면 서버, 데모 모드(Supabase 값 없음)면 예시 값.
- * 추천 코디는 옷장 연결 후
+ * 추천 코디도 연결됨 (Issue #108): 로그인 상태면 서버 추천, 데모 모드면 예시 코디.
  */
 
 const MOCK_DELAY_MS = 400;
@@ -139,12 +148,255 @@ export async function getTodayWeather(location?: WeatherLocation): Promise<Today
   });
 }
 
+/** 로그인 상태면 추천을 서버에서 받는다 (Issue #108). 데모 모드는 예시 코디 */
+export const recommendationsFromServer = Boolean(auth);
+
+/** 명세 RecommendationSet 중 화면에 쓰는 값 */
+type RecommendationSet = {
+  id: string;
+  status: 'ready' | 'insufficient_wardrobe';
+  outfits: { id: string; garment_ids: string[] }[];
+  expires_at: string;
+  target_date: string;
+};
+
 /**
- * 스타일별 오늘의 추천 코디 3개 (예정 API: GET /recommendations/today?style=casual)
+ * 받은 옷 정보 (사진 주소가 만료되기 전까지 다시 받지 않는다).
+ * null = 옷장에서 삭제된 옷 (404)
+ */
+const garmentCache = new Map<string, { item: ClothingDisplayItem | null; expires: number }>();
+
+/**
+ * 추천에 쓰인 옷 하나 (GET /garments/{id}). 콜라주가 종류별 자리를 정하려면 분류가 필요하다.
+ * 삭제된 옷(404)은 null → 콜라주에 "삭제된 옷" 상자. 그 밖의 실패는 추천 전체를 다시 시도하게 한다
+ */
+async function getRecommendedGarment(id: string, userId: string, signal: AbortSignal) {
+  const cached = garmentCache.get(id);
+  if (cached && cached.expires > Date.now()) return cached.item;
+  try {
+    const garment = await getGarment(id, { userId, signal });
+    const item = toClothingDisplayItem({
+      id: garment.id,
+      ...garment.attributes,
+      image: garment.image,
+    });
+    const expires = garment.image ? Date.parse(garment.image.expires_at) : Infinity;
+    garmentCache.set(id, { item, expires: Number.isFinite(expires) ? expires : Infinity });
+    return item;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      garmentCache.set(id, { item: null, expires: Infinity });
+      return null;
+    }
+    throw e;
+  }
+}
+
+/** 시간대 기준 지금의 날짜·시각 조각. 시간대가 잘못됐으면 기기 시간대로 (PR #109 리뷰) */
+function zonedParts(timeZone: string | undefined, now: Date) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(now);
+    const get = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((part) => part.type === type)?.value ?? '00';
+    return {
+      date: `${get('year')}-${get('month')}-${get('day')}`,
+      seconds: Number(get('hour')) * 3600 + Number(get('minute')) * 60 + Number(get('second')),
+    };
+  } catch {
+    return {
+      date: toDateKey(now),
+      seconds: now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds(),
+    };
+  }
+}
+
+/** 서버 사용자 시간대 기준 오늘 (YYYY-MM-DD) */
+export function zonedToday(timeZone: string | undefined, now = new Date()) {
+  return zonedParts(timeZone, now).date;
+}
+
+/**
+ * 서버 사용자 시간대 기준 다음 자정의 시각(ms). 추천은 이때 새로 받는다.
+ * 서머타임이 바뀌는 날은 하루가 23·25시간이라, 24시간으로 어림한 뒤
+ * 그 시각의 실제 날짜·시각을 보고 날짜가 바뀐 첫 순간으로 맞춘다 (PR #109 리뷰)
+ */
+export function nextZonedMidnight(timeZone: string | undefined, now = new Date()) {
+  const { date: today, seconds } = zonedParts(timeZone, now);
+  const estimate = now.getTime() - now.getMilliseconds() + (86_400 - seconds) * 1000;
+  let at = estimate;
+  for (let i = 0; i < 3; i += 1) {
+    const parts = zonedParts(timeZone, new Date(at));
+    if (parts.date === today) at += (86_400 - parts.seconds) * 1000;
+    else if (parts.seconds > 0) at -= parts.seconds * 1000;
+    else return at;
+  }
+  /* 자정이 없는 날(00시를 건너뛰는 시간대) 등: 날짜가 바뀐 뒤라면 그 시각, 아니면 어림값 */
+  return zonedParts(timeZone, new Date(at)).date !== today ? at : estimate;
+}
+
+/**
+ * 같은 날·같은 추구미 추천을 다시 보여 주려고 기억해 두는 추천 세트 id (Issue #108 협의)
+ * 날짜는 서버 사용자 시간대 기준 (PR #109 리뷰)
+ */
+function recommendationStorageKey(userId: string, aestheticId: string | undefined, today: string) {
+  return `mapiko.recommendation.${userId}.${today}.${aestheticId ?? 'main'}`;
+}
+
+function readStorage(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* 저장소를 못 쓰면 다음에 새로 추천받는다 */
+  }
+}
+
+/** 날씨와 같은 위치를 명세 Location 모양으로 (좌표는 소수 둘째 자리까지) */
+function toLocationBody(location: WeatherLocation) {
+  return 'region' in location
+    ? { region_code: location.region }
+    : { lat: Number(location.lat.toFixed(2)), lon: Number(location.lon.toFixed(2)) };
+}
+
+/** 오늘 받아 둔 추천 세트. 없거나 만료됐거나 날짜가 지났으면 undefined */
+async function getSavedRecommendation(
+  key: string,
+  userId: string,
+  today: string,
+  signal: AbortSignal,
+) {
+  const savedId = readStorage(key);
+  if (!savedId) return undefined;
+  try {
+    const set = await apiRequest<RecommendationSet>(
+      `/recommendations/${encodeURIComponent(savedId)}`,
+      { userId, signal },
+    );
+    /*
+     * 서버 사용자 시간대 기준 오늘의 세트이고 아직 만료 전일 때만 다시 쓴다.
+     * expires_at은 만든 시각 + 24시간이라 자정이 지나도 남아 있을 수 있다 (PR #109 리뷰)
+     */
+    return set.target_date === today && Date.parse(set.expires_at) > Date.now() ? set : undefined;
+  } catch (e) {
+    /* 찾을 수 없으면(지워졌거나 다른 계정) 새로 받는다. 그 밖의 실패는 다시 시도 안내 */
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return undefined;
+    throw e;
+  }
+}
+
+/**
+ * 오늘의 추천 코디 (Issue #108)
+ * 로그인 상태: 같은 날·같은 추구미로 받아 둔 추천이 있으면 GET으로 다시 보여 주고, 없으면 POST로 새로 받는다.
+ * 응답에는 옷 ID만 있어서 옷 사진은 옷마다 GET /garments/{id}로 받는다.
+ * 옷이 2벌 미만(insufficient_wardrobe)이면 빈 배열 → 화면은 옷 등록 안내.
+ * 세트의 expires_at과 사용자 시간대의 다음 자정을 함께 돌려준다:
+ * 화면은 둘 중 빠른 시각이 지나면 새로 받는다 (PR #109 리뷰)
+ */
+export async function getTodayRecommendations(options: {
+  /** 고른 추구미 Chip. 없으면 서버가 메인 추구미로 추천 */
+  aestheticId?: string;
+  /** 데모 예시용 스타일 코드 */
+  style?: PursuitStyleId;
+  location?: WeatherLocation;
+  userId?: string;
+  /** 서버 프로필의 사용자 시간대. 없으면 기기 시간대 */
+  timeZone?: string;
+  /** true면 받아 둔 추천을 쓰지 않고 새로 만든다 (오늘입기가 409로 실패했을 때, PR #109 리뷰) */
+  fresh?: boolean;
+  signal: AbortSignal;
+}): Promise<TodayRecommendations> {
+  const { aestheticId, location, userId, timeZone, fresh, signal } = options;
+  if (!recommendationsFromServer) {
+    return {
+      codis: await getMockRecommendations(options.style),
+      expiresAt: Infinity,
+      dayEndsAt: Infinity,
+    };
+  }
+  if (!location || !userId) throw new Error('추천에 필요한 위치나 계정이 없어요');
+
+  const today = zonedToday(timeZone);
+  const key = recommendationStorageKey(userId, aestheticId, today);
+  let set = fresh ? undefined : await getSavedRecommendation(key, userId, today, signal);
+  if (!set) {
+    set = await apiRequest<RecommendationSet>('/recommendations', {
+      method: 'POST',
+      body: {
+        location: toLocationBody(location),
+        aesthetic_id: aestheticId,
+        requested_count: 3,
+      },
+      idempotencyKey: createIdempotencyKey(),
+      userId,
+      signal,
+    });
+    writeStorage(key, set.id);
+  }
+  const parsedExpiry = Date.parse(set.expires_at);
+  const expiresAt = Number.isFinite(parsedExpiry) ? parsedExpiry : Infinity;
+  const dayEndsAt = nextZonedMidnight(timeZone);
+  if (set.status !== 'ready') return { codis: [], expiresAt, dayEndsAt };
+
+  const { id: setId, target_date: targetDate } = set;
+  const codis = await Promise.all(
+    set.outfits.map(async (outfit) => {
+      const found = await Promise.all(
+        outfit.garment_ids.map((garmentId) => getRecommendedGarment(garmentId, userId, signal)),
+      );
+      const garments = found.filter((item) => item !== null);
+      return {
+        id: outfit.id,
+        setId,
+        targetDate,
+        items: garments.map((item) => ({ id: item.id, imageUrl: item.imageUrl ?? undefined })),
+        garments,
+        missingCount: found.length - garments.length,
+      };
+    }),
+  );
+  return { codis, expiresAt, dayEndsAt };
+}
+
+/**
+ * "오늘입기": 추천 코디를 착장 기록으로 바로 저장 (POST /recommendations/{id}/accept, Issue #108)
+ * 저장 날짜(worn_on)는 세트의 target_date여야 한다 (명세, PR #109 리뷰).
+ * 같은 날 다른 코디도 기록할 수 있고 같은 코디를 다시 저장하면 기존 기록을 돌려준다.
+ * 409 = 추천이 만료됐거나 추천에 쓴 옷이 삭제됨 등 → 화면은 새 추천을 받는다
+ */
+export function wearRecommendationToday(
+  codi: CodiRecommendation & { setId: string; targetDate: string },
+  options: { userId: string; idempotencyKey: string },
+) {
+  return apiRequest(`/recommendations/${encodeURIComponent(codi.setId)}/accept`, {
+    method: 'POST',
+    body: { outfit_id: codi.id, worn_on: codi.targetDate },
+    ...options,
+  });
+}
+
+/**
+ * 데모 모드 예시: 스타일별 추천 코디 3개
  * 코디에 쓰인 옷은 내 옷장 옷(옷장 화면과 같은 Mock)에서 3개씩 돌려 고른다.
  * "추가 스타일링"에서 이 옷들을 미리 선택해 두므로 실제 옷장 옷 ID여야 한다
  */
-export function getTodayRecommendations(style: PursuitStyleId): Promise<CodiRecommendation[]> {
+function getMockRecommendations(style: PursuitStyleId | undefined): Promise<CodiRecommendation[]> {
+  if (!style) return Promise.resolve([]);
   const offset = Object.keys(PURSUIT_STYLES).indexOf(style) * 3;
   const closet = getClosetItems();
   return delay(

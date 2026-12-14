@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type UIEvent } from 'react';
 import CachedIcon from '@/assets/images/home/cached.svg?react';
 import EmoticonIcon from '@/assets/images/home/emoticon.svg?react';
+import OutfitCollage from '@/components/stylemixer/OutfitCollage';
 import type { CodiRecommendation } from '@/types/home';
 
 export type TodayCodiCarouselProps = {
@@ -10,6 +11,8 @@ export type TodayCodiCarouselProps = {
   onWearToday: (codi: CodiRecommendation) => void;
   /** "나만의 스타일로 추가 스타일링": 스타일믹서로 */
   onStyleMore: (codi: CodiRecommendation) => void;
+  /** 추천 대신 큰 카드에 띄우는 안내 (지역 고르기·다시 시도). 누르면 onPress */
+  notice?: { title: string; caption: string; onPress: () => void };
 };
 
 /* 아이템 칸 수 (Figma 72×72 세 칸) */
@@ -20,19 +23,21 @@ const ITEM_SLOT_COUNT = 3;
  * - 큰 카드는 옆으로 스와이프해서 넘긴다. 아래 점으로 몇 번째인지 표시 (Figma에 없음, 추가)
  * - 오른쪽 칸 3개 = 지금 보이는 코디에 쓰인 내 옷장 아이템. 넘길 때마다 바뀐다
  * - 큰 카드를 누르면 진해지고 선택 메뉴(오늘입기 / 추가 스타일링)가 뜬다
- *   사진이 있으면 사진 위에 회색 40% 막 + 회색 테두리 2px로 선택을 표시한다 (Figma에 없음)
+ *   선택 표시는 온보딩 코디 카드와 같은 흰 막 + 짙은 회색 테두리 + 안쪽 번짐 (Figma에 없음, #108)
+ * - 서버 추천(Issue #108)은 코디 전체 사진이 없어 큰 카드에 누끼 콜라주(OutfitCollage, 스타일믹서와 같음)
  */
 export default function TodayCodiCarousel({
   recommendations,
   onWearToday,
   onStyleMore,
+  notice,
 }: TodayCodiCarouselProps) {
   const [index, setIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   /* 메뉴를 여는 큰 카드 영역과 메뉴. 이 둘 바깥(오른쪽 아이템 칸 포함)을 누르면 메뉴를 닫는다 */
   const cardAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const list = recommendations ?? [];
+  const list = notice ? [] : (recommendations ?? []);
   const current = list[index] ?? null;
 
   function handleScroll(event: UIEvent<HTMLDivElement>) {
@@ -72,7 +77,17 @@ export default function TodayCodiCarousel({
           onScroll={handleScroll}
           className="flex h-full snap-x snap-mandatory overflow-x-auto rounded-codi [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {recommendations === null ? (
+          {notice ? (
+            /* 지역 고르기·다시 시도 안내 (날씨 바 안내와 같은 두 줄) */
+            <button
+              type="button"
+              onClick={notice.onPress}
+              className="flex h-full w-full shrink-0 flex-col items-center justify-center gap-[8px] rounded-codi bg-gray/20 px-[16px] text-center"
+            >
+              <span className="text-body2-ko text-black">{notice.title}</span>
+              <span className="text-caption-ko text-black/60">{notice.caption}</span>
+            </button>
+          ) : recommendations === null ? (
             <div
               aria-label="추천 코디 불러오는 중"
               className="h-full w-full shrink-0 rounded-codi bg-gray/20"
@@ -91,17 +106,35 @@ export default function TodayCodiCarousel({
                 aria-expanded={menuOpen && i === index}
                 onClick={() => setMenuOpen((open) => !open)}
                 className={`relative h-full w-full shrink-0 snap-center overflow-hidden rounded-codi ${
-                  menuOpen && i === index ? 'bg-gray/30' : 'bg-gray/20'
+                  /* 콜라주는 자기 배경(gray/12, 스타일믹서와 같음)을 쓴다 */
+                  !codi.imageUrl && codi.garments
+                    ? ''
+                    : menuOpen && i === index
+                      ? 'bg-gray/30'
+                      : 'bg-gray/20'
                 }`}
               >
-                {codi.imageUrl && (
+                {codi.imageUrl ? (
                   <img src={codi.imageUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  codi.garments && (
+                    /* 서버 추천은 코디 전체 사진이 없어 스타일믹서와 같은 누끼 콜라주로 (Issue #108) */
+                    <OutfitCollage
+                      garments={codi.garments}
+                      missingCount={codi.missingCount}
+                      className="h-full"
+                    />
+                  )
                 )}
-                {/* 선택됨: 사진 위에 회색 반투명 막 + 회색 테두리 (사진이 배경을 덮어도 보이게) */}
-                {menuOpen && i === index && codi.imageUrl && (
+                {/*
+                  선택됨: 온보딩 코디 카드(AICodiCard)와 같은 효과 (Issue #108, 사용자 결정)
+                  흰색 50% + 짙은 회색 테두리 2px + 안쪽 번짐. 카드가 온보딩(91×140)보다 약 2.7배 커서
+                  번짐도 같은 비율로 키웠다 (24px 9px → 64px 24px) — 같은 효과로 보이게
+                */}
+                {menuOpen && i === index && (codi.imageUrl || codi.garments) && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-codi border-2 border-gray bg-gray/40"
+                    className="absolute inset-0 rounded-codi border-2 border-black/40 bg-white/50 inset-shadow-[0_0_64px_24px_rgb(0_0_0/0.3)]"
                   />
                 )}
               </button>
