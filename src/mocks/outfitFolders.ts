@@ -17,7 +17,7 @@ import type {
  * 함수 이름·요청·응답 모양은 백엔드 명세(Folders · saved-outfits, 운영 d42ad4d)를 따른다.
  * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #79): 폴더 목록·하나 보기·만들기·대표 사진·항목
  * - 데모 모드(Supabase 값 없음)는 아래 Mock(메모리 저장소, 새로고침하면 초기화)
- * - 코디 저장(createSavedOutfit)·피드 게시물 넣기/빼기는 아직 Mock: 옷장·피드 API 연결 때 바꾼다
+ * - 코디 저장(createSavedOutfit)도 서버로 보낸다 (Issue #112)
  */
 
 const MOCK_DELAY_MS = 300;
@@ -64,7 +64,7 @@ function outfit(
     type: 'saved_outfit',
     saved_outfit: {
       id,
-      title: autoOutfitTitle(garmentIds),
+      title: autoOutfitTitle(findMyGarment(garmentIds[0] ?? '')?.name, garmentIds.length),
       note: null,
       garment_ids: garmentIds,
       source_recommendation_id: null,
@@ -176,10 +176,13 @@ function findFolder(folderId: string): FolderRecord {
   return folder;
 }
 
-/** 코디 제목 자동 만들기 (Figma에 입력칸이 없음). 예: "스트라이프 셔츠 외 1" */
-export function autoOutfitTitle(garmentIds: string[]): string {
-  const first = findMyGarment(garmentIds[0] ?? '')?.name ?? '내 코디';
-  const title = garmentIds.length > 1 ? `${first} 외 ${garmentIds.length - 1}` : first;
+/**
+ * 코디 제목 자동 만들기 (Figma에 입력칸이 없음). 예: "스트라이프 셔츠 외 1"
+ * firstName = 고른 첫 옷의 이름, count = 고른 옷 개수. 서버가 제목 없이 받게 되면(BE PR #40) 빼도 된다
+ */
+export function autoOutfitTitle(firstName: string | undefined, count: number): string {
+  const first = firstName?.trim() || '내 코디';
+  const title = count > 1 ? `${first} 외 ${count - 1}` : first;
   return title.slice(0, 100);
 }
 
@@ -355,14 +358,33 @@ export async function getFolderEntries(
 }
 
 /**
- * 코디 저장을 쓸 수 있는지. 코디는 서버 옷장의 옷 ID로 만들어야 해서, 옷장 API 연결 전에는
- * 로그인 상태(서버 폴더)에서 저장할 수 없다 → 코디 추가 화면이 안내를 보여 준다 (Issue #79)
- * 옷장 연결 후 createSavedOutfit을 서버로 바꾸면서 이 값을 없앤다
+ * 따라입기 코디를 저장할 수 있는지. 따라입기는 찾은 옷이 아직 예시 옷장 옷이라(POST /mimic-jobs 연결 전)
+ * 로그인 상태에서는 저장하지 않고 안내만 보여 준다 (Issue #79). 따라입기 연결 때 없앤다
  */
 export const canSaveOutfits = !auth;
 
-/** POST /api/v1/saved-outfits: 옷장 옷으로 코디를 만들고 folder_ids 폴더에 함께 넣는다 */
-export function createSavedOutfit(body: SavedOutfitCreate): Promise<SavedOutfit> {
+/**
+ * POST /api/v1/saved-outfits: 옷장 옷으로 코디를 만들고 folder_ids 폴더에 함께 넣는다 (Issue #112)
+ * idempotencyKey: 저장 버튼을 처음 누를 때 하나 만들고, 실패해서 같은 옷으로 다시 보낼 때는 같은 키 (명세 필수)
+ */
+export async function createSavedOutfit(
+  body: SavedOutfitCreate,
+  idempotencyKey: string,
+): Promise<SavedOutfit> {
+  if (auth) {
+    const saved = await apiRequest<SavedOutfit>('/saved-outfits', {
+      method: 'POST',
+      body: { ...body, title: body.title.trim().slice(0, 100) },
+      idempotencyKey,
+    });
+    /* 폴더의 개수·대표 사진·항목이 바뀌었다 → 다음에 폴더 화면에 들어가면 새로 받는다 */
+    forgetFolderCaches();
+    return saved;
+  }
+  return createMockSavedOutfit(body);
+}
+
+function createMockSavedOutfit(body: SavedOutfitCreate): Promise<SavedOutfit> {
   const garmentIds = [...new Set(body.garment_ids)];
   if (garmentIds.length < 1 || garmentIds.length > MAX_GARMENTS) {
     return Promise.reject(new Error(`옷은 1~${MAX_GARMENTS}개 고를 수 있어요`));

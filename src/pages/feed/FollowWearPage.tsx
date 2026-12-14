@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { createIdempotencyKey } from '@/apis/client';
 import ArchiveStackIcon from '@/assets/images/feed/archive-stack.svg?react';
 import matchingMascot from '@/assets/images/feed/matching-mascot.png';
 import FolderPicker from '@/components/feed/FolderPicker';
@@ -9,6 +10,7 @@ import { requestFollowWear } from '@/mocks/feed';
 import { autoOutfitTitle, canSaveOutfits, createSavedOutfit } from '@/mocks/outfitFolders';
 import type { FollowWearResult } from '@/types/feed';
 import type { OutfitFolder } from '@/types/stylemixer';
+import { findMyGarment } from '@/utils/folderEntry';
 
 /**
  * 내 옷장으로 따라입기 (Issue #46, Figma 646:4245 · 648:4351 · 647:4297 · 648:4379)
@@ -101,11 +103,14 @@ export default function FollowWearPage() {
   async function handlePickFolder(folder: OutfitFolder) {
     setPicking(false);
     const garmentIds = found.items.map((item) => item.id);
-    await createSavedOutfit({
-      title: autoOutfitTitle(garmentIds),
-      garment_ids: garmentIds,
-      folder_ids: [folder.id],
-    });
+    await createSavedOutfit(
+      {
+        title: autoOutfitTitle(findMyGarment(garmentIds[0] ?? '')?.name, garmentIds.length),
+        garment_ids: garmentIds,
+        folder_ids: [folder.id],
+      },
+      createIdempotencyKey(),
+    );
     setSaved(true);
   }
 
