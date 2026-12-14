@@ -110,13 +110,14 @@ function loadAesthetics() {
 const isStyleId = (code: string): code is PursuitStyleId => code in PURSUIT_STYLES;
 
 /**
- * 마지막으로 받은 서버 기록 (ID별). 고칠 때 바뀐 값만 보내려고 둔다.
- * 화면에 없는 추구미(새로 생긴 7종 밖)는 화면에서 "안 고름"으로 보이므로, 그대로 보내면 지워지기 때문
+ * 수정 화면을 열 때 받은 서버 기록 (ID별) = 편집 기준. 고칠 때 바뀐 값 비교와 expected_version에 쓴다.
+ * 화면에 없는 추구미(새로 생긴 7종 밖)는 화면에서 "안 고름"으로 보이므로, 그대로 보내면 지워지기 때문.
+ * 월·일 목록 응답으로는 바꾸지 않는다: 늦게 온 목록이 새 버전을 넣으면 폼의 옛 값이
+ * 새 버전으로 저장돼 다른 곳의 수정을 덮어쓰기 때문 (PR #111 리뷰)
  */
-const serverRecords = new Map<string, Ootd>();
+const editBases = new Map<string, Ootd>();
 
 function toRecord(ootd: Ootd, aesthetics: Aesthetic[]): CalendarRecord {
-  serverRecords.set(ootd.id, ootd);
   const code = aesthetics.find(({ id }) => id === ootd.aesthetic_id)?.code;
   const record: CalendarRecord = {
     id: ootd.id,
@@ -141,8 +142,24 @@ async function listServerRecords(from: DateKey, to: DateKey) {
 /** 서버가 받지 않는 새 기록 (POST /ootd는 옷 ID 필수, FE #86 6번 답 대기) */
 export const canCreateRecords = !auth;
 
+/**
+ * 바뀐 값만 보내고, 그 사이 다른 곳(다른 탭·기기)에서 고쳐 버전이 바뀌었으면
+ * 최신 기록을 다시 받아 그 버전으로 **한 번 더** 보낸다. 이 화면에서 바꾸지 않은 값은 보내지 않으므로
+ * 다른 곳의 수정이 그대로 남고, 같은 값을 양쪽에서 바꿨으면 나중에 저장한 이쪽 값이 남는다 (사용자 결정, PR #111 리뷰).
+ * 다시 보낸 요청도 충돌하면(그 사이 또 바뀜) 안내로 넘긴다
+ */
+async function patchWithMerge(id: string, body: OotdPatch) {
+  try {
+    return await patchOotd(id, body);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'VERSION_CONFLICT') throw error;
+    const latest = await getOotd(id);
+    return patchOotd(id, { ...body, expected_version: latest.version });
+  }
+}
+
 async function saveServerRecord(input: CalendarRecordInput) {
-  const original = input.id ? serverRecords.get(input.id) : undefined;
+  const original = input.id ? editBases.get(input.id) : undefined;
   if (!input.id || !original) throw Error('옷장이 연결되면 기록할 수 있어요');
   const aesthetics = await loadAesthetics();
   const originalCode = aesthetics.find(({ id }) => id === original.aesthetic_id)?.code;
@@ -163,7 +180,9 @@ async function saveServerRecord(input: CalendarRecordInput) {
     body.photo_upload_id = await uploadMedia('ootd_photo', input.photo.file, input.photo.task);
 
   /* 바뀐 값이 없으면 보내지 않는다 (명세: 최소 2개 값) */
-  const ootd = Object.keys(body).length > 1 ? await patchOotd(input.id, body) : original;
+  const ootd = Object.keys(body).length > 1 ? await patchWithMerge(input.id, body) : original;
+  /* 저장한 결과가 다음 편집의 기준 */
+  editBases.set(ootd.id, ootd);
   return toRecord(ootd, aesthetics);
 }
 
@@ -200,11 +219,15 @@ export function getDayRecords(date: DateKey): Promise<CalendarRecord[]> {
   return delay([...records.values()].filter((record) => record.date === date).sort(byCreatedAt));
 }
 
-/** 기록 한 건. 없으면 null (서버: GET /ootd/{id}) */
+/**
+ * 기록 한 건 (수정 화면). 없으면 null (서버: GET /ootd/{id})
+ * 서버 기록은 이때 받은 값과 버전을 편집 기준으로 둔다 (PR #111 리뷰)
+ */
 export async function getRecord(id: string): Promise<CalendarRecord | null> {
   if (auth) {
     try {
       const [ootd, aesthetics] = await Promise.all([getOotd(id), loadAesthetics()]);
+      editBases.set(ootd.id, ootd);
       return toRecord(ootd, aesthetics);
     } catch (error) {
       /* 없는 기록·잘못된 ID는 "찾을 수 없음"으로 */
@@ -238,7 +261,7 @@ export function saveRecord(input: CalendarRecordInput): Promise<CalendarRecord> 
 export async function deleteRecord(id: string, idempotencyKey: string): Promise<void> {
   if (auth) {
     await deleteOotd(id, idempotencyKey);
-    serverRecords.delete(id);
+    editBases.delete(id);
     return;
   }
   records.delete(id);
