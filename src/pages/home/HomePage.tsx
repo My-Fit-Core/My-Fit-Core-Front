@@ -113,7 +113,10 @@ export default function HomePage() {
   const code = selectedStyle?.code;
   const recommendationStyle =
     code && Object.hasOwn(PURSUIT_STYLES, code) ? (code as PursuitStyleId) : undefined;
-  const userId = useContext(MyProfileContext)?.account.id;
+  const account = useContext(MyProfileContext)?.account;
+  const userId = account?.id;
+  /* 추천의 "오늘"과 자정 갱신은 서버 프로필 시간대 기준 (PR #109 리뷰) */
+  const timeZone = account?.timezone;
   /** 추천에 쓰는 위치 = 날씨를 받은 위치 (Issue #108). 모르면 undefined */
   const [location, setLocation] = useState<WeatherLocation>();
   /*
@@ -287,6 +290,7 @@ export default function HomePage() {
       style: recommendationStyle,
       location,
       userId,
+      timeZone,
       fresh: freshKeys.current.has(key),
       signal: controller.signal,
     })
@@ -307,10 +311,11 @@ export default function HomePage() {
     recommendationStyle,
     location,
     userId,
+    timeZone,
   ]);
 
   /*
-   * 받은 추천이 만료되면 지운다 → 보고 있는 스타일은 위 효과가 바로 새로 받고,
+   * 받은 추천이 만료되면(만료 시각 또는 사용자 시간대 자정) 지운다 → 보고 있는 스타일은 위 효과가 바로 새로 받고,
    * 다른 스타일은 그 칩을 다시 누를 때 새로 받는다 (홈을 열어 둔 채여도, PR #109 리뷰)
    */
   useEffect(() => {
