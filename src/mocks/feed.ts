@@ -7,6 +7,7 @@ import samplePost6 from '@/assets/images/samples/outfit-14.jpg';
 import samplePost7 from '@/assets/images/samples/outfit-15.jpg';
 import samplePost8 from '@/assets/images/samples/outfit-16.jpg';
 import type { Aesthetic } from '@/apis/aesthetics';
+import { ApiError } from '@/apis/client';
 import {
   fromServerWeatherTag,
   getFeedPage,
@@ -15,6 +16,7 @@ import {
   unsaveFeedPost,
   type FeedPostResponse,
 } from '@/apis/feedPosts';
+import { createMimicJob, getMimicJob } from '@/apis/mimic';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
@@ -26,6 +28,7 @@ import type {
   FollowWearResult,
   NewFeedPost,
 } from '@/types/feed';
+import { loadMyGarment } from '@/utils/folderEntry';
 
 /*
  * 소셜 피드
@@ -211,11 +214,87 @@ export async function setPostSaved(post: FeedPost, saved: boolean): Promise<Feed
   return delay({ ...post, saved });
 }
 
+/** 따라입기 실패 종류: 게시물 없음(404) · 옛 게시물이라 못 함(409 MIMIC_CONFLICT) · 그 밖의 실패 */
+export class FollowWearError extends Error {
+  readonly kind: 'missing' | 'unsupported' | 'failed';
+
+  constructor(kind: FollowWearError['kind']) {
+    super(kind);
+    this.name = 'FollowWearError';
+    this.kind = kind;
+  }
+}
+
+/* 처리 중(queued·running)이면 1초마다 다시 확인, 20초가 넘으면 실패로 */
+const MIMIC_POLL_MS = 1000;
+const MIMIC_POLL_LIMIT_MS = 20_000;
+
+function waitFor(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
+
+async function requestServerFollowWear(
+  postId: string,
+  options: FollowWearOptions,
+): Promise<FollowWearResult> {
+  const { userId, signal, idempotencyKey } = options;
+  try {
+    let job = await createMimicJob(postId, idempotencyKey, signal);
+    const started = Date.now();
+    while (job.status === 'queued' || job.status === 'running') {
+      if (Date.now() - started > MIMIC_POLL_LIMIT_MS) throw new FollowWearError('failed');
+      await waitFor(MIMIC_POLL_MS, signal);
+      job = await getMimicJob(job.id, signal);
+    }
+    if (job.status === 'failed') throw new FollowWearError('failed');
+
+    /* 찾은 내 옷만 (같은 옷은 한 번). 하나도 없으면 못 찾음 화면 */
+    const garmentIds = [...new Set(job.matches.flatMap(({ garment_id: id }) => (id ? [id] : [])))];
+    if (job.status === 'no_match' || garmentIds.length === 0) return { status: 'not-found' };
+
+    /* 사진·이름은 GET /garments/{id} (폴더 코디 그림과 같은 기억). 그 사이 삭제된 옷은 뺀다 */
+    const garments = await Promise.all(garmentIds.map((id) => loadMyGarment(id, userId, signal)));
+    const items = garments.flatMap((item) =>
+      item ? [{ id: item.id, imageUrl: item.imageUrl ?? undefined, name: item.name }] : [],
+    );
+    if (items.length === 0) return { status: 'not-found' };
+    return { status: 'found', items, jobId: job.id };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 404) throw new FollowWearError('missing');
+      if (error.status === 409 && error.code === 'MIMIC_CONFLICT') {
+        throw new FollowWearError('unsupported');
+      }
+    }
+    throw error;
+  }
+}
+
+type FollowWearOptions = { userId: string; signal: AbortSignal; idempotencyKey: string };
+
 /**
- * 내 옷장으로 따라입기 (예정 API: POST /feed/posts/{postId}/follow-wear)
- * Mock: 아이템이 3개 이상인 게시물은 내 옷장 앞의 옷 3개를 찾음, 아니면(옷장이 비어도) 못 찾음
+ * 내 옷장으로 따라입기
+ * - 로그인 상태: POST /mimic-jobs (Issue #120). 처리 중이면 GET /mimic-jobs/{id}로 다시 확인
+ * - 데모 모드(Mock): 아이템이 3개 이상인 게시물은 내 옷장 앞의 옷 3개를 찾음, 아니면(옷장이 비어도) 못 찾음
  */
-export function requestFollowWear(id: string): Promise<FollowWearResult> {
+export function requestFollowWear(
+  id: string,
+  options?: FollowWearOptions,
+): Promise<FollowWearResult> {
+  if (auth) {
+    if (!options) return Promise.reject(new FollowWearError('failed'));
+    return requestServerFollowWear(id, options);
+  }
   const post = posts.find((p) => p.id === id);
   /* 없는 게시물은 거절된 Promise로 돌려줘서 화면의 .catch()에서 처리한다 (PR #47 리뷰) */
   if (!post) return Promise.reject(new Error(`게시물을 찾을 수 없어요: ${id}`));

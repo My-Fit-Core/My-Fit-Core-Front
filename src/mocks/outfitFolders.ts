@@ -358,12 +358,6 @@ export async function getFolderEntries(
 }
 
 /**
- * 따라입기 코디를 저장할 수 있는지. 따라입기는 찾은 옷이 아직 예시 옷장 옷이라(POST /mimic-jobs 연결 전)
- * 로그인 상태에서는 저장하지 않고 안내만 보여 준다 (Issue #79). 따라입기 연결 때 없앤다
- */
-export const canSaveOutfits = !auth;
-
-/**
  * POST /api/v1/saved-outfits: 옷장 옷으로 코디를 만들고 folder_ids 폴더에 함께 넣는다 (Issue #112)
  * idempotencyKey: 저장 버튼을 처음 누를 때 하나 만들고, 실패해서 같은 옷으로 다시 보낼 때는 같은 키 (명세 필수)
  */

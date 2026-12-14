@@ -40,6 +40,11 @@ export function outfitParts(outfit: SavedOutfit): OutfitParts {
 const garmentCache = new Map<string, { item: ClothingDisplayItem | null; expires: number }>();
 const garmentRequests = new Map<string, Promise<ClothingDisplayItem | null>>();
 
+/** 내 옷 하나 (로그인 상태, 기억 사용). null = 옷장에서 삭제된 옷. 따라입기 찾음 화면도 쓴다 (Issue #120) */
+export function loadMyGarment(id: string, userId: string, signal: AbortSignal) {
+  return loadGarment(id, userId, signal);
+}
+
 function loadGarment(id: string, userId: string, signal: AbortSignal) {
   const key = `${userId}:${id}`;
   const cached = garmentCache.get(key);
