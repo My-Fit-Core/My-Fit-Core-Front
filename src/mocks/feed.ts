@@ -139,8 +139,8 @@ export function feedNeedsCatalog(filter: FeedFilter): boolean {
 
 /**
  * 피드 한 묶음 (GET /feed, cursor로 이어 받기)
- * 서버는 날씨 1개·스타일 1개만 거를 수 있다 (#86 3번). 2개 이상 고른 줄은 보내지 않고 받은 묶음을 화면에서 거른다
- * → 한 묶음에 보이는 게시물이 적거나 0개일 수 있다 (화면이 이어서 더 받는다)
+ * 고른 값은 줄마다 쉼표로 묶어 보낸다 (같은 줄은 하나라도, 두 줄은 둘 다, #86 4번·Issue #125).
+ * 받은 묶음을 화면 규칙으로 한 번 더 거른다 (안전장치)
  */
 export async function getFeedPosts(
   filter: FeedFilter,
@@ -152,16 +152,16 @@ export async function getFeedPosts(
   }
 
   const catalog = options.catalog ?? [];
-  let aestheticId: string | undefined;
-  if (filter.styles.length === 1) {
-    aestheticId = catalog.find(({ code }) => code === filter.styles[0])?.id;
-    /* 서버 목록에 없는 스타일이면 맞는 게시물이 없다 */
-    if (!aestheticId) return { items: [], nextCursor: null };
-  }
+  const aestheticIds = filter.styles.flatMap((style) => {
+    const id = catalog.find(({ code }) => code === style)?.id;
+    return id ? [id] : [];
+  });
+  /* 고른 스타일이 모두 서버 목록에 없으면 맞는 게시물이 없다 */
+  if (filter.styles.length > 0 && aestheticIds.length === 0) return { items: [], nextCursor: null };
   const page = await getFeedPage({
     cursor: options.cursor,
-    weatherTag: filter.weathers.length === 1 ? toServerWeatherTag(filter.weathers[0]) : undefined,
-    aestheticId,
+    weatherTags: filter.weathers.map(toServerWeatherTag),
+    aestheticIds,
     signal: options.signal,
   });
   return {

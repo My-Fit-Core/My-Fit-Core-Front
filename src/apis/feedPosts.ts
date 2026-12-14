@@ -43,8 +43,10 @@ export function getFeedPost(postId: string, signal: AbortSignal) {
 export function getFeedPage(
   options: {
     cursor?: string;
-    weatherTag?: ServerWeatherTag;
-    aestheticId?: string;
+    /** 고른 날씨 (여러 개면 쉼표로 묶어 보낸다, 하나라도 맞으면) */
+    weatherTags?: ServerWeatherTag[];
+    /** 고른 추구미 id (여러 개면 쉼표로 묶어 보낸다, 하나라도 맞으면) */
+    aestheticIds?: string[];
     signal?: AbortSignal;
   } = {},
 ) {
@@ -52,8 +54,8 @@ export function getFeedPage(
     query: {
       cursor: options.cursor,
       limit: 20,
-      weather_tag: options.weatherTag,
-      aesthetic_id: options.aestheticId,
+      weather_tag: options.weatherTags?.length ? options.weatherTags.join(',') : undefined,
+      aesthetic_id: options.aestheticIds?.length ? options.aestheticIds.join(',') : undefined,
     },
     signal: options.signal,
   });
