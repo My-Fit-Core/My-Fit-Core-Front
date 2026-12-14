@@ -31,7 +31,9 @@ const WEATHER_GRADIENT =
 /**
  * 날씨 바 (Figma 649:6207). 190×60, 테두리 2px gray/10, 모서리 5
  * Figma와 다른 점: 온도 옆에 체감온도를 caption-ko로 추가.
- * 지역으로 본 날씨는 둘째 줄 앞에 "서울 · ", 날씨 대신 안내 두 줄(notice), 누를 수 있는 바(onPress) (Issue #83)
+ * 지역 이름은 보여 주지 않는다: 바를 누르면 지역 창에서 고른 지역이 선택 상태로 보인다 (Issue #114, 사용자 결정).
+ * 그래서 Figma 190 폭에 가장 긴 문구("눈비가 와요, 우산을 챙기세요"·"날씨를 불러오지 못했어요")까지 다 들어간다
+ * 날씨 대신 안내 두 줄(notice), 누를 수 있는 바(onPress) (Issue #83)
  */
 export default function WeatherBar({
   weather,
@@ -62,10 +64,7 @@ export default function WeatherBar({
             <span className="text-caption-ko">체감 {weather.feelsLike}°C</span>
           )}
         </div>
-        <p className="truncate text-caption-ko">
-          {weather.regionName && `${weather.regionName} · `}
-          {weather.description}
-        </p>
+        <p className="truncate text-caption-ko">{weather.description}</p>
       </>
     )
   );
