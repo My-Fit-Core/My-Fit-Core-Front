@@ -234,22 +234,40 @@ def expect_no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def detail_screen(page):
+    # The URL can change before React replaces the list and the detail GET completes.
+    heading = page.get_by_role("heading", name="의류 상세 정보", exact=True)
+    screen = page.get_by_role("main").filter(has=heading)
+    expect(screen).to_be_visible()
+    return screen
+
+
 def verify_detail_and_edit(page, url):
     f = Wardrobe(page, url)
     path = "/closet?category=top&subcategory=shirt"
+    detail_url = url + "/closet/" + FIRST
     f.open(path)
     expect(cards(page)).to_have_count(1)
-    label(page, "서버 셔츠 상세 보기").click()
-    expect(page).to_have_url(url + "/closet/" + FIRST)
+    f.get_plan[ACCOUNT_A, FIRST].append("hold")
+    with page.expect_request(
+        lambda req: req.method == "GET" and req.url == url + "/fixture-api/garments/" + FIRST
+    ):
+        label(page, "서버 셔츠 상세 보기").click()
+        expect(page).to_have_url(detail_url)
+    expect(page.get_by_role("main").get_by_text("의류 정보를 불러오는 중이에요.")).to_be_visible()
+    f.held_read.fulfill(json=f.records[ACCOUNT_A][FIRST])
+
+    detail = detail_screen(page)
+    info = detail.locator("dl")
     for value in ("서버 셔츠", "상의 > 셔츠", "두꺼움", "봄 메모"):
-        expect(page.get_by_text(value, exact=True)).to_be_visible()
-    expect(page.get_by_role("img", name="누끼 이미지")).to_be_visible()
-    expect(page.get_by_role("img", name="원본 사진")).to_have_count(0)
-    expect(page.get_by_text("색상", exact=True)).to_have_count(0)
+        expect(info.get_by_text(value, exact=True)).to_be_visible()
+    expect(detail.get_by_role("img", name="누끼 이미지")).to_be_visible()
+    expect(detail.get_by_role("img", name="원본 사진")).to_have_count(0)
+    expect(detail.get_by_text("색상", exact=True)).to_have_count(0)
     assert "/image/original" not in f.image_requests
     expect_no_overflow(page)
 
-    label(page, "수정하기").click()
+    label(detail, "수정하기").click()
     expect(name_field(page)).to_have_value("서버 셔츠")
     name_field(page).fill("수정 셔츠")
     f.patch_plan.append("hold")
@@ -262,22 +280,22 @@ def verify_detail_and_edit(page, url):
     record["attributes"]["name"] = "수정 셔츠"
     record["version"] += 1
     f.held_mutation.fulfill(json=record)
-    expect(page.get_by_text("수정 셔츠", exact=True)).to_be_visible()
+    expect(info.get_by_text("수정 셔츠", exact=True)).to_be_visible()
     assert f.reads.count((ACCOUNT_A, FIRST)) == 3
     for value in ("상의 > 셔츠", "두꺼움", "봄 메모"):
-        expect(page.get_by_text(value, exact=True)).to_be_visible()
+        expect(info.get_by_text(value, exact=True)).to_be_visible()
 
-    label(page, "수정하기").click()
+    label(detail, "수정하기").click()
     save(page)
-    expect(page).to_have_url(url + "/closet/" + FIRST)
-    label(page, "수정하기").click()
+    expect(page).to_have_url(detail_url)
+    label(detail, "수정하기").click()
     name_field(page).fill("취소할 이름")
     label(page, "뒤로 가기").click()
-    expect(page.get_by_text("수정 셔츠", exact=True)).to_be_visible()
-    label(page, "수정하기").click()
+    expect(info.get_by_text("수정 셔츠", exact=True)).to_be_visible()
+    label(detail, "수정하기").click()
     note_field(page).fill("브라우저 뒤로가기로 폐기")
     page.go_back()
-    expect(page.get_by_text("봄 메모", exact=True)).to_be_visible()
+    expect(info.get_by_text("봄 메모", exact=True)).to_be_visible()
     assert len(f.patches) == 1
 
     label(page, "뒤로 가기").click()
@@ -291,12 +309,14 @@ def verify_categories(page, url):
     path = "/closet?category=top"
     f.open(path)
     label(page, "서버 셔츠 상세 보기").click()
-    label(page, "수정하기").click()
+    detail = detail_screen(page)
+    info = detail.locator("dl")
+    label(detail, "수정하기").click()
     select_category(page, "상의 > 셔츠", "아우터", "가디건")
     expect(label(page, "두꺼움")).to_have_attribute("aria-pressed", "true")
     note_field(page).fill("")
     save(page)
-    expect(page.get_by_text("아우터 > 가디건", exact=True)).to_be_visible()
+    expect(info.get_by_text("아우터 > 가디건", exact=True)).to_be_visible()
     f.expect_patch(7, category="outerwear", subcategory="cardigan", note=None)
 
     label(page, "수정하기").click()
@@ -308,7 +328,7 @@ def verify_categories(page, url):
     expect(label(page, "모자 > 비니")).to_be_visible()
     expect(name_field(page)).to_have_value("서버 셔츠")
     save(page)
-    expect(page.get_by_text("모자 > 비니", exact=True)).to_be_visible()
+    expect(info.get_by_text("모자 > 비니", exact=True)).to_be_visible()
     f.expect_patch(8, category="hat", subcategory="beanie", warmth=None)
     assert f.patches[-1] == f.patches[-2]
 
@@ -317,34 +337,35 @@ def verify_categories(page, url):
     expect(page.get_by_text("필터 결과 0벌, 옷장 전체 2벌")).to_have_count(1)
     expect(label(page, "서버 셔츠 상세 보기")).to_have_count(0)
     f.open()
-    expect(page.get_by_text("모자 > 비니", exact=True)).to_be_visible()
+    card = label(page, "서버 셔츠 상세 보기")
+    expect(card.get_by_text("모자 > 비니", exact=True)).to_be_visible()
 
-    label(page, "서버 셔츠 상세 보기").click()
-    label(page, "수정하기").click()
+    card.click()
+    label(detail, "수정하기").click()
     select_category(page, "모자 > 비니", "가방", "백팩")
     expect(label(page, "얇음")).to_have_count(0)
     save(page)
-    expect(page.get_by_text("가방 > 백팩", exact=True)).to_be_visible()
+    expect(info.get_by_text("가방 > 백팩", exact=True)).to_be_visible()
     f.expect_patch(9, category="bag", subcategory="backpack")
 
     label(page, "수정하기").click()
     select_category(page, "가방 > 백팩", "상의", "셔츠")
     expect(label(page, "보통")).to_have_attribute("aria-pressed", "true")
     save(page)
-    expect(page.get_by_text("보통", exact=True)).to_be_visible()
+    expect(info.get_by_text("보통", exact=True)).to_be_visible()
     f.expect_patch(10, category="top", subcategory="shirt", warmth="normal")
 
     label(page, "수정하기").click()
     select_category(page, "상의 > 셔츠", "상의", "블라우스")
     label(page, "얇음").click()
     save(page)
-    expect(page.get_by_text("얇음", exact=True)).to_be_visible()
+    expect(info.get_by_text("얇음", exact=True)).to_be_visible()
     f.expect_patch(11, subcategory="blouse", warmth="thin")
 
     label(page, "수정하기").click()
     label(page, "두꺼움").click()
     save(page)
-    expect(page.get_by_text("두꺼움", exact=True)).to_be_visible()
+    expect(info.get_by_text("두꺼움", exact=True)).to_be_visible()
     f.expect_patch(12, warmth="warm")
 
 
@@ -355,15 +376,17 @@ def verify_sparse_and_validation(page, url):
     f.open()
     expect(label(page, "미확정 상세 보기")).to_be_visible()
     label(page, "미확정 상세 보기").click()
-    expect(page.get_by_text("미확정", exact=True)).to_have_count(2)
-    expect(page.get_by_text("두께", exact=True)).to_have_count(0)
+    detail = detail_screen(page)
+    info = detail.locator("dl")
+    expect(info.get_by_text("미확정", exact=True)).to_have_count(2)
+    expect(info.get_by_text("두께", exact=True)).to_have_count(0)
 
     f.open_detail()
-    expect(page.get_by_text("상의", exact=True)).to_have_count(2)
-    expect(page.get_by_text("retired", exact=False)).to_have_count(0)
-    expect(page.get_by_text("미설정", exact=True)).to_be_visible()
-    expect(page.get_by_text("등록된 누끼 이미지가 없어요", exact=True)).to_be_visible()
-    expect(page.get_by_text("등록된 메모가 없어요", exact=True)).to_be_visible()
+    expect(info.get_by_text("상의", exact=True)).to_have_count(2)
+    expect(info.get_by_text("retired", exact=False)).to_have_count(0)
+    expect(info.get_by_text("미설정", exact=True)).to_be_visible()
+    expect(detail.get_by_text("등록된 누끼 이미지가 없어요", exact=True)).to_be_visible()
+    expect(info.get_by_text("등록된 메모가 없어요", exact=True)).to_be_visible()
     label(page, "수정하기").click()
     expect(name_field(page)).to_have_value("")
     expect(name_field(page)).to_have_attribute("placeholder", "상의")
@@ -382,7 +405,7 @@ def verify_sparse_and_validation(page, url):
     assert not f.patches
     expect_no_overflow(page)
     save(page)
-    expect(page.get_by_text("미설정", exact=True)).to_be_visible()
+    expect(info.get_by_text("미설정", exact=True)).to_be_visible()
     f.expect_patch(1, name="👕" * 40, subcategory="shirt", note="👕" * 1000)
 
 
@@ -405,7 +428,7 @@ def verify_conflict(page, url):
     expect(note_field(page)).to_have_value("다른 화면의 비고")
     assert len(f.patches) == 1
     save(page)
-    expect(page.get_by_text("내 이름 변경", exact=True)).to_be_visible()
+    expect(detail_screen(page).locator("dl").get_by_text("내 이름 변경", exact=True)).to_be_visible()
     f.expect_patch(8, name="내 이름 변경")
 
 
@@ -418,7 +441,7 @@ def verify_uncertain_patch(page, url):
         f.patch_plan.append(response)
         reads_before = len(f.reads)
         save(page)
-        expect(page.get_by_text(value, exact=True)).to_be_visible()
+        expect(detail_screen(page).locator("dl").get_by_text(value, exact=True)).to_be_visible()
         assert len(f.reads) == reads_before + 2
         f.expect_patch(i, name=value)
     assert len(f.patches) == 2
@@ -436,7 +459,7 @@ def verify_uncertain_patch(page, url):
     expect(page.get_by_role("status")).to_contain_text("변경사항을 확인하지 못했어요")
     assert len(f.patches) == 3
     save(page)
-    expect(page.get_by_text("서버 확인 후 재시도", exact=True)).to_be_visible()
+    expect(detail_screen(page).locator("dl").get_by_text("서버 확인 후 재시도", exact=True)).to_be_visible()
     assert len(f.patches) == 4
     f.expect_patch(9, name="서버 확인 후 재시도")
 
@@ -507,7 +530,7 @@ def verify_report(page, url):
     label(page, "수정하기").click()
     name_field(page).fill("통계 이름 변경")
     save(page)
-    expect(page.get_by_text("통계 이름 변경", exact=True)).to_be_visible()
+    expect(detail_screen(page).locator("dl").get_by_text("통계 이름 변경", exact=True)).to_be_visible()
     label(page, "뒤로 가기").click()
     expect(page).to_have_url(url + "/mypage/statistics")
     label(page, "통계 이름 변경 상세 보기, 2회 착용").click()
@@ -597,7 +620,7 @@ def verify_account_read(page, url):
         f.open_detail()
     expect(page.get_by_text("의류 정보를 불러오는 중이에요.")).to_be_visible()
     switch_account(page)
-    expect(page.get_by_text("다른 계정 니트", exact=True)).to_be_visible()
+    expect(detail_screen(page).locator("dl").get_by_text("다른 계정 니트", exact=True)).to_be_visible()
     f.held_read.fulfill(json=old_record)
     expect(page.get_by_text("서버 셔츠", exact=True)).to_have_count(0)
     assert f.reads == [(ACCOUNT_A, FIRST), (ACCOUNT_B, FIRST)]
@@ -628,7 +651,7 @@ def verify_account_mutations(page, url):
     assert len(f.patches) == 1 and f.patches[0][0] == ACCOUNT_A
 
     label(page, "뒤로 가기").click()
-    expect(page.get_by_text("다른 계정 니트", exact=True)).to_be_visible()
+    expect(detail_screen(page).locator("dl").get_by_text("다른 계정 니트", exact=True)).to_be_visible()
     open_delete(page)
     f.delete_plan.append("hold")
     confirm_delete(page)
@@ -650,11 +673,13 @@ def verify_demo(page, url):
     page.goto(url + "/closet")
     expect(label(page, "전체 카테고리 (총 4벌)")).to_be_visible()
     label(page, "스트라이프 셔츠 상세 보기").click()
-    expect(page.get_by_text("스트라이프 셔츠", exact=True)).to_be_visible()
-    label(page, "수정하기").click()
+    detail = detail_screen(page)
+    info = detail.locator("dl")
+    expect(info.get_by_text("스트라이프 셔츠", exact=True)).to_be_visible()
+    label(detail, "수정하기").click()
     name_field(page).fill("데모 이름 편집")
     save(page)
-    expect(page.get_by_text("데모 이름 편집", exact=True)).to_be_visible()
+    expect(info.get_by_text("데모 이름 편집", exact=True)).to_be_visible()
     open_delete(page)
     label(page, "취소").click()
     open_delete(page)
