@@ -52,6 +52,8 @@ export default function CalendarRecordPage() {
   const [style, setStyle] = useState<PursuitStyleId | null>(null);
   const [memo, setMemo] = useState('');
   const [imageUrl, setImageUrl] = useState<string | undefined>(fromHome?.imageUrl);
+  /* 미리보기를 못 불러온 사진 주소 (만료·깨짐 → 회색 칸, PR #111 리뷰) */
+  const [brokenImageUrl, setBrokenImageUrl] = useState<string>();
   /* 새로 고른 사진 파일과 업로드 작업. 저장이 실패해 다시 누르면 같은 작업으로 이어서 올린다 */
   const [photo, setPhoto] = useState<{ file: Blob; task: MediaUploadTask } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -296,8 +298,20 @@ export default function CalendarRecordPage() {
           className="flex flex-col items-center gap-[8px] self-center text-body1-ko text-black"
         >
           {imageUrl ? '사진 변경하기' : '사진 등록하기'}
-          {imageUrl ? (
-            <img src={imageUrl} alt="등록한 착장 사진" className="h-[72px] w-[59px] object-cover" />
+          {imageUrl && imageUrl === brokenImageUrl ? (
+            /* 사진 주소가 만료·깨짐: 회색 칸 (일 상세와 같게, PR #111 리뷰) */
+            <span
+              role="img"
+              aria-label="불러오지 못한 착장 사진"
+              className="h-[72px] w-[59px] bg-gray/20"
+            />
+          ) : imageUrl ? (
+            <img
+              src={imageUrl}
+              alt="등록한 착장 사진"
+              onError={() => setBrokenImageUrl(imageUrl)}
+              className="h-[72px] w-[59px] object-cover"
+            />
           ) : (
             <Icon name="gallery-multiple" />
           )}
