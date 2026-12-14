@@ -6,9 +6,10 @@ import {
   type ClothingCategoryId,
   type ClothingSubcategoryId,
 } from '@/constants/clothingCategories';
-import type { ClothingDisplayItem } from '@/types/clothing';
+import type { ClothingClassification, ClothingDisplayItem } from '@/types/clothing';
 
 type SignedImage = { url: string; expires_at: string };
+export type GarmentWarmth = 'thin' | 'normal' | 'warm';
 
 export type WearReportCard = {
   garment_id: string;
@@ -39,7 +40,7 @@ export type Garment = {
     subcategory?: string | null;
     note?: string | null;
     name?: string | null;
-    warmth?: 'thin' | 'normal' | 'warm' | null;
+    warmth?: GarmentWarmth | null;
   };
   image?: SignedImage | null;
   original_image?: SignedImage | null;
@@ -51,6 +52,19 @@ export type Garment = {
 export type GarmentPage = { items: Garment[]; next_cursor: string | null };
 
 export type ClosetReadOptions = { userId: string; signal: AbortSignal };
+
+export type GarmentPatch = {
+  expected_version: number;
+  attributes: Partial<{
+    category: ClothingCategoryId;
+    subcategory: ClothingClassification['subcategory'] | null;
+    name: string | null;
+    warmth: GarmentWarmth | null;
+    note: string | null;
+  }>;
+};
+
+type GarmentDeleteAccepted = { id: string; status: 'deletion_pending' };
 
 type GarmentListFilter =
   | { category?: ClothingCategoryId; subcategory?: never }
@@ -96,8 +110,63 @@ export function getWearReport(options: ClosetReadOptions) {
   });
 }
 
-export function getGarment(id: string, options: ClosetReadOptions) {
-  return apiRequest<Garment>(`/garments/${encodeURIComponent(id)}`, options);
+export function isGarmentId(id?: string): id is string {
+  return id !== undefined && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+}
+
+function invalidGarmentResponse(status: number) {
+  return new ApiError({
+    status,
+    code: 'INVALID_RESPONSE',
+    message: '의류 응답을 확인하지 못했어요.',
+  });
+}
+
+function readGarment(garment: Garment, id: string) {
+  if (
+    garment?.id !== id.toLowerCase() ||
+    typeof garment.attributes?.category !== 'string' ||
+    !Number.isInteger(garment.version) ||
+    garment.version < 1
+  ) {
+    throw invalidGarmentResponse(200);
+  }
+  return garment;
+}
+
+export async function getGarment(id: string, options: ClosetReadOptions) {
+  const garment = await apiRequest<Garment>(`/garments/${encodeURIComponent(id)}`, {
+    ...options,
+    expectedStatus: 200,
+  });
+  return readGarment(garment, id);
+}
+
+export async function updateGarment(id: string, body: GarmentPatch, options: ClosetReadOptions) {
+  const response = await apiRequest<Garment>(`/garments/${encodeURIComponent(id)}`, {
+    ...options,
+    method: 'PATCH',
+    expectedStatus: 200,
+    body,
+  });
+  const garment = readGarment(response, id);
+  if (garment.version <= body.expected_version) throw invalidGarmentResponse(200);
+  return garment;
+}
+
+export async function deleteGarment(
+  id: string,
+  options: ClosetReadOptions & { idempotencyKey: string },
+) {
+  const response = await apiRequest<GarmentDeleteAccepted>(`/garments/${encodeURIComponent(id)}`, {
+    ...options,
+    method: 'DELETE',
+    expectedStatus: 202,
+  });
+  if (response?.id !== id.toLowerCase() || response.status !== 'deletion_pending') {
+    throw invalidGarmentResponse(202);
+  }
+  return response;
 }
 
 export function getImageExpiry(images: readonly (SignedImage | null | undefined)[]) {
