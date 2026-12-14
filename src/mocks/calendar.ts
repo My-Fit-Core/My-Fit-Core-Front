@@ -4,6 +4,8 @@ import sample3 from '@/assets/images/samples/outfit-03.jpg';
 import sample4 from '@/assets/images/samples/outfit-04.jpg';
 import sample5 from '@/assets/images/samples/outfit-05.jpg';
 import sample6 from '@/assets/images/samples/outfit-06.jpg';
+import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
+import type { WeatherTagId } from '@/constants/weatherTags';
 import type { CalendarRecord, CalendarRecordInput, DateKey } from '@/types/calendar';
 import { toDateKey } from '@/utils/calendarDate';
 
@@ -29,36 +31,55 @@ const byCreatedAt = (a: CalendarRecord, b: CalendarRecord) =>
 /*
  * 이번 달 예시 기록. 하루 기록 수가 1·2·3·4·6건인 날을 하나씩 둔다
  * (월 보기 칸 배치와 4건 넘는 날의 점 표시 확인용)
+ * 날씨는 칩 7개 중 하나, 별점은 1~5 정수. 1일은 날씨·별점을 고르지 않은 기록 (Issue #97)
  */
-type Example = [day: number, weather: string, rating: number, memo: string, imageUrl?: string];
-const EXAMPLES: Example[] = [
-  [1, '선선함', 4, '꾸안꾸룩'],
-  [3, '맑음', 5, '데이트룩', sample1],
-  [11, '추움', 3, '출근룩', sample2],
-  [11, '추움', 4, '저녁 약속', sample3],
-  [13, '비', 2, '우산 챙김', sample4],
-  [13, '비', 3, '갈아입음'],
-  [13, '흐림', 4, '산책', sample5],
-  [20, '맑음', 4, '아침 운동', sample6],
-  [20, '맑음', 3, '출근룩', sample1],
-  [20, '선선함', 5, '저녁 모임', sample2],
-  [20, '선선함', 4, '잠옷', sample3],
-  [25, '추움', 4, '따뜻하게', sample4],
-  [25, '추움', 3, '카페', sample5],
-  [25, '추움', 4, '쇼핑', sample6],
-  [25, '눈', 5, '눈 구경', sample1],
-  [25, '눈', 4, '저녁', sample2],
-  [25, '눈', 3, '집', sample3],
+type Example = [
+  day: number,
+  weather: WeatherTagId | null,
+  rating: number | null,
+  memo: string,
+  imageUrl?: string,
 ];
+const EXAMPLES: Example[] = [
+  [1, null, null, '꾸안꾸룩'],
+  [3, 'sunny', 5, '데이트룩', sample1],
+  [11, 'cold', 3, '출근룩', sample2],
+  [11, 'cold', 4, '저녁 약속', sample3],
+  [13, 'rain', 2, '우산 챙김', sample4],
+  [13, 'rain', 3, '갈아입음'],
+  [13, 'cloudy', 4, '산책', sample5],
+  [20, 'sunny', 4, '아침 운동', sample6],
+  [20, 'sunny', 3, '출근룩', sample1],
+  [20, 'cloudy', 5, '저녁 모임', sample2],
+  [20, 'cloudy', 4, '잠옷', sample3],
+  [25, 'cold', 4, '따뜻하게', sample4],
+  [25, 'cold', 3, '카페', sample5],
+  [25, 'cold', 4, '쇼핑', sample6],
+  [25, 'snow', 5, '눈 구경', sample1],
+  [25, 'snow', 4, '저녁', sample2],
+  [25, 'snow', 3, '집', sample3],
+];
+
+const SEED_STYLES = Object.keys(PURSUIT_STYLES) as PursuitStyleId[];
 
 function seedRecords(): Map<string, CalendarRecord> {
   const now = new Date();
   return new Map(
     EXAMPLES.map(([day, weather, rating, memo, imageUrl], index) => {
+      /* 추구미는 사진이 있는 기록에만 예시로 돌아가며 넣는다 (Issue #97) */
+      const style = imageUrl ? SEED_STYLES[index % SEED_STYLES.length] : null;
       const date = toDateKey(new Date(now.getFullYear(), now.getMonth(), day));
       /* 배열 순서대로, 지금보다 앞선 시각에 기록한 것으로 친다 (새로 저장한 기록이 맨 뒤에 오게) */
       const createdAt = new Date(now.getTime() - (EXAMPLES.length - index) * 60_000).toISOString();
-      const record: CalendarRecord = { id: createId(), date, createdAt, weather, rating, memo };
+      const record: CalendarRecord = {
+        id: createId(),
+        date,
+        createdAt,
+        weather,
+        rating,
+        style,
+        memo,
+      };
       if (imageUrl) record.imageUrl = imageUrl;
       return [record.id, record];
     }),
