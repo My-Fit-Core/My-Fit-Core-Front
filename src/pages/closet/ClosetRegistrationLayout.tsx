@@ -1,7 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { createGarmentAnalysis } from '@/apis/garmentRegistration';
 import { MyProfileContext } from '@/hooks/useMyProfile';
-import type { ServerReview } from '@/hooks/useGarmentAnalysis';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import {
   completedRegistrationKeys,
@@ -9,6 +8,7 @@ import {
   type ClosetRegistrationContext,
   type RegistrationEntryState,
 } from './closetRegistration';
+import { createGarmentReview, type GarmentReviewSession } from './garmentReview';
 
 export default function ClosetRegistrationLayout() {
   const live = useContext(MyProfileContext);
@@ -16,7 +16,7 @@ export default function ClosetRegistrationLayout() {
 }
 
 function RegistrationSession({ userId }: { userId?: string }) {
-  const [serverReview, setServerReview] = useState<ServerReview | null>(null);
+  const [garmentReview, setGarmentReview] = useState<GarmentReviewSession | null>(null);
   const { key, pathname, state } = useLocation();
   const { addKey } = (state as RegistrationEntryState | null) ?? {};
   const [photo, setPhoto] = useState<ClosetRegistrationContext['photo']>(null);
@@ -28,19 +28,21 @@ function RegistrationSession({ userId }: { userId?: string }) {
   // The closet and registration routes share this layout. Returning to the list ends the session.
   if (isCloset !== wasCloset) {
     setWasCloset(isCloset);
-    if (isCloset) clearPhoto();
+    // A browser Back can reach the closet before the confirm response arrives.
+    if (isCloset && !garmentReview?.getSnapshot().confirm) clearPhoto();
   }
 
   function selectPhoto(file: File) {
+    if (garmentReview?.getSnapshot().confirm) return;
     const task = userId ? createGarmentAnalysis(file, userId) : undefined;
     setPhoto({ file, previewUrl: URL.createObjectURL(file), task });
-    setServerReview(null);
+    setGarmentReview(null);
     setAnalysis(null);
   }
 
   function clearPhoto() {
     setPhoto(null);
-    setServerReview(null);
+    setGarmentReview(null);
     setAnalysis(null);
   }
 
@@ -65,8 +67,16 @@ function RegistrationSession({ userId }: { userId?: string }) {
         clearPhoto,
         analysis,
         setAnalysis,
-        serverReview,
-        setServerReview,
+        serverReview: garmentReview?.result ?? null,
+        garmentReview,
+        setServerReview: (result) => {
+          if (result.userId !== userId) return;
+          setGarmentReview((current) =>
+            current?.result.batchId === result.batchId && current.result.jobId === result.jobId
+              ? current
+              : createGarmentReview(result),
+          );
+        },
       }}
     >
       <Outlet />

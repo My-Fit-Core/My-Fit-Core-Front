@@ -2,11 +2,20 @@ import { useEffect, useRef } from 'react';
 import Button from '@/components/common/Button';
 
 type SaveFailureDialogProps = {
+  description?: string;
+  retryLabel?: string;
+  retryDisabled?: boolean;
   onClose: () => void;
   onRetry: () => void;
 };
 
-export default function SaveFailureDialog({ onClose, onRetry }: SaveFailureDialogProps) {
+export default function SaveFailureDialog({
+  description,
+  retryLabel = '다시 저장',
+  retryDisabled,
+  onClose,
+  onRetry,
+}: SaveFailureDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -29,15 +38,25 @@ export default function SaveFailureDialog({ onClose, onRetry }: SaveFailureDialo
         옷장에 저장하지 못했어요
       </h2>
       <p id="save-failed-description" className="mt-8 text-body2-ko text-black/60">
-        다시 저장하거나 검수 목록으로
-        <br /> 돌아갈 수 있어요.
+        {description ?? (
+          <>
+            다시 저장하거나 검수 목록으로
+            <br /> 돌아갈 수 있어요.
+          </>
+        )}
       </p>
       <div className="mt-12 grid grid-cols-2 gap-3">
         <Button variant="secondary" onClick={onClose}>
           취소
         </Button>
-        <Button variant="secondary" state="selected" aria-pressed={undefined} onClick={onRetry}>
-          다시 저장
+        <Button
+          variant="secondary"
+          state="selected"
+          aria-pressed={undefined}
+          disabled={retryDisabled}
+          onClick={onRetry}
+        >
+          {retryLabel}
         </Button>
       </div>
     </dialog>

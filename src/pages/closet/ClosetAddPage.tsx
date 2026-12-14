@@ -49,7 +49,6 @@ function RegistrationPhoto() {
   const { key, pathname, search, hash, state } = useLocation();
   const entryState = state as RegistrationEntryState | null;
   const fromCloset = entryState?.fromCloset === true;
-  const isChoosing = entryState?.chooseAnotherPhoto === true;
   const {
     photo,
     selectPhoto,
@@ -57,8 +56,11 @@ function RegistrationPhoto() {
     analysis: savedAnalysis,
     setAnalysis: setSavedAnalysis,
     serverReview,
+    garmentReview,
     setServerReview,
   } = useClosetRegistration();
+  const confirmPending = Boolean(garmentReview?.getSnapshot().confirm);
+  const isChoosing = entryState?.chooseAnotherPhoto === true && !confirmPending;
   const photoUrl = photo?.previewUrl;
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticeError, setNoticeError] = useState('');
@@ -77,8 +79,9 @@ function RegistrationPhoto() {
   const noticeRequired = server.view.screen === 'preview' ? server.view.noticeRequired : undefined;
   const regions = failure?.job?.overlap_regions;
   const showAction = !failure || !!failure.action;
-  const primaryLabel =
-    serverReview || savedAnalysis
+  const primaryLabel = confirmPending
+    ? '저장 결과 확인'
+    : serverReview || savedAnalysis
       ? '검수 계속하기'
       : failure?.action === 'retry'
         ? '다시 분석하기'
@@ -208,6 +211,11 @@ function RegistrationPhoto() {
     if (analysisTimer.current !== null) {
       window.clearTimeout(analysisTimer.current);
       analysisTimer.current = null;
+    }
+    if (confirmPending) {
+      if (fromCloset) navigate(-1);
+      else navigate('/closet', { replace: true });
+      return;
     }
     if (!photoUrl) {
       completedRegistrationKeys.add(key);
@@ -365,9 +373,15 @@ function RegistrationPhoto() {
                 {primaryLabel}
               </Button>
             )}
-            <Button disabled={noticePending} onClick={handleChooseAnotherPhoto}>
-              다른 사진 선택
-            </Button>
+            {confirmPending ? (
+              <p role="status" className="text-caption-ko text-black/60">
+                이전 사진의 저장 결과를 확인해 주세요.
+              </p>
+            ) : (
+              <Button disabled={noticePending} onClick={handleChooseAnotherPhoto}>
+                다른 사진 선택
+              </Button>
+            )}
           </div>
         </>
       )}
