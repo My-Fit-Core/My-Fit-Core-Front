@@ -81,10 +81,14 @@ export default function OutfitPickPage() {
   }, []);
 
   /*
-   * 중복 저장 방지 키: 처음 누를 때 만들고, 실패 후 같은 옷으로 다시 누르면 같은 키를 쓴다.
-   * 고른 옷이 바뀌면 다른 코디라 새 키 (Issue #112)
+   * 중복 저장 방지 키: 처음 누를 때 만들고, 실패 후 같은 옷으로 다시 누르면 같은 키와 **같은 본문**을 보낸다
+   * (같은 키로 다른 본문을 보내면 409, PR #113 리뷰). 고른 옷이 바뀌면 다른 코디라 새 키 (Issue #112)
    */
-  const saveKey = useRef<{ key: string; garments: string } | null>(null);
+  const saveRequest = useRef<{
+    key: string;
+    garments: string;
+    body: Parameters<typeof createSavedOutfit>[0];
+  } | null>(null);
   /* 두 번 빠르게 눌러도 한 번만 보낸다 (saving 상태는 다음 그리기에야 반영되므로) */
   const savingNow = useRef(false);
 
@@ -97,11 +101,21 @@ export default function OutfitPickPage() {
    */
   const picked = listComplete ? selected.filter((id) => itemIds.has(id)) : selected;
   const isFull = picked.length >= MAX_SELECT;
+  /*
+   * 아직 옷장에서 확인하지 못한 선택(홈에서 미리 고른 옷)이 있으면 저장을 잠근다.
+   * 삭제된 옷이 섞이면 저장 전체가 실패하고, 첫 옷 이름(제목)도 아직 모르기 때문 (PR #113 리뷰)
+   */
+  const verifying = !listComplete && picked.some((id) => !itemIds.has(id));
 
   /* 목록 끝 표시가 화면에 들어오면 다음 옷을 불러온다 */
   const endRef = useRef<HTMLDivElement>(null);
   const canLoadMore =
     status === 'success' && hasNextPage && !isLoadingMore && !isRefreshing && !listError;
+  /* 미리 고른 옷을 확인하는 중이면 목록 끝까지 내리지 않아도 이어서 불러온다 */
+  useEffect(() => {
+    if (verifying && canLoadMore) void loadMore();
+  }, [verifying, canLoadMore, loadMore]);
+
   useEffect(() => {
     const end = endRef.current;
     if (!canLoadMore || !end) return;
@@ -135,25 +149,27 @@ export default function OutfitPickPage() {
   }
 
   async function handleSave() {
-    if (savingNow.current || picked.length === 0) return;
+    if (savingNow.current || picked.length === 0 || verifying) return;
     savingNow.current = true;
     setSaving(true);
     setSaveError(null);
 
     const garments = picked.join(',');
-    if (saveKey.current?.garments !== garments) {
-      saveKey.current = { key: createIdempotencyKey(), garments };
-    }
-    const first = items.find((item) => item.id === picked[0]);
-    try {
-      await createSavedOutfit(
-        {
+    if (saveRequest.current?.garments !== garments) {
+      const first = items.find((item) => item.id === picked[0]);
+      saveRequest.current = {
+        key: createIdempotencyKey(),
+        garments,
+        body: {
           title: autoOutfitTitle(first?.name, picked.length),
           garment_ids: picked,
           folder_ids: [folderId],
         },
-        saveKey.current.key,
-      );
+      };
+    }
+    const { key, body } = saveRequest.current;
+    try {
+      await createSavedOutfit(body, key);
       if (!mounted.current) return;
       navigate(folderPath, { replace: true });
     } catch (e) {
@@ -255,7 +271,7 @@ export default function OutfitPickPage() {
       ) : (
         hasNextPage && (
           <p role="status" className="mt-[12px] text-caption-ko text-black/50">
-            옷을 더 불러오는 중이에요.
+            {verifying ? '고른 옷을 옷장에서 확인하고 있어요.' : '옷을 더 불러오는 중이에요.'}
           </p>
         )
       )}
@@ -270,7 +286,7 @@ export default function OutfitPickPage() {
 
       {/* Figma 873:15068: 화면 아래에서 32 위, 초록 긴 버튼 */}
       <div className="fixed inset-x-5 bottom-[32px] z-10">
-        <Button disabled={picked.length === 0 || saving} onClick={handleSave}>
+        <Button disabled={picked.length === 0 || saving || verifying} onClick={handleSave}>
           저장하기
         </Button>
       </div>
