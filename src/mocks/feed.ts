@@ -15,6 +15,7 @@ import {
   deleteFeedPost,
   fromServerWeatherTag,
   getFeedPage,
+  getFeedPost as fetchServerPost,
   publishFeedPost,
   setFeedPostLike,
   toServerWeatherTag,
@@ -136,7 +137,7 @@ function fromServerPost(post: FeedPostResponse, catalog: Aesthetic[] = []): Feed
     likeCount: post.like_count,
     liked: post.liked_by_me,
     saved: post.saved_by_me,
-    items: post.linked_items.map(({ id }) => ({ id })),
+    items: post.linked_items.map(({ id, image }) => ({ id, imageUrl: image?.url })),
   };
 }
 
@@ -259,6 +260,8 @@ export type FeedUploadTask = {
   /** 파일을 보냈는데 결과를 모름 → 다시 시도할 때 확인부터 (uploadMedia와 같은 방식) */
   sendUncertain: boolean;
   verified: boolean;
+  /** 공개 요청을 보냈음. 응답을 못 받았으면 서버에서는 공개됐을 수 있다 (PR #119 리뷰) */
+  publishSent: boolean;
   published: boolean;
 };
 
@@ -272,9 +275,19 @@ export function createFeedUploadTask(): FeedUploadTask {
     fileSent: false,
     sendUncertain: false,
     verified: false,
+    publishSent: false,
     published: false,
   };
 }
+
+/** 서버가 확실히 거절한 요청 (4xx 중 일시 오류·처리 중이 아닌 것) → 같은 키로 다시 보내도 소용없다 */
+const isRejected = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408 &&
+  error.status !== 429 &&
+  error.code !== 'REQUEST_IN_PROGRESS';
 
 /** 서버가 "파일이 아직 없음"이라고 답한 것 */
 const isUploadNotFound = (error: unknown) =>
@@ -294,12 +307,25 @@ export async function uploadFeedPost(
   fields: FeedPostFields,
   photo: Blob,
   task: FeedUploadTask,
-  signal?: AbortSignal,
+  options: { shareItemImages: boolean; signal?: AbortSignal },
 ): Promise<string> {
+  const { shareItemImages, signal } = options;
   if (!task.postId) {
     task.draftFields ??= fields;
-    const draft = await createFeedDraft(task.draftFields, task.keys.draft, signal);
-    task.postId = draft.id;
+    try {
+      const draft = await createFeedDraft(task.draftFields, task.keys.draft, signal);
+      task.postId = draft.id;
+    } catch (error) {
+      /*
+       * 서버가 확실히 거절했으면(예: 삭제된 옷) 다음 시도는 새 키와 그때의 입력으로.
+       * 응답을 못 받은 경우만 같은 키·같은 본문이 필요하다 (PR #119 리뷰)
+       */
+      if (isRejected(error)) {
+        task.draftFields = undefined;
+        task.keys.draft = createIdempotencyKey();
+      }
+      throw error;
+    }
   }
   const postId = task.postId;
   const photoInfo = { content_type: photo.type, file_size: photo.size };
@@ -354,15 +380,27 @@ export async function uploadFeedPost(
     }
   }
 
-  await publishFeedPost(postId, fields, signal);
+  task.publishSent = true;
+  await publishFeedPost(postId, fields, shareItemImages, signal);
   task.published = true;
   return postId;
 }
 
-/** 공개하지 않고 그만둔 초안 지우기 (실패해도 조용히 넘어간다: 비공개라 남에게 보이지 않는다) */
+/**
+ * 공개하지 않고 그만둔 초안 지우기 (실패해도 조용히 넘어간다: 비공개라 남에게 보이지 않는다)
+ * 공개 요청을 보냈는데 결과를 모르면 서버에서 게시물을 다시 읽어 **비공개일 때만** 지운다.
+ * 이미 공개된 게시물을 지우지 않기 위해서다 (PR #119 리뷰)
+ */
 export function discardFeedDraft(task: FeedUploadTask) {
-  if (!feedUploadFromServer || !task.postId || task.published) return;
-  deleteFeedPost(task.postId).catch(() => {});
+  const { postId } = task;
+  if (!feedUploadFromServer || !postId || task.published) return;
+  if (!task.publishSent) {
+    deleteFeedPost(postId).catch(() => {});
+    return;
+  }
+  fetchServerPost(postId, new AbortController().signal)
+    .then((post) => (post.visibility === 'private' ? deleteFeedPost(postId) : undefined))
+    .catch(() => {});
 }
 
 /** 게시물 올리기 (데모 모드 Mock) */

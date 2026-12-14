@@ -16,7 +16,16 @@ export type FeedPostResponse = {
   temperature_c: number | null;
   visibility: 'public' | 'private';
   media: { url: string; expires_at: string }[];
-  linked_items: { id: string; position: number; category: Exclude<ClothingCategoryId, 'hat'> }[];
+  /**
+   * 게시물에 연결된 옷 (옷장 8종 모두, 모자 포함). image는 작성자가 옷 사진도 공유했을 때만 온다
+   * (BE #63, FE #86 5번)
+   */
+  linked_items: {
+    id: string;
+    position: number;
+    category: ClothingCategoryId;
+    image?: { url: string; expires_at: string } | null;
+  }[];
   liked_by_me: boolean;
   saved_by_me: boolean;
   like_count: number;
@@ -132,10 +141,20 @@ export function completeFeedMedia(
  * PATCH /feed/{id}: 지금 입력한 내용으로 바꾸면서 공개로 전환
  * (확인된 사진과 연결된 옷이 있어야 한다. 없으면 409 FEED_CONFLICT)
  */
-export function publishFeedPost(postId: string, fields: FeedPostFields, signal?: AbortSignal) {
+export function publishFeedPost(
+  postId: string,
+  fields: FeedPostFields,
+  shareItemImages: boolean,
+  signal?: AbortSignal,
+) {
   return apiRequest<FeedPostResponse>(`/feed/${encodeURIComponent(postId)}`, {
     method: 'PATCH',
-    body: { ...fields, visibility: 'public' },
+    /* 옷 사진도 공유할 때만 share_item_images (서버가 피드용으로 복사, BE #63) */
+    body: {
+      ...fields,
+      visibility: 'public',
+      ...(shareItemImages ? { share_item_images: true } : {}),
+    },
     signal,
   });
 }

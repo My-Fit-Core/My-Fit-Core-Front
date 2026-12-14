@@ -92,6 +92,12 @@ export default function FeedUploadPage() {
   const [itemIds, setItemIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /* 올릴 사진 파일을 읽지 못함 → "사진 다시 고르기" (PR #119 리뷰) */
+  const [photoUnreadable, setPhotoUnreadable] = useState(false);
+  /* 사진을 다시 고르는 중이면 그 전 사진. 창을 닫으면 되돌린다 (입력한 추구미·날씨·내용은 그대로) */
+  const [repickFrom, setRepickFrom] = useState<string>();
+  /* 옷 사진도 함께 공유 (기본 켜짐: 따라입기가 이 사진을 씀, 사용자 결정, BE #63) */
+  const [shareItemImages, setShareItemImages] = useState(true);
   const { items: aesthetics } = useAesthetics();
   const closet = useClosetItems();
 
@@ -170,14 +176,34 @@ export default function FeedUploadPage() {
    * (React Router는 처음 연 화면의 key를 'default'로 둔다. 그때 -1은 앱 밖이라서, PR #47 리뷰)
    */
   if (!photoUrl) {
-    const closeSheet = () =>
-      location.key !== 'default' ? navigate(-1) : navigate('/feed', { replace: true });
+    const closeSheet = () => {
+      if (repickFrom) {
+        setPhotoUrl(repickFrom);
+        setRepickFrom(undefined);
+        return;
+      }
+      if (location.key !== 'default') navigate(-1);
+      else navigate('/feed', { replace: true });
+    };
+    const selectPhoto = (url: string) => {
+      setRepickFrom(undefined);
+      setPhotoUrl(url);
+    };
     return (
       <main>
         <h1 className="sr-only">게시물 올리기</h1>
-        <RegistrationSheet onSelect={setPhotoUrl} onClose={closeSheet} />
+        <RegistrationSheet onSelect={selectPhoto} onClose={closeSheet} />
       </main>
     );
+  }
+
+  /* 사진 다시 고르기: 등록 방법 창으로 돌아가고, 고른 뒤에는 사진·추구미 화면부터 */
+  function repickPhoto() {
+    setRepickFrom(photoUrl);
+    setPhotoUrl(undefined);
+    setPhotoUnreadable(false);
+    setSaveError(null);
+    setStep('compose');
   }
 
   /* 옷장에서 지워진 옷은 선택에서 뺀다 (목록을 다 받은 뒤) */
@@ -199,6 +225,7 @@ export default function FeedUploadPage() {
     savingNow.current = true;
     setSaving(true);
     setSaveError(null);
+    setPhotoUnreadable(false);
     const signal = leave.current?.signal;
     try {
       if (feedUploadFromServer) {
@@ -218,7 +245,7 @@ export default function FeedUploadPage() {
           },
           photo,
           uploadTask.current.task,
-          signal,
+          { shareItemImages, signal },
         );
       } else {
         await createFeedPost({
@@ -235,6 +262,7 @@ export default function FeedUploadPage() {
     } catch (error) {
       if (signal?.aborted) return;
       setSaveError(uploadErrorMessage(error));
+      setPhotoUnreadable(error instanceof PhotoReadError);
     } finally {
       savingNow.current = false;
       if (!signal?.aborted) setSaving(false);
@@ -243,7 +271,7 @@ export default function FeedUploadPage() {
 
   if (step === 'items' || step === 'done') {
     return (
-      <main className="flex flex-col">
+      <main className="flex flex-col pb-[24px]">
         <h1 className="sr-only">옷장에서 아이템 선택하기</h1>
         {(status === 'idle' || status === 'loading') && (
           <LoadingNotice message="옷장을 불러오고 있어요" />
@@ -319,17 +347,41 @@ export default function FeedUploadPage() {
             {saveError}
           </p>
         )}
+        {photoUnreadable && (
+          <button
+            type="button"
+            onClick={repickPhoto}
+            className="mt-[4px] self-start px-[11px] text-caption-ko text-black underline"
+          >
+            사진 다시 고르기
+          </button>
+        )}
 
         {saving && <LoadingNotice message="게시물을 올리고 있어요" />}
 
-        <Button
-          variant="secondary"
-          className="sticky bottom-[110px] mt-[40px]"
-          onClick={handleComplete}
-          disabled={saving || picked.length === 0}
-        >
-          완료
-        </Button>
+        {/*
+         * 옷 사진 공유 체크 + 완료: 목록 끝에 한 덩어리로 (화면에 고정하지 않음, 사용자 결정, PR #119).
+         * 떠 있는 완료 버튼이 체크와 겹쳐 보이던 것을 없앴다
+         */}
+        <div className="mt-[36px] flex flex-col gap-[12px]">
+          {/* 옷 사진도 함께 공유 (Figma에 없음, 기본 켜짐, BE #63) */}
+          <label className="flex items-center gap-[8px] px-[11px] text-caption-ko text-black">
+            <input
+              type="checkbox"
+              checked={shareItemImages}
+              onChange={(event) => setShareItemImages(event.currentTarget.checked)}
+              className="size-[18px] accent-black"
+            />
+            옷 사진도 함께 공유하기
+          </label>
+          <Button
+            variant="secondary"
+            onClick={handleComplete}
+            disabled={saving || picked.length === 0}
+          >
+            완료
+          </Button>
+        </div>
 
         {step === 'done' && (
           <SavedOverlay
