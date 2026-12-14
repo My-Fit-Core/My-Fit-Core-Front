@@ -76,11 +76,20 @@ type WeatherSnapshot = {
   feels_like_c?: number | null;
   precipitation_probability?: number | null;
   precipitation_type: 'none' | 'rain' | 'snow' | 'mixed' | 'unknown';
+  /** 하늘 상태 (#86 3번, 백엔드 배포). null = 정보 없음 */
+  sky?: 'clear' | 'partly_cloudy' | 'cloudy' | null;
 };
 
+/** 하늘 상태 → 아이콘 (Issue #123, 사용자 결정). 공통 아이콘에 "구름만" 그림이 없어 흐림은 partly-cloudy */
+const SKY_CONDITIONS = {
+  clear: 'sunny',
+  partly_cloudy: 'slightly-sunny',
+  cloudy: 'partly-cloudy',
+} as const;
+
 /*
- * 서버에 하늘 상태(맑음·구름)가 없어서 아이콘·문구를 강수·기온으로 정한다 (Issue #83, 사용자 결정)
- * 하늘 상태를 받게 되면(backend-requests.md) 구름 아이콘도 쓴다
+ * 아이콘: 비·눈·눈비 → 영하(얼음 아이콘) → 하늘 상태 sky (Issue #83·#123, 사용자 결정). sky가 없으면 맑음
+ * 문구는 강수·기온으로 정하고, 그 밖의 날 중 흐림만 따로 (Issue #123, 사용자 결정)
  */
 function toTodayWeather(snapshot: WeatherSnapshot, regionName?: string): TodayWeather {
   const temperature = Math.round(snapshot.temperature_c);
@@ -98,7 +107,9 @@ function toTodayWeather(snapshot: WeatherSnapshot, regionName?: string): TodayWe
           ? 'snowy-rainy'
           : temperature <= 0
             ? 'cold'
-            : 'sunny';
+            : snapshot.sky
+              ? SKY_CONDITIONS[snapshot.sky]
+              : 'sunny';
 
   const description =
     type === 'rain'
@@ -115,7 +126,9 @@ function toTodayWeather(snapshot: WeatherSnapshot, regionName?: string): TodayWe
                 ? '쌀쌀해요, 따뜻하게 입으세요'
                 : temperature >= 28
                   ? '더워요, 가볍게 입으세요'
-                  : '외출하기 좋은 날씨예요';
+                  : snapshot.sky === 'cloudy'
+                    ? '흐리지만 좋은 날씨예요'
+                    : '외출하기 좋은 날씨예요';
 
   return { condition, temperature, feelsLike, description, regionName };
 }
