@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ApiError } from '@/apis/client';
 import mascot from '@/assets/images/closet-empty-mascot.png';
 import CategoryBottomSheet from '@/components/closet/CategoryBottomSheet';
 import CategoryFilterTrigger from '@/components/closet/CategoryFilterTrigger';
 import ClosetEmptyState from '@/components/closet/ClosetEmptyState';
 import ClosetItemCard from '@/components/closet/ClosetItemCard';
 import ClosetPhotoPicker from '@/components/closet/ClosetPhotoPicker';
+import ClosetReadStatus from '@/components/closet/ClosetReadStatus';
 import { useHeader } from '@/components/layout/HeaderContext';
 import {
   CLOTHING_CATEGORY_IDS,
@@ -13,10 +15,12 @@ import {
   getClothingSubcategoryLabel,
   isClothingClassification,
 } from '@/constants/clothingCategories';
-import { getClosetItems } from '@/mocks/closetItems';
-import type { ClothingCategoryFilter, ClothingClassification } from '@/types/clothing';
+import { useClosetItems } from '@/hooks/useClosetItems';
+import type { ClothingCategoryFilter, ClothingDisplayItem } from '@/types/clothing';
 
 import { useClosetRegistration } from './closetRegistration';
+
+const AUTO_PAGE_LIMIT = 3;
 
 function getCategoryFilter(searchParams: URLSearchParams): ClothingCategoryFilter {
   const category = CLOTHING_CATEGORY_IDS.find((id) => id === searchParams.get('category'));
@@ -31,7 +35,10 @@ function getCategoryFilter(searchParams: URLSearchParams): ClothingCategoryFilte
     : { kind: 'all' };
 }
 
-function matchesFilter(classification: ClothingClassification, filter: ClothingCategoryFilter) {
+function matchesFilter(
+  classification: ClothingDisplayItem['classification'],
+  filter: ClothingCategoryFilter,
+) {
   switch (filter.kind) {
     case 'all':
       return true;
@@ -56,19 +63,44 @@ export default function ClosetPage() {
     showBack: true,
     add: { label: '옷 등록하기', onClick: openRegistration },
   });
-  // This total comes from the complete Mock collection, independent of the current filter.
-  const items = getClosetItems();
-  const totalItemCount = items.length;
+  const {
+    items,
+    status,
+    totalCount,
+    pageCount,
+    hasNextPage,
+    isLoadingMore,
+    isRefreshing,
+    error,
+    paginationError,
+    refreshError,
+    loadMore,
+    retry,
+  } = useClosetItems();
   const filter = getCategoryFilter(searchParams);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const hasItems = totalItemCount > 0;
   const filteredItems = items.filter(({ classification }) => matchesFilter(classification, filter));
+  const listError = error ?? paginationError ?? refreshError;
+  const canAutoLoad =
+    status === 'success' && hasNextPage && pageCount < AUTO_PAGE_LIMIT && !listError;
+  const listErrorMessage =
+    listError instanceof ApiError && listError.status === 429
+      ? '요청이 많아요. 잠시 후 다시 시도해 주세요.'
+      : listError instanceof ApiError && listError.code === 'REPEATED_CURSOR'
+        ? '같은 목록이 반복되어 전체 의류 수를 확인하지 못했어요.'
+        : status === 'error'
+          ? '옷장을 불러오지 못했어요.'
+          : '의류 목록을 더 불러오지 못했어요.';
   const filterLabel =
     filter.kind === 'category'
       ? getClothingCategoryLabel(filter.category)
       : filter.kind === 'subcategory'
         ? getClothingSubcategoryLabel(filter.classification)
         : '';
+
+  useEffect(() => {
+    if (canAutoLoad && !isLoadingMore && !isRefreshing) void loadMore();
+  }, [canAutoLoad, isLoadingMore, isRefreshing, loadMore, pageCount]);
 
   function setFilter(nextFilter: ClothingCategoryFilter) {
     const nextParams = new URLSearchParams(searchParams);
@@ -101,13 +133,23 @@ export default function ClosetPage() {
   return (
     <main className="w-full pb-4 text-black">
       <h1 className="sr-only">디지털 옷장</h1>
-      {hasItems ? (
+      {status === 'idle' || status === 'loading' ? (
+        <p role="status" className="mt-[27px] text-body2-ko">
+          {status === 'idle' ? '로그인하면 옷장을 볼 수 있어요.' : '옷장을 불러오는 중이에요.'}
+        </p>
+      ) : status === 'error' ? (
+        <div className="mt-[27px]">
+          <ClosetReadStatus error={error} message={listErrorMessage} retry={retry} />
+        </div>
+      ) : totalCount === 0 ? (
+        <ClosetEmptyState className="mt-[97px]" onRegister={openRegistration} />
+      ) : (
         <>
           <CategoryFilterTrigger
             value={filter}
             onOpen={() => setIsFilterOpen(true)}
             showClosetIcon={false}
-            totalItemCount={totalItemCount}
+            totalItemCount={totalCount}
             className="mt-[27px]"
           />
           <CategoryBottomSheet
@@ -117,9 +159,11 @@ export default function ClosetPage() {
             onChange={setFilter}
             onClose={() => setIsFilterOpen(false)}
           />
-          <p role="status" className="sr-only">
-            {filter.kind !== 'all' && `필터 결과 ${filteredItems.length}벌`}
-          </p>
+          {filter.kind !== 'all' && totalCount !== null && (
+            <p role="status" className="sr-only">
+              필터 결과 {filteredItems.length}벌, 옷장 전체 {totalCount}벌
+            </p>
+          )}
           {filteredItems.length > 0 ? (
             <ul aria-label="내 옷 목록" className="mt-[14px] grid grid-cols-2 gap-x-3 gap-y-[14px]">
               {filteredItems.map((item) => (
@@ -128,6 +172,7 @@ export default function ClosetPage() {
                     item={item}
                     mode="browse"
                     showSubcategory
+                    lazyImage
                     onOpen={(id) =>
                       navigate(`/closet/${encodeURIComponent(id)}`, { state: { fromCloset: true } })
                     }
@@ -135,15 +180,36 @@ export default function ClosetPage() {
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : totalCount !== null ? (
             <div className="mt-6 flex min-h-[338px] flex-col items-center justify-center gap-2 px-5 text-center">
               <img src={mascot} alt="" className="size-[214px] object-contain" />
               <p className="text-body1-ko text-black">{filterLabel}에 해당하는 옷이 없어요</p>
             </div>
-          )}
+          ) : null}
+          {listError ? (
+            <div className="mt-4">
+              <ClosetReadStatus error={listError} message={listErrorMessage} retry={retry} />
+            </div>
+          ) : isLoadingMore || canAutoLoad ? (
+            <p role="status" className="mt-4 text-body2-ko">
+              다음 의류를 불러오는 중이에요.
+            </p>
+          ) : hasNextPage ? (
+            <div className="mt-4 text-body2-ko">
+              {filteredItems.length === 0 && (
+                <p>받은 목록에 해당하는 옷이 없어요. 다음 목록을 확인해 주세요.</p>
+              )}
+              <button
+                type="button"
+                className="min-h-11 underline underline-offset-4"
+                onClick={loadMore}
+                disabled={isRefreshing}
+              >
+                의류 더 불러오기
+              </button>
+            </div>
+          ) : null}
         </>
-      ) : (
-        <ClosetEmptyState className="mt-[97px]" onRegister={openRegistration} />
       )}
       {isRegisterOpen && (
         <ClosetPhotoPicker onClose={() => navigate(-1)} onSelect={handlePhotoSelected} />
