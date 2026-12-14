@@ -4,7 +4,6 @@ import DayNavigator from '@/components/calendar/DayNavigator';
 import Rating from '@/components/calendar/Rating';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
-import StyleTag from '@/components/common/StyleTag';
 import TextField from '@/components/common/TextField';
 import WeatherChip from '@/components/common/WeatherChip';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
@@ -252,23 +251,23 @@ export default function CalendarRecordPage() {
             어떤 추구미의 코디였나요?
           </p>
           {/*
-           * 추구미 하나 고르기: 홈처럼 글자 + 고르면 분홍 글로우 (사용자 결정). 한 줄, 옆으로 밀어서 보기.
-           * 글자 안쪽 여백(10)만큼 바깥으로 빼서 첫 글자를 제목과 맞춘다. 다시 누르면 풀린다 (Issue #97)
+           * 추구미 하나 고르기: 바로 위 날씨 줄과 같은 칩 (질문과 글씨 크기가 같아 글자+글로우에서 바꿈, 사용자 결정 12-14).
+           * 한 줄, 옆으로 밀어서 보기. 다시 누르면 풀린다 (Issue #97·#99)
            */}
           <div
             role="group"
             aria-labelledby="record-style-label"
-            className="-mx-[10px] -my-[10px] flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex gap-[8px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {(Object.keys(PURSUIT_STYLES) as PursuitStyleId[]).map((id) => (
-              <StyleTag
+              <WeatherChip
                 key={id}
-                type="text"
+                type="pill"
                 state={style === id ? 'selected' : 'default'}
                 onClick={() => setStyle((prev) => (prev === id ? null : id))}
               >
                 {PURSUIT_STYLES[id]}
-              </StyleTag>
+              </WeatherChip>
             ))}
           </div>
         </div>
