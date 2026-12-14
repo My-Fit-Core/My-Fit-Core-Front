@@ -50,7 +50,16 @@ export type CodiRecommendation = {
   items: CodiItem[];
   /** 서버 추천 세트 id. "오늘입기"(accept)에 쓴다. 데모 예시는 없음 */
   setId?: string;
+  /** 서버 추천 세트의 날짜(target_date). "오늘입기" 저장 날짜와 캘린더 이동에 쓴다 (PR #109 리뷰) */
+  targetDate?: string;
   /** 서버 추천: 콜라주에 쓰는 옷 정보(분류 포함)와 옷장에서 삭제된 옷 수 */
   garments?: ClothingDisplayItem[];
   missingCount?: number;
+};
+
+/** 한 추구미의 추천 코디 묶음 + 언제까지 유효한지 (PR #109 리뷰: 만료되면 새로 받는다) */
+export type TodayRecommendations = {
+  codis: CodiRecommendation[];
+  /** 서버 세트의 expires_at (밀리초). 데모 예시는 Infinity */
+  expiresAt: number;
 };

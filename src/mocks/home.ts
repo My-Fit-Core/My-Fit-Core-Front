@@ -12,7 +12,13 @@ import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
 import type { ClothingDisplayItem } from '@/types/clothing';
-import type { CodiRecommendation, RegionCode, TodayWeather, WeatherLocation } from '@/types/home';
+import type {
+  CodiRecommendation,
+  RegionCode,
+  TodayRecommendations,
+  TodayWeather,
+  WeatherLocation,
+} from '@/types/home';
 import { toDateKey } from '@/utils/calendarDate';
 
 /*
@@ -223,9 +229,11 @@ async function getSavedRecommendation(key: string, userId: string, signal: Abort
       `/recommendations/${encodeURIComponent(savedId)}`,
       { userId, signal },
     );
-    const fresh =
-      Date.parse(set.expires_at) > Date.now() && set.target_date === toDateKey(new Date());
-    return fresh ? set : undefined;
+    /*
+     * 유효한지는 서버가 준 expires_at으로만 본다. 브라우저 날짜(toDateKey)와 target_date를 비교하면
+     * 서버와 휴대폰 시간대가 다를 때 맞는 추천도 버리게 된다 (PR #109 리뷰)
+     */
+    return Date.parse(set.expires_at) > Date.now() ? set : undefined;
   } catch (e) {
     /* 찾을 수 없으면(지워졌거나 다른 계정) 새로 받는다. 그 밖의 실패는 다시 시도 안내 */
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return undefined;
@@ -237,7 +245,8 @@ async function getSavedRecommendation(key: string, userId: string, signal: Abort
  * 오늘의 추천 코디 (Issue #108)
  * 로그인 상태: 같은 날·같은 추구미로 받아 둔 추천이 있으면 GET으로 다시 보여 주고, 없으면 POST로 새로 받는다.
  * 응답에는 옷 ID만 있어서 옷 사진은 옷마다 GET /garments/{id}로 받는다.
- * 옷이 2벌 미만(insufficient_wardrobe)이면 빈 배열 → 화면은 옷 등록 안내
+ * 옷이 2벌 미만(insufficient_wardrobe)이면 빈 배열 → 화면은 옷 등록 안내.
+ * 세트의 expires_at을 함께 돌려준다: 화면은 이 시각이 지나면 새로 받는다 (PR #109 리뷰)
  */
 export async function getTodayRecommendations(options: {
   /** 고른 추구미 Chip. 없으면 서버가 메인 추구미로 추천 */
@@ -246,14 +255,18 @@ export async function getTodayRecommendations(options: {
   style?: PursuitStyleId;
   location?: WeatherLocation;
   userId?: string;
+  /** true면 받아 둔 추천을 쓰지 않고 새로 만든다 (오늘입기가 409로 실패했을 때, PR #109 리뷰) */
+  fresh?: boolean;
   signal: AbortSignal;
-}): Promise<CodiRecommendation[]> {
-  const { aestheticId, location, userId, signal } = options;
-  if (!recommendationsFromServer) return getMockRecommendations(options.style);
+}): Promise<TodayRecommendations> {
+  const { aestheticId, location, userId, fresh, signal } = options;
+  if (!recommendationsFromServer) {
+    return { codis: await getMockRecommendations(options.style), expiresAt: Infinity };
+  }
   if (!location || !userId) throw new Error('추천에 필요한 위치나 계정이 없어요');
 
   const key = recommendationStorageKey(userId, aestheticId);
-  let set = await getSavedRecommendation(key, userId, signal);
+  let set = fresh ? undefined : await getSavedRecommendation(key, userId, signal);
   if (!set) {
     set = await apiRequest<RecommendationSet>('/recommendations', {
       method: 'POST',
@@ -268,10 +281,12 @@ export async function getTodayRecommendations(options: {
     });
     writeStorage(key, set.id);
   }
-  if (set.status !== 'ready') return [];
+  const parsedExpiry = Date.parse(set.expires_at);
+  const expiresAt = Number.isFinite(parsedExpiry) ? parsedExpiry : Infinity;
+  if (set.status !== 'ready') return { codis: [], expiresAt };
 
-  const setId = set.id;
-  return Promise.all(
+  const { id: setId, target_date: targetDate } = set;
+  const codis = await Promise.all(
     set.outfits.map(async (outfit) => {
       const found = await Promise.all(
         outfit.garment_ids.map((garmentId) => getRecommendedGarment(garmentId, userId, signal)),
@@ -280,25 +295,29 @@ export async function getTodayRecommendations(options: {
       return {
         id: outfit.id,
         setId,
+        targetDate,
         items: garments.map((item) => ({ id: item.id, imageUrl: item.imageUrl ?? undefined })),
         garments,
         missingCount: found.length - garments.length,
       };
     }),
   );
+  return { codis, expiresAt };
 }
 
 /**
- * "오늘입기": 추천 코디를 오늘 착장 기록으로 바로 저장 (POST /recommendations/{id}/accept, Issue #108)
- * 오늘 기록이 이미 있으면 서버가 409를 준다
+ * "오늘입기": 추천 코디를 착장 기록으로 바로 저장 (POST /recommendations/{id}/accept, Issue #108)
+ * 저장 날짜(worn_on)는 세트의 target_date여야 한다 (명세, PR #109 리뷰).
+ * 같은 날 다른 코디도 기록할 수 있고 같은 코디를 다시 저장하면 기존 기록을 돌려준다.
+ * 409 = 추천이 만료됐거나 추천에 쓴 옷이 삭제됨 등 → 화면은 새 추천을 받는다
  */
 export function wearRecommendationToday(
-  codi: CodiRecommendation & { setId: string },
+  codi: CodiRecommendation & { setId: string; targetDate: string },
   options: { userId: string; idempotencyKey: string },
 ) {
   return apiRequest(`/recommendations/${encodeURIComponent(codi.setId)}/accept`, {
     method: 'POST',
-    body: { outfit_id: codi.id, worn_on: toDateKey(new Date()) },
+    body: { outfit_id: codi.id, worn_on: codi.targetDate },
     ...options,
   });
 }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, createIdempotencyKey } from '@/apis/client';
 import StyleTag from '@/components/common/StyleTag';
@@ -19,7 +19,13 @@ import {
   wearRecommendationToday,
   weatherNeedsLocation,
 } from '@/mocks/home';
-import type { CodiRecommendation, RegionCode, TodayWeather, WeatherLocation } from '@/types/home';
+import type {
+  CodiRecommendation,
+  RegionCode,
+  TodayRecommendations,
+  TodayWeather,
+  WeatherLocation,
+} from '@/types/home';
 import type { OutfitFolder } from '@/types/stylemixer';
 import { toDateKey } from '@/utils/calendarDate';
 
@@ -28,6 +34,15 @@ const REGION_STORAGE_KEY = 'mapiko.weatherRegion';
 
 /** "오늘입기" 실패 안내를 보여 주는 시간 (피드와 같음) */
 const NOTICE_MS = 2500;
+
+/** setTimeout이 받을 수 있는 가장 긴 대기 (약 24.8일) */
+const MAX_TIMER_DELAY = 2_147_483_647;
+
+/**
+ * 받은 추천을 최소 이만큼은 보여 준다. 휴대폰 시계가 서버보다 빠르면 방금 받은 세트도
+ * 이미 만료로 보여서 끝없이 다시 받게 되는 것을 막는다
+ */
+const MIN_RECOMMENDATION_MS = 60_000;
 
 type WeatherState =
   | { status: 'loading' }
@@ -102,19 +117,27 @@ export default function HomePage() {
   /** 추천에 쓰는 위치 = 날씨를 받은 위치 (Issue #108). 모르면 undefined */
   const [location, setLocation] = useState<WeatherLocation>();
   /*
-   * 스타일별 추천 코디. 한 번 받은 스타일은 다시 받지 않는다.
+   * 스타일별 추천 코디. 받은 스타일은 세트가 만료(expires_at)될 때까지 다시 받지 않는다.
+   * 만료되면 아래 효과가 지워서 새로 받는다 (홈을 열어 둔 채여도, PR #109 리뷰)
    * 키: 서버는 추구미 id(추구미가 없는 사용자는 'main' = 서버가 메인으로), 데모는 스타일 코드
    */
   const [recommendations, setRecommendations] = useState<
-    Record<string, CodiRecommendation[] | 'error'>
+    Record<string, TodayRecommendations | 'error'>
   >({});
+  /** 다음에 받을 때 받아 둔 추천을 쓰지 않고 새로 만들 키 (오늘입기 409 뒤, PR #109 리뷰) */
+  const freshKeys = useRef(new Set<string>());
   const recommendationKey = isLoadingAesthetics
     ? undefined
     : recommendationsFromServer
       ? (selectedStyle?.id ?? 'main')
       : recommendationStyle;
+  const storedRecommendation = recommendationKey ? recommendations[recommendationKey] : undefined;
   const recommendationEntry = recommendationKey
-    ? (recommendations[recommendationKey] ?? null)
+    ? storedRecommendation === undefined
+      ? null
+      : storedRecommendation === 'error'
+        ? 'error'
+        : storedRecommendation.codis
     : isLoadingAesthetics
       ? null
       : [];
@@ -248,11 +271,14 @@ export default function HomePage() {
 
   /*
    * 추천 받기 (Issue #108). 로그인 상태는 위치(날씨와 같은 값)와 계정이 있어야 한다.
-   * 스타일을 바꾸면 받던 요청은 취소하고, 받은 스타일은 다시 받지 않는다
+   * 스타일을 바꾸면 받던 요청은 취소하고, 받은 스타일은 만료 전까지 다시 받지 않는다
    */
   const canRequestRecommendations = !recommendationsFromServer || Boolean(location && userId);
   useEffect(() => {
-    if (!recommendationKey || recommendations[recommendationKey]) return;
+    if (!recommendationKey) return;
+    const entry = recommendations[recommendationKey];
+    /* 칩을 다시 눌렀을 때 만료된 세트면 새로 받는다 (PR #109 리뷰) */
+    if (entry && (entry === 'error' || entry.expiresAt > Date.now())) return;
     if (!canRequestRecommendations) return;
     const key = recommendationKey;
     const controller = new AbortController();
@@ -261,10 +287,14 @@ export default function HomePage() {
       style: recommendationStyle,
       location,
       userId,
+      fresh: freshKeys.current.has(key),
       signal: controller.signal,
     })
       .then((data) => {
-        if (!controller.signal.aborted) setRecommendations((c) => ({ ...c, [key]: data }));
+        if (controller.signal.aborted) return;
+        freshKeys.current.delete(key);
+        const expiresAt = Math.max(data.expiresAt, Date.now() + MIN_RECOMMENDATION_MS);
+        setRecommendations((c) => ({ ...c, [key]: { ...data, expiresAt } }));
       })
       .catch(() => {
         if (!controller.signal.aborted) setRecommendations((c) => ({ ...c, [key]: 'error' }));
@@ -279,14 +309,39 @@ export default function HomePage() {
     userId,
   ]);
 
-  function retryRecommendations() {
-    if (!recommendationKey) return;
-    const key = recommendationKey;
+  /*
+   * 받은 추천이 만료되면 지운다 → 보고 있는 스타일은 위 효과가 바로 새로 받고,
+   * 다른 스타일은 그 칩을 다시 누를 때 새로 받는다 (홈을 열어 둔 채여도, PR #109 리뷰)
+   */
+  useEffect(() => {
+    const expiries = Object.values(recommendations).flatMap((entry) =>
+      entry !== 'error' && Number.isFinite(entry.expiresAt) ? [entry.expiresAt] : [],
+    );
+    if (expiries.length === 0) return;
+    const delay = Math.min(MAX_TIMER_DELAY, Math.max(0, Math.min(...expiries) - Date.now()));
+    const timer = setTimeout(() => {
+      const now = Date.now();
+      setRecommendations((current) => {
+        const next = { ...current };
+        for (const [key, entry] of Object.entries(current)) {
+          if (entry !== 'error' && entry.expiresAt <= now) delete next[key];
+        }
+        return next;
+      });
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [recommendations]);
+
+  function forgetRecommendations(key: string) {
     setRecommendations((current) => {
       const next = { ...current };
       delete next[key];
       return next;
     });
+  }
+
+  function retryRecommendations() {
+    if (recommendationKey) forgetRecommendations(recommendationKey);
   }
 
   /* 실패 안내는 잠깐 보였다가 사라진다 */
@@ -297,30 +352,34 @@ export default function HomePage() {
   }, [notice]);
 
   /*
-   * 오늘입기 (Issue #108): 로그인 상태면 이 코디를 오늘 기록으로 바로 저장하고 캘린더 오늘 날짜로.
-   * 오늘 기록이 이미 있으면(409) 안내만. 데모 모드는 기록 화면으로 가서 코디 사진을 미리 채운다
+   * 오늘입기 (Issue #108): 로그인 상태면 이 코디를 추천 세트 날짜(target_date)의 기록으로 바로 저장하고
+   * 캘린더 그 날짜로. 데모 모드는 기록 화면으로 가서 코디 사진을 미리 채운다.
+   * 409 = 추천이 만료됐거나 추천에 쓴 옷이 삭제됨 등 → 받아 둔 추천을 버리고 새로 만든다 (PR #109 리뷰).
+   * 같은 날 다른 코디·같은 코디 다시 저장은 서버가 받아 주므로 "이미 있어요"는 안내하지 않는다
    */
   async function handleWearToday(codi: CodiRecommendation) {
-    const today = toDateKey(new Date());
-    const { setId } = codi;
-    if (!setId || !userId) {
-      navigate(`/calendar/${today}/edit`, { state: { wearToday: codi } });
+    const { setId, targetDate } = codi;
+    if (!setId || !targetDate || !userId) {
+      navigate(`/calendar/${toDateKey(new Date())}/edit`, { state: { wearToday: codi } });
       return;
     }
     if (wearing) return;
+    const key = recommendationKey;
     setWearing(true);
     try {
       await wearRecommendationToday(
-        { ...codi, setId },
+        { ...codi, setId, targetDate },
         { userId, idempotencyKey: createIdempotencyKey() },
       );
-      navigate(`/calendar/${today}`);
+      navigate(`/calendar/${targetDate}`);
     } catch (e) {
-      setNotice(
-        e instanceof ApiError && e.status === 409
-          ? '오늘 기록이 이미 있어요'
-          : '오늘 기록에 저장하지 못했어요',
-      );
+      if (e instanceof ApiError && e.status === 409 && key) {
+        setNotice('새 추천을 받아 올게요. 다시 골라 주세요');
+        freshKeys.current.add(key);
+        forgetRecommendations(key);
+      } else {
+        setNotice('오늘 기록에 저장하지 못했어요');
+      }
     } finally {
       setWearing(false);
     }
