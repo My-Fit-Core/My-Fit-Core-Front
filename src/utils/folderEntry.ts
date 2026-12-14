@@ -1,22 +1,26 @@
+import { useContext, useEffect, useState } from 'react';
+import { ApiError } from '@/apis/client';
+import { getGarment, toClothingDisplayItem } from '@/apis/closet';
+import { MyProfileContext } from '@/hooks/useMyProfile';
 import { getClosetItems } from '@/mocks/closetItems';
-import type { ClothingItem } from '@/types/clothing';
+import { auth } from '@/services/auth';
+import type { ClothingDisplayItem, ClothingItem } from '@/types/clothing';
 import type { FolderEntry, SavedOutfit, SavedPostSummary } from '@/types/stylemixer';
 
-/** id로 내 옷장 옷 찾기 (코디 묶음 그림·이름 표시용). 옷장 목록은 옷장 Mock(getClosetItems)을 같이 쓴다 */
+/** id로 내 옷장 옷 찾기 (데모 모드 코디 묶음 그림·이름 표시용). 옷장 Mock(getClosetItems)을 같이 쓴다 */
 export function findMyGarment(id: string): ClothingItem | undefined {
   return getClosetItems().find((item) => item.id === id);
 }
 
+type OutfitParts = { garments: ClothingDisplayItem[]; missingCount: number };
+
 /**
- * 코디에 쓴 옷 (옷장에서 찾음)과, 옷장에서 삭제되어 볼 수 없는 옷의 개수
+ * 코디에 쓴 옷 (옷장에서 찾음)과, 옷장에서 삭제되어 볼 수 없는 옷의 개수 (데모 모드)
  * 볼 수 없는 옷 = 서버가 알려 준 unavailable_garment_ids 또는 옷장에서 찾지 못한 ID.
  * 빼 버리면 코디에서 말없이 사라지니 개수를 세어 "삭제된 옷" 자리로 보여 준다 (PR #54 리뷰)
  */
-export function outfitParts(outfit: SavedOutfit): {
-  garments: ClothingItem[];
-  missingCount: number;
-} {
-  const garments: ClothingItem[] = [];
+export function outfitParts(outfit: SavedOutfit): OutfitParts {
+  const garments: ClothingDisplayItem[] = [];
   let missingCount = 0;
   for (const id of outfit.garment_ids) {
     const item = outfit.unavailable_garment_ids.includes(id) ? undefined : findMyGarment(id);
@@ -24,6 +28,93 @@ export function outfitParts(outfit: SavedOutfit): {
     else missingCount += 1;
   }
   return { garments, missingCount };
+}
+
+/*
+ * 로그인 상태: 코디의 옷을 GET /garments/{id}로 받아 기억한다 (Issue #112)
+ * - 키는 "계정:옷 id" (다른 계정 옷이 섞이지 않게)
+ * - 사진 주소가 만료되기 전까지 다시 받지 않는다. null = 옷장에서 삭제된 옷 (404)
+ * - 같은 옷을 여러 카드가 동시에 찾으면 요청은 한 번만
+ * 홈 추천(#109)의 옷 기억과 비슷하다 → #109 병합 뒤 #110에서 하나로 합친다
+ */
+const garmentCache = new Map<string, { item: ClothingDisplayItem | null; expires: number }>();
+const garmentRequests = new Map<string, Promise<ClothingDisplayItem | null>>();
+
+function loadGarment(id: string, userId: string, signal: AbortSignal) {
+  const key = `${userId}:${id}`;
+  const cached = garmentCache.get(key);
+  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.item);
+  const running = garmentRequests.get(key);
+  if (running) return running;
+
+  const request = getGarment(id, { userId, signal })
+    .then((garment) => {
+      const item = toClothingDisplayItem({
+        id: garment.id,
+        ...garment.attributes,
+        image: garment.image,
+      });
+      const expires = garment.image ? Date.parse(garment.image.expires_at) : Infinity;
+      garmentCache.set(key, { item, expires: Number.isFinite(expires) ? expires : Infinity });
+      return item;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) {
+        garmentCache.set(key, { item: null, expires: Infinity });
+        return null;
+      }
+      throw error;
+    })
+    .finally(() => garmentRequests.delete(key));
+  garmentRequests.set(key, request);
+  return request;
+}
+
+const NO_PARTS: OutfitParts = { garments: [], missingCount: 0 };
+
+/**
+ * 코디 그림에 쓸 옷 (폴더 카드·크게 보기)
+ * - 데모 모드: 옷장 Mock에서 바로 찾는다
+ * - 로그인 상태: 옷을 받는 동안·받지 못하면 빈 그림(회색 칸). 삭제된 옷(404)은 "삭제된 옷" 자리 (Issue #112)
+ */
+export function useOutfitParts(outfit: SavedOutfit): OutfitParts {
+  const account = useContext(MyProfileContext);
+  const userId = account?.account.id;
+  const signal = account?.signal;
+  const { garment_ids: garmentIds, unavailable_garment_ids: unavailableIds } = outfit;
+  const [loaded, setLoaded] = useState<{ source: unknown[]; parts: OutfitParts } | null>(null);
+
+  useEffect(() => {
+    if (!auth || !userId || !signal) return;
+    let active = true;
+    const source = [userId, garmentIds, unavailableIds];
+    Promise.all(
+      garmentIds.map((id) =>
+        unavailableIds.includes(id) ? Promise.resolve(null) : loadGarment(id, userId, signal),
+      ),
+    ).then(
+      (items) => {
+        if (!active) return;
+        const garments = items.filter((item) => item !== null);
+        setLoaded({ source, parts: { garments, missingCount: items.length - garments.length } });
+      },
+      () => {
+        if (active) setLoaded({ source, parts: NO_PARTS });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [garmentIds, signal, unavailableIds, userId]);
+
+  if (!auth) return outfitParts(outfit);
+  const [loadedUser, loadedIds, loadedUnavailable] = loaded?.source ?? [];
+  return loaded &&
+    loadedUser === userId &&
+    loadedIds === garmentIds &&
+    loadedUnavailable === unavailableIds
+    ? loaded.parts
+    : NO_PARTS;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

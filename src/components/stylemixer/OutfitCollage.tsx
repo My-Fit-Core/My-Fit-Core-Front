@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { ClothingCategoryId } from '@/constants/clothingCategories';
-import type { ClothingItem } from '@/types/clothing';
+import type { ClothingDisplayItem } from '@/types/clothing';
+
+/** 소분류가 없는 서버 옷도 받는다 (홈 추천, Issue #108). 자리는 대분류로 정한다 */
+type ClothingItem = ClothingDisplayItem;
 
 export type OutfitCollageProps = {
   /** 코디에 쓴 옷 (고른 순서) */
