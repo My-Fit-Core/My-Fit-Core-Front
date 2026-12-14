@@ -97,9 +97,12 @@ export default function OutfitPickPage() {
     return (
       <main>
         <h1 className="text-subheading1-ko text-black">코디에 사용할 옷</h1>
-        <p className="mt-[120px] text-center text-caption-ko text-black/50">
-          옷장이 연결되면 코디를 저장할 수 있어요
-        </p>
+        {/* 헤더 아래 남은 공간의 가운데 (이 화면은 NavBar 없음, Issue #87) */}
+        <div className="pointer-events-none fixed inset-x-5 top-[100px] bottom-0 flex items-center justify-center">
+          <p className="text-center text-caption-ko text-black/50">
+            옷장이 연결되면 코디를 저장할 수 있어요
+          </p>
+        </div>
       </main>
     );
   }

@@ -136,7 +136,7 @@ export default function FollowWearPage() {
         <FolderPicker
           onPick={handlePickFolder}
           onClose={() => setPicking(false)}
-          blockedMessage={canSaveOutfits ? undefined : '옷장이 연결되면 코디를 저장할 수 있어요'}
+          blockedMessage={canSaveOutfits ? undefined : '옷장이 연결되면\n코디를 저장할 수 있어요'}
         />
       )}
 

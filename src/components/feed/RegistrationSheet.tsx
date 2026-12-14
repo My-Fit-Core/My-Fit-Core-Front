@@ -5,18 +5,20 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 export type RegistrationSheetProps = {
   /** 사진을 골랐을 때 (화면에서 보여 줄 주소) */
   onSelect: (imageUrl: string) => void;
-  /** 바깥을 누르거나 Esc */
+  /** 바깥을 누르거나 Esc (화면 읽기 프로그램은 창 안 "닫기") */
   onClose: () => void;
 };
 
 /**
  * 등록할 방법 고르기 아래 창 (Figma 648:4524, 옷장 4-2 등록 창과 같은 디자인)
  * 옷장 쪽 코드가 develop에 들어오면 공통으로 합칠지 협의한다
+ * 포커스는 창(dialog) 안에서만 돈다. 배경은 눌러서만 닫고, 키보드는 Esc·창 안 숨은 "닫기" 버튼
+ * 화면이 낮으면 창 안에서 스크롤 (지역 창 RegionSheet와 같게, PR #85 리뷰 · Issue #87)
  */
 export default function RegistrationSheet({ onSelect, onClose }: RegistrationSheetProps) {
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
   /* 열려 있는 동안 Tab이 창 안에서만 돌고, 닫으면 연 버튼으로 포커스가 돌아간다 (PR #47 리뷰) */
   useFocusTrap(sheetRef, true);
 
@@ -40,18 +42,14 @@ export default function RegistrationSheet({ onSelect, onClose }: RegistrationShe
   ];
 
   return (
-    <div ref={sheetRef} className="fixed inset-0 z-40 flex flex-col justify-end">
-      <button
-        type="button"
-        aria-label="닫기"
-        onClick={onClose}
-        className="absolute inset-0 bg-black/30"
-      />
+    <div className="fixed inset-0 z-40 flex flex-col justify-end">
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-black/30" />
       <section
+        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="registration-title"
-        className="relative mx-auto w-full max-w-[430px] rounded-t-[20px] bg-white px-5 pt-[14px] pb-[120px]"
+        className="relative mx-auto max-h-[calc(100dvh-24px)] w-full max-w-[430px] overflow-y-auto rounded-t-[20px] bg-white px-5 pt-[14px] pb-[120px]"
       >
         <div aria-hidden="true" className="mx-auto h-[5px] w-[45px] rounded-full bg-gray/30" />
         <h2 id="registration-title" className="mt-[53px] text-body1-ko text-black">
@@ -83,6 +81,14 @@ export default function RegistrationSheet({ onSelect, onClose }: RegistrationShe
           onChange={handleFile}
         />
         <input ref={galleryInput} type="file" accept="image/*" hidden onChange={handleFile} />
+        <button
+          type="button"
+          onClick={onClose}
+          /* 키보드로 왔을 때만 보인다 */
+          className="sr-only focus-visible:not-sr-only focus-visible:mt-[27px] focus-visible:block focus-visible:text-caption-ko focus-visible:text-black focus-visible:underline"
+        >
+          닫기
+        </button>
       </section>
     </div>
   );
