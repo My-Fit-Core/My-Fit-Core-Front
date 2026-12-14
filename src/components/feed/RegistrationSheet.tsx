@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ChangeEvent } from 'react';
 import Icon from '@/components/common/Icon';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { prepareClosetPhoto } from '@/utils/closetPhoto';
 
 export type RegistrationSheetProps = {
   /** 사진을 골랐을 때 (화면에서 보여 줄 주소) */
@@ -28,12 +29,21 @@ export default function RegistrationSheet({ onSelect, onClose }: RegistrationShe
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  function handleFile(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || !file.type.startsWith('image/')) return;
-    /* 지금은 화면에서만 보여 준다. 업로드는 API 연결 때 */
-    onSelect(URL.createObjectURL(file));
+    if (!file) return;
+    /*
+     * 아이폰 HEIC 사진은 서버(jpeg·png·webp만)와 일부 브라우저가 못 읽어서 옷장 등록(#106)처럼 JPEG로 바꾼다.
+     * 형식을 알 수 없는 파일도 HEIC인지 안을 들여다본다. 바꾸지 못하면 원래 파일 그대로 (Issue #117)
+     */
+    let photo: File = file;
+    try {
+      photo = await prepareClosetPhoto(file);
+    } catch {
+      if (!file.type.startsWith('image/')) return;
+    }
+    onSelect(URL.createObjectURL(photo));
   }
 
   const options = [
@@ -78,9 +88,15 @@ export default function RegistrationSheet({ onSelect, onClose }: RegistrationShe
           accept="image/*"
           capture="environment"
           hidden
-          onChange={handleFile}
+          onChange={(event) => void handleFile(event)}
         />
-        <input ref={galleryInput} type="file" accept="image/*" hidden onChange={handleFile} />
+        <input
+          ref={galleryInput}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(event) => void handleFile(event)}
+        />
         <button
           type="button"
           onClick={onClose}

@@ -7,14 +7,22 @@ import samplePost6 from '@/assets/images/samples/outfit-14.jpg';
 import samplePost7 from '@/assets/images/samples/outfit-15.jpg';
 import samplePost8 from '@/assets/images/samples/outfit-16.jpg';
 import type { Aesthetic } from '@/apis/aesthetics';
+import { ApiError, createIdempotencyKey } from '@/apis/client';
 import {
+  completeFeedMedia,
+  createFeedDraft,
+  createFeedMedia,
+  deleteFeedPost,
   fromServerWeatherTag,
   getFeedPage,
+  publishFeedPost,
   setFeedPostLike,
   toServerWeatherTag,
   unsaveFeedPost,
+  type FeedPostFields,
   type FeedPostResponse,
 } from '@/apis/feedPosts';
+import { putSignedUpload, UPLOAD_URL_EXPIRED, type SignedUpload } from '@/apis/upload';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
@@ -31,7 +39,7 @@ import type {
  * 소셜 피드
  * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #87): 목록·필터·좋아요·저장 취소
  * - 데모 모드(Supabase 값 없음)는 예시 데이터 (메모리 저장소. 새로고침하면 초기화)
- * - 따라입기·게시물 올리기·내 옷장 아이템은 옷장 API 연결 전이라 아직 예시 데이터
+ * - 게시물 올리기도 서버로 (Issue #117). 따라입기는 아직 예시 데이터
  */
 
 const MOCK_DELAY_MS = 300;
@@ -232,7 +240,132 @@ export function getMyClosetItems(): Promise<FeedItem[]> {
   return delay(myClosetItems());
 }
 
-/** 게시물 올리기 (예정 API: POST /feed/posts) */
+/** 게시물 올리기를 서버로 하는지 (로그인 상태). 데모 모드는 아래 Mock */
+export const feedUploadFromServer = Boolean(auth);
+
+/**
+ * 게시물 하나를 올리는 작업 (Issue #117). 실패해서 다시 누를 때 같은 작업을 넘기면
+ * 같은 중복 방지 키를 쓰고, 이미 끝난 단계(초안·사진 주소·사진 보내기·확인)는 건너뛴다.
+ * 사진을 새로 고르면 새 작업을 만든다
+ */
+export type FeedUploadTask = {
+  readonly keys: { draft: string; media: string; complete: string };
+  /** 처음 초안을 만들 때 보낸 내용. 같은 키로 다시 보낼 때 같은 내용이어야 해서 기억한다 */
+  draftFields?: FeedPostFields;
+  postId?: string;
+  mediaId?: string;
+  upload?: SignedUpload;
+  fileSent: boolean;
+  /** 파일을 보냈는데 결과를 모름 → 다시 시도할 때 확인부터 (uploadMedia와 같은 방식) */
+  sendUncertain: boolean;
+  verified: boolean;
+  published: boolean;
+};
+
+export function createFeedUploadTask(): FeedUploadTask {
+  return {
+    keys: {
+      draft: createIdempotencyKey(),
+      media: createIdempotencyKey(),
+      complete: createIdempotencyKey(),
+    },
+    fileSent: false,
+    sendUncertain: false,
+    verified: false,
+    published: false,
+  };
+}
+
+/** 서버가 "파일이 아직 없음"이라고 답한 것 */
+const isUploadNotFound = (error: unknown) =>
+  error instanceof ApiError && error.code === 'UPLOAD_NOT_FOUND';
+
+/** 저장소에 반영됐는지 알 수 없는 실패 (연결 끊김·일시 오류) */
+const isSendUncertain = (error: unknown) =>
+  !(error instanceof ApiError) ||
+  error.code === 'NETWORK_ERROR' ||
+  (error.code === 'UPLOAD_FAILED' && error.retryable);
+
+/**
+ * 로그인 상태 게시물 올리기: 초안 → 사진 주소 → 사진 보내기 → 확인 → 지금 입력한 내용으로 공개
+ * 공개할 때 내용을 다시 보내므로, 실패 뒤 내용을 바꿔 다시 눌러도 바뀐 내용으로 올라간다
+ */
+export async function uploadFeedPost(
+  fields: FeedPostFields,
+  photo: Blob,
+  task: FeedUploadTask,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (!task.postId) {
+    task.draftFields ??= fields;
+    const draft = await createFeedDraft(task.draftFields, task.keys.draft, signal);
+    task.postId = draft.id;
+  }
+  const postId = task.postId;
+  const photoInfo = { content_type: photo.type, file_size: photo.size };
+
+  async function issueUpload() {
+    const { media_id: mediaId, upload } = await createFeedMedia(
+      postId,
+      photoInfo,
+      task.keys.media,
+      signal,
+    );
+    task.mediaId = mediaId;
+    task.upload = upload;
+    return upload;
+  }
+
+  if (!task.verified) {
+    const upload = task.upload ?? (await issueUpload());
+    const mediaId = task.mediaId;
+    if (!mediaId) throw new Error('사진 업로드 ID를 확인할 수 없어요');
+
+    /* 지난번에 보냈는지 모르면 확인부터. 파일이 없다는 답일 때만 다시 보낸다 */
+    if (!task.fileSent && task.sendUncertain) {
+      try {
+        await completeFeedMedia(postId, mediaId, task.keys.complete, signal);
+        task.fileSent = true;
+        task.verified = true;
+      } catch (error) {
+        if (!isUploadNotFound(error)) throw error;
+      }
+      task.sendUncertain = false;
+    }
+
+    if (!task.fileSent) {
+      try {
+        try {
+          await putSignedUpload(upload, photo, signal);
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.code !== UPLOAD_URL_EXPIRED) throw error;
+          await putSignedUpload(await issueUpload(), photo, signal);
+        }
+      } catch (error) {
+        if (isSendUncertain(error)) task.sendUncertain = true;
+        throw error;
+      }
+      task.fileSent = true;
+    }
+
+    if (!task.verified) {
+      await completeFeedMedia(postId, mediaId, task.keys.complete, signal);
+      task.verified = true;
+    }
+  }
+
+  await publishFeedPost(postId, fields, signal);
+  task.published = true;
+  return postId;
+}
+
+/** 공개하지 않고 그만둔 초안 지우기 (실패해도 조용히 넘어간다: 비공개라 남에게 보이지 않는다) */
+export function discardFeedDraft(task: FeedUploadTask) {
+  if (!feedUploadFromServer || !task.postId || task.published) return;
+  deleteFeedPost(task.postId).catch(() => {});
+}
+
+/** 게시물 올리기 (데모 모드 Mock) */
 export function createFeedPost(input: NewFeedPost): Promise<FeedPost> {
   const post: FeedPost = {
     id: `p${posts.length + 1}-${Date.now()}`,

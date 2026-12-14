@@ -1,4 +1,5 @@
 import { apiRequest } from '@/apis/client';
+import type { SignedUpload } from '@/apis/upload';
 import type { ClothingCategoryId } from '@/constants/clothingCategories';
 import type { WeatherTagId } from '@/constants/weatherTags';
 
@@ -69,4 +70,77 @@ export function setFeedPostLike(postId: string, liked: boolean) {
 /** 저장 취소. 그 게시물이 들어 있던 모든 폴더에서 빠진다 (저장은 폴더에 넣을 때 함께 된다) */
 export function unsaveFeedPost(postId: string) {
   return apiRequest<void>(`/feed/${encodeURIComponent(postId)}/save`, { method: 'DELETE' });
+}
+
+/*
+ * 게시물 올리기 (Issue #117). 서버 순서:
+ * 비공개 초안 POST /feed → 사진 올릴 주소 POST /feed/{id}/media → 사진 PUT
+ * → 확인 POST …/complete-upload → 공개 PATCH /feed/{id}
+ * POST 세 개는 Idempotency-Key 필수 (같은 키 + 같은 내용이면 같은 결과, 다른 내용이면 409)
+ */
+
+/** 게시물 글·추구미·날씨·연결할 내 옷 (명세 FeedPostCreate·FeedPostPatch의 공통 부분) */
+export type FeedPostFields = {
+  caption: string;
+  aesthetic_id: string;
+  weather_tag: ServerWeatherTag;
+  /** 내 옷장 옷 1~10개 (순서 = 표시 순서) */
+  garment_ids: string[];
+};
+
+/** POST /feed: 비공개 초안 만들기 */
+export function createFeedDraft(
+  fields: FeedPostFields,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+) {
+  return apiRequest<FeedPostResponse>('/feed', {
+    method: 'POST',
+    body: { ...fields, visibility: 'private' },
+    idempotencyKey,
+    signal,
+  });
+}
+
+/** POST /feed/{id}/media: 게시물 사진을 올릴 주소 받기 */
+export function createFeedMedia(
+  postId: string,
+  photo: { content_type: string; file_size: number },
+  idempotencyKey: string,
+  signal?: AbortSignal,
+) {
+  return apiRequest<{ media_id: string; upload: SignedUpload }>(
+    `/feed/${encodeURIComponent(postId)}/media`,
+    { method: 'POST', body: photo, idempotencyKey, signal },
+  );
+}
+
+/** POST /feed/{id}/media/{mediaId}/complete-upload: 올린 사진을 서버가 확인 (공개 전환은 아님) */
+export function completeFeedMedia(
+  postId: string,
+  mediaId: string,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+) {
+  return apiRequest<FeedPostResponse>(
+    `/feed/${encodeURIComponent(postId)}/media/${encodeURIComponent(mediaId)}/complete-upload`,
+    { method: 'POST', idempotencyKey, signal },
+  );
+}
+
+/**
+ * PATCH /feed/{id}: 지금 입력한 내용으로 바꾸면서 공개로 전환
+ * (확인된 사진과 연결된 옷이 있어야 한다. 없으면 409 FEED_CONFLICT)
+ */
+export function publishFeedPost(postId: string, fields: FeedPostFields, signal?: AbortSignal) {
+  return apiRequest<FeedPostResponse>(`/feed/${encodeURIComponent(postId)}`, {
+    method: 'PATCH',
+    body: { ...fields, visibility: 'public' },
+    signal,
+  });
+}
+
+/** DELETE /feed/{id}: 공개하지 않고 그만둔 초안 지우기 */
+export function deleteFeedPost(postId: string) {
+  return apiRequest<unknown>(`/feed/${encodeURIComponent(postId)}`, { method: 'DELETE' });
 }

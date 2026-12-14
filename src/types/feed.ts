@@ -47,4 +47,6 @@ export type NewFeedPost = {
   itemIds: string[];
   /** 사진 세로/가로 비율 (명세에 아직 없는 값, 백엔드에 요청 필요) */
   imageRatio?: number;
+  /** 내용 (선택, 2000자까지, Issue #117) */
+  caption: string;
 };
