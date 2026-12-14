@@ -390,10 +390,21 @@ def verify_sparse_and_validation(page, url):
     label(page, "수정하기").click()
     expect(name_field(page)).to_have_value("")
     expect(name_field(page)).to_have_attribute("placeholder", "상의")
+    expect(label(page, "저장하기")).to_be_disabled()
     select_category(page, "상의 전체", "상의", "셔츠")
-    expect(label(page, "저장하기")).to_be_disabled()
+    expect(label(page, "저장하기")).to_be_enabled()
     name_field(page).fill("  ")
-    expect(label(page, "저장하기")).to_be_disabled()
+    expect(label(page, "저장하기")).to_be_enabled()
+    name_field(page).fill("")
+    note_field(page).fill("이름 없이 수정한 비고")
+    save(page)
+    expect(info.get_by_text("이름 없이 수정한 비고", exact=True)).to_be_visible()
+    f.expect_patch(1, subcategory="shirt", note="이름 없이 수정한 비고")
+    assert f.records[ACCOUNT_A][FIRST]["attributes"]["name"] is None
+
+    label(page, "수정하기").click()
+    expect(name_field(page)).to_have_value("")
+    expect(name_field(page)).to_have_attribute("placeholder", "셔츠")
     name_field(page).fill("👕" * 41)
     expect(page.get_by_text("이름을 40자 이하로 입력해 주세요.")).to_be_visible()
     name_field(page).fill("👕" * 40)
@@ -402,11 +413,18 @@ def verify_sparse_and_validation(page, url):
     expect(label(page, "저장하기")).to_be_disabled()
     note_field(page).fill("👕" * 1000)
     expect(label(page, "저장하기")).to_be_enabled()
-    assert not f.patches
+    assert len(f.patches) == 1
     expect_no_overflow(page)
     save(page)
     expect(info.get_by_text("미설정", exact=True)).to_be_visible()
-    f.expect_patch(1, name="👕" * 40, subcategory="shirt", note="👕" * 1000)
+    f.expect_patch(2, name="👕" * 40, note="👕" * 1000)
+
+    label(page, "수정하기").click()
+    expect(name_field(page)).to_have_value("👕" * 40)
+    for blank_name in ("", "  "):
+        name_field(page).fill(blank_name)
+        expect(label(page, "저장하기")).to_be_disabled()
+    assert len(f.patches) == 2
 
 
 def verify_conflict(page, url):

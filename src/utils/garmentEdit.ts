@@ -33,16 +33,17 @@ export function createGarmentDraft(item: ClothingDisplayItem, garment?: Garment)
   };
 }
 
-export function getGarmentDraftErrors(draft: GarmentEditDraft) {
+export function getGarmentDraftErrors(draft: GarmentEditDraft, isNameRequired: boolean) {
   const name = draft.name.trim();
   return {
-    name: !name
-      ? '이름을 입력해 주세요.'
-      : [...name].length > 40
-        ? '이름을 40자 이하로 입력해 주세요.'
-        : name.includes('\0')
-          ? '이름에 사용할 수 없는 문자가 있어요.'
-          : undefined,
+    name:
+      isNameRequired && !name
+        ? '이름을 입력해 주세요.'
+        : [...name].length > 40
+          ? '이름을 40자 이하로 입력해 주세요.'
+          : name.includes('\0')
+            ? '이름에 사용할 수 없는 문자가 있어요.'
+            : undefined,
     memo:
       [...draft.memo].length > 1000
         ? '비고를 1,000자 이하로 입력해 주세요.'

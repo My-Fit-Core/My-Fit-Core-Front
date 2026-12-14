@@ -115,7 +115,8 @@ function ClothingEditForm({
   const category =
     draft.classification?.category ?? base?.attributes.category ?? item.classification.category;
   const supportsThickness = supportsGarmentThickness(category);
-  const errors = getGarmentDraftErrors(draft);
+  const isNameRequired = !base || Boolean(base.attributes.name?.trim());
+  const errors = getGarmentDraftErrors(draft, isNameRequired);
   const inputsValid = !errors.name && !errors.memo && !errors.classification;
   const canSave = inputsValid && !isSaving && !review;
 
@@ -251,11 +252,9 @@ function ClothingEditForm({
             <TextField
               id="clothing-name"
               value={draft.name}
-              required
+              required={isNameRequired}
               placeholder={
-                base && !base.attributes.name?.trim()
-                  ? toGarmentDetailItem(base).name
-                  : '예: 스파오 셔츠'
+                base && !isNameRequired ? toGarmentDetailItem(base).name : '예: 스파오 셔츠'
               }
               aria-invalid={Boolean(errors.name)}
               aria-describedby={errors.name ? 'clothing-name-error' : undefined}
