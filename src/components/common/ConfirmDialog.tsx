@@ -5,6 +5,7 @@ import Button from '@/components/common/Button';
 export type ConfirmDialogProps = {
   title: string;
   description?: string;
+  error?: string;
   /** 제목 위 동그라미 안의 24px 아이콘 */
   icon?: ReactNode;
   confirmLabel?: string;
@@ -25,6 +26,7 @@ export type ConfirmDialogProps = {
 export default function ConfirmDialog({
   title,
   description,
+  error,
   icon,
   confirmLabel = '확인',
   cancelLabel = '취소',
@@ -92,6 +94,11 @@ export default function ConfirmDialog({
         {description && (
           <p id={`${id}-description`} className="text-caption-ko">
             {description}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-caption-ko text-error">
+            {error}
           </p>
         )}
         <div className="mt-3 grid w-full grid-cols-2 gap-3">

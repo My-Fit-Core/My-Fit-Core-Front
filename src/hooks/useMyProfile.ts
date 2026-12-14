@@ -11,7 +11,8 @@ import { getProfile } from '@/mocks/profile';
 export const MyProfileContext = createContext<{
   account: AccountProfile;
   signal: AbortSignal;
-  save: (patch: ProfilePatch) => Promise<void>;
+  save: (patch: ProfilePatch, requestSignal?: AbortSignal) => Promise<void>;
+  checkAiNotice: (requestSignal: AbortSignal) => Promise<boolean>;
   refreshAvatar: () => void;
   updatePreferences: (preferences: Preference[]) => void;
 } | null>(null);

@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { createGarmentAnalysis } from '@/apis/garmentRegistration';
+import { MyProfileContext } from '@/hooks/useMyProfile';
+import type { ServerReview } from '@/hooks/useGarmentAnalysis';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import {
   completedRegistrationKeys,
@@ -8,6 +11,12 @@ import {
 } from './closetRegistration';
 
 export default function ClosetRegistrationLayout() {
+  const live = useContext(MyProfileContext);
+  return <RegistrationSession key={live?.account.id ?? 'demo'} userId={live?.account.id} />;
+}
+
+function RegistrationSession({ userId }: { userId?: string }) {
+  const [serverReview, setServerReview] = useState<ServerReview | null>(null);
   const { key, pathname, state } = useLocation();
   const { addKey } = (state as RegistrationEntryState | null) ?? {};
   const [photo, setPhoto] = useState<ClosetRegistrationContext['photo']>(null);
@@ -23,12 +32,15 @@ export default function ClosetRegistrationLayout() {
   }
 
   function selectPhoto(file: File) {
-    setPhoto({ file, previewUrl: URL.createObjectURL(file) });
+    const task = userId ? createGarmentAnalysis(file, userId) : undefined;
+    setPhoto({ file, previewUrl: URL.createObjectURL(file), task });
+    setServerReview(null);
     setAnalysis(null);
   }
 
   function clearPhoto() {
     setPhoto(null);
+    setServerReview(null);
     setAnalysis(null);
   }
 
@@ -46,7 +58,17 @@ export default function ClosetRegistrationLayout() {
   }
 
   return (
-    <RegistrationContext.Provider value={{ photo, selectPhoto, clearPhoto, analysis, setAnalysis }}>
+    <RegistrationContext.Provider
+      value={{
+        photo,
+        selectPhoto,
+        clearPhoto,
+        analysis,
+        setAnalysis,
+        serverReview,
+        setServerReview,
+      }}
+    >
       <Outlet />
     </RegistrationContext.Provider>
   );

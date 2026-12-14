@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { checkPhoto } from '@/apis/upload';
 import galleryImage from '@/assets/images/closet/gallery.svg';
 import Button from '@/components/common/Button';
 import Icon from '@/components/common/Icon';
@@ -39,7 +40,7 @@ export default function ClosetPhotoPicker({
   const galleryInput = useRef<HTMLInputElement>(null);
   const isOpen = !inline || source !== null;
 
-  useEffect(
+  useLayoutEffect(
     () => () => {
       selection.current += 1;
     },
@@ -99,20 +100,25 @@ export default function ClosetPhotoPicker({
       return;
     }
     const current = ++selection.current;
+    const selectionUrl = window.location.href;
+    // BrowserRouter can update the URL before it unmounts this picker.
+    const isCurrentSelection = () =>
+      current === selection.current && window.location.href === selectionUrl;
     setError('');
     setIsPreparing(true);
     let prepared: File;
     try {
       prepared = await prepareClosetPhoto(file);
+      checkPhoto(prepared);
     } catch (cause) {
-      if (current === selection.current) {
+      if (isCurrentSelection()) {
         setError(cause instanceof Error ? cause.message : '사진을 다시 선택해 주세요.');
       }
       return;
     } finally {
-      if (current === selection.current) setIsPreparing(false);
+      if (isCurrentSelection()) setIsPreparing(false);
     }
-    if (current === selection.current) onSelect(prepared);
+    if (isCurrentSelection()) onSelect(prepared);
   }
 
   const SourcesTitle = inline ? 'h1' : 'h2';
