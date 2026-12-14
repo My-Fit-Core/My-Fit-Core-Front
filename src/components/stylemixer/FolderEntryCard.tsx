@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import type { FolderEntry, SavedPostSummary } from '@/types/stylemixer';
-import { entryLabel, outfitParts, postBylineParts, PRIVATE_POST_TEXT } from '@/utils/folderEntry';
+import type { FolderEntry, SavedOutfit, SavedPostSummary } from '@/types/stylemixer';
+import {
+  entryLabel,
+  postBylineParts,
+  PRIVATE_POST_TEXT,
+  useOutfitParts,
+} from '@/utils/folderEntry';
 import OutfitCollage from './OutfitCollage';
 
 export type FolderEntryCardProps = {
@@ -18,6 +23,18 @@ export function PostByline({ post }: { post: SavedPostSummary }) {
       <span className="whitespace-nowrap">{date}</span>
     </span>
   );
+}
+
+/** 내가 만든 코디의 옷 사진 묶음 (크게 보기에서도 사용). 로그인 상태는 옷을 받아 온 뒤 그린다 (Issue #112) */
+export function SavedOutfitCollage({
+  outfit,
+  className,
+}: {
+  outfit: SavedOutfit;
+  className: string;
+}) {
+  const parts = useOutfitParts(outfit);
+  return <OutfitCollage className={className} {...parts} />;
 }
 
 /**
@@ -66,7 +83,7 @@ export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps)
         </span>
       ) : (
         entry.type === 'saved_outfit' && (
-          <OutfitCollage className="aspect-square" {...outfitParts(entry.saved_outfit)} />
+          <SavedOutfitCollage className="aspect-square" outfit={entry.saved_outfit} />
         )
       )}
     </button>

@@ -172,9 +172,12 @@ export default function FolderDetailPage() {
       <h1 className="mt-[37px] truncate text-body1-ko text-black">{folder.name}</h1>
 
       {entries.length === 0 ? (
-        <p className="mt-[120px] text-center text-caption-ko text-black/50">
-          + 를 눌러 코디를 추가해 보세요
-        </p>
+        /* 헤더와 NavBar 사이 가운데 (Issue #87) */
+        <div className="pointer-events-none fixed inset-x-5 top-[100px] bottom-[90px] flex items-center justify-center">
+          <p className="text-center text-caption-ko text-black/50">
+            + 를 눌러 코디를 추가해 보세요
+          </p>
+        </div>
       ) : (
         <div className="mt-[14px] columns-2 gap-[12px]">
           {entries.map((entry) => (

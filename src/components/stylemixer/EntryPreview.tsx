@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '@/components/common/Icon';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { FolderEntry } from '@/types/stylemixer';
-import { entryLabel, outfitParts, PRIVATE_POST_TEXT } from '@/utils/folderEntry';
-import { PostByline } from './FolderEntryCard';
-import OutfitCollage from './OutfitCollage';
+import { entryLabel, PRIVATE_POST_TEXT } from '@/utils/folderEntry';
+import { PostByline, SavedOutfitCollage } from './FolderEntryCard';
 
 export type EntryPreviewProps = {
   entry: FolderEntry;
@@ -92,7 +91,7 @@ export default function EntryPreview({ entry, onClose }: EntryPreviewProps) {
           )
         ) : (
           entry.type === 'saved_outfit' && (
-            <OutfitCollage className="aspect-[2/3]" {...outfitParts(entry.saved_outfit)} />
+            <SavedOutfitCollage className="aspect-[2/3]" outfit={entry.saved_outfit} />
           )
         )}
       </div>

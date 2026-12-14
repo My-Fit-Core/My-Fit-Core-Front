@@ -6,12 +6,32 @@ import samplePost5 from '@/assets/images/samples/outfit-13.jpg';
 import samplePost6 from '@/assets/images/samples/outfit-14.jpg';
 import samplePost7 from '@/assets/images/samples/outfit-15.jpg';
 import samplePost8 from '@/assets/images/samples/outfit-16.jpg';
+import type { Aesthetic } from '@/apis/aesthetics';
+import {
+  fromServerWeatherTag,
+  getFeedPage,
+  setFeedPostLike,
+  toServerWeatherTag,
+  unsaveFeedPost,
+  type FeedPostResponse,
+} from '@/apis/feedPosts';
+import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getClosetItems } from '@/mocks/closetItems';
-import type { FeedFilter, FeedItem, FeedPost, FollowWearResult, NewFeedPost } from '@/types/feed';
+import { auth } from '@/services/auth';
+import type {
+  FeedFilter,
+  FeedItem,
+  FeedPage,
+  FeedPost,
+  FollowWearResult,
+  NewFeedPost,
+} from '@/types/feed';
 
 /*
- * 소셜 피드 (UI 개발 전용 Mock, 메모리 저장소. 새로고침하면 초기화)
- * API가 생기면 아래 함수 안쪽만 바꾼다. 예정 API는 각 함수 주석 참고.
+ * 소셜 피드
+ * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #87): 목록·필터·좋아요·저장 취소
+ * - 데모 모드(Supabase 값 없음)는 예시 데이터 (메모리 저장소. 새로고침하면 초기화)
+ * - 따라입기·게시물 올리기·내 옷장 아이템은 옷장 API 연결 전이라 아직 예시 데이터
  */
 
 const MOCK_DELAY_MS = 300;
@@ -82,14 +102,74 @@ function findPost(id: string): FeedPost {
   return post;
 }
 
-/** 피드 목록 (예정 API: GET /feed/posts?weather=hot,cold&style=casual) */
-export function getFeedPosts(filter: FeedFilter): Promise<FeedPost[]> {
-  const result = posts.filter(
-    (p) =>
-      (filter.weathers.length === 0 || filter.weathers.includes(p.weather)) &&
-      (filter.styles.length === 0 || filter.styles.includes(p.style)),
+/** 서버 사진 비율을 모를 때 (사진을 읽으면 실제 비율로 바꾼다) */
+export const DEFAULT_IMAGE_RATIO = 1.25;
+
+/** 필터 조건에 맞는지 (같은 줄은 하나라도 맞으면, 비어 있으면 전체) */
+function matchesFilter(post: FeedPost, filter: FeedFilter): boolean {
+  return (
+    (filter.weathers.length === 0 ||
+      (post.weather !== undefined && filter.weathers.includes(post.weather))) &&
+    (filter.styles.length === 0 || (post.style !== undefined && filter.styles.includes(post.style)))
   );
-  return delay(result.map((p) => ({ ...p })));
+}
+
+/** 서버 게시물 → 화면 게시물. 추구미 ID는 목록(catalog)으로 스타일 이름표로 바꾼다 */
+function fromServerPost(post: FeedPostResponse, catalog: Aesthetic[] = []): FeedPost {
+  const code = catalog.find(({ id }) => id === post.aesthetic_id)?.code;
+  return {
+    id: post.id,
+    imageUrl: post.media[0]?.url,
+    imageRatio: DEFAULT_IMAGE_RATIO,
+    authorName: post.author.display_name ?? '작성자',
+    createdAt: post.created_at,
+    style: code && Object.hasOwn(PURSUIT_STYLES, code) ? (code as PursuitStyleId) : undefined,
+    weather: fromServerWeatherTag(post.weather_tag),
+    likeCount: post.like_count,
+    liked: post.liked_by_me,
+    saved: post.saved_by_me,
+    items: post.linked_items.map(({ id }) => ({ id })),
+  };
+}
+
+/** 스타일 필터를 쓰려면 서버 추구미 목록이 필요한지 */
+export function feedNeedsCatalog(filter: FeedFilter): boolean {
+  return Boolean(auth) && filter.styles.length > 0;
+}
+
+/**
+ * 피드 한 묶음 (GET /feed, cursor로 이어 받기)
+ * 서버는 날씨 1개·스타일 1개만 거를 수 있다 (#86 3번). 2개 이상 고른 줄은 보내지 않고 받은 묶음을 화면에서 거른다
+ * → 한 묶음에 보이는 게시물이 적거나 0개일 수 있다 (화면이 이어서 더 받는다)
+ */
+export async function getFeedPosts(
+  filter: FeedFilter,
+  options: { cursor?: string; catalog?: Aesthetic[]; signal?: AbortSignal } = {},
+): Promise<FeedPage> {
+  if (!auth) {
+    const result = posts.filter((p) => matchesFilter(p, filter));
+    return delay({ items: result.map((p) => ({ ...p })), nextCursor: null });
+  }
+
+  const catalog = options.catalog ?? [];
+  let aestheticId: string | undefined;
+  if (filter.styles.length === 1) {
+    aestheticId = catalog.find(({ code }) => code === filter.styles[0])?.id;
+    /* 서버 목록에 없는 스타일이면 맞는 게시물이 없다 */
+    if (!aestheticId) return { items: [], nextCursor: null };
+  }
+  const page = await getFeedPage({
+    cursor: options.cursor,
+    weatherTag: filter.weathers.length === 1 ? toServerWeatherTag(filter.weathers[0]) : undefined,
+    aestheticId,
+    signal: options.signal,
+  });
+  return {
+    items: page.items
+      .map((post) => fromServerPost(post, catalog))
+      .filter((post) => matchesFilter(post, filter)),
+    nextCursor: page.next_cursor,
+  };
 }
 
 /** 게시물 하나. 없으면 null (예정 API: GET /feed/posts/{postId}) */
@@ -98,19 +178,37 @@ export function getFeedPost(id: string): Promise<FeedPost | null> {
   return delay(post ? { ...post } : null);
 }
 
-/** 좋아요 켜기/끄기 (예정 API: PUT · DELETE /feed/posts/{postId}/like) */
-export function setPostLiked(id: string, liked: boolean): Promise<FeedPost> {
-  const post = findPost(id);
-  if (post.liked !== liked) post.likeCount += liked ? 1 : -1;
-  post.liked = liked;
-  return delay({ ...post });
+type LikeState = { id: string; liked: boolean; likeCount: number };
+
+/**
+ * 좋아요 켜기/끄기 (PUT · DELETE /feed/{postId}/like)
+ * 서버는 성공만 알려 줘서(204) 개수는 지금 개수에서 1을 더하거나 뺀다
+ */
+export async function setPostLiked<T extends LikeState>(post: T, liked: boolean): Promise<T> {
+  if (auth) {
+    await setFeedPostLike(post.id, liked);
+    const change = post.liked === liked ? 0 : liked ? 1 : -1;
+    return { ...post, liked, likeCount: Math.max(0, post.likeCount + change) };
+  }
+  const stored = findPost(post.id);
+  if (stored.liked !== liked) stored.likeCount += liked ? 1 : -1;
+  stored.liked = liked;
+  return delay({ ...post, liked, likeCount: stored.likeCount });
 }
 
-/** 폴더에 저장 켜기/끄기 (예정 API: PUT · DELETE /feed/posts/{postId}/save) */
-export function setPostSaved(id: string, saved: boolean): Promise<FeedPost> {
-  const post = findPost(id);
-  post.saved = saved;
-  return delay({ ...post });
+/**
+ * 저장 켜기/끄기
+ * - 켜기: 서버는 폴더에 넣을 때(addPostToFolder) 함께 저장한다 → 여기서는 표시만 바꾼다
+ * - 끄기: DELETE /feed/{postId}/save (모든 폴더에서 빠짐)
+ */
+export async function setPostSaved(post: FeedPost, saved: boolean): Promise<FeedPost> {
+  if (auth) {
+    if (!saved) await unsaveFeedPost(post.id);
+    return { ...post, saved };
+  }
+  const stored = findPost(post.id);
+  stored.saved = saved;
+  return delay({ ...post, saved });
 }
 
 /**
