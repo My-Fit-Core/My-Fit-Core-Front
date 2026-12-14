@@ -224,10 +224,23 @@ export function zonedToday(timeZone: string | undefined, now = new Date()) {
   return zonedParts(timeZone, now).date;
 }
 
-/** 서버 사용자 시간대 기준 다음 자정의 시각(ms). 추천은 이때 새로 받는다 */
+/**
+ * 서버 사용자 시간대 기준 다음 자정의 시각(ms). 추천은 이때 새로 받는다.
+ * 서머타임이 바뀌는 날은 하루가 23·25시간이라, 24시간으로 어림한 뒤
+ * 그 시각의 실제 날짜·시각을 보고 날짜가 바뀐 첫 순간으로 맞춘다 (PR #109 리뷰)
+ */
 export function nextZonedMidnight(timeZone: string | undefined, now = new Date()) {
-  const { seconds } = zonedParts(timeZone, now);
-  return now.getTime() - now.getMilliseconds() + (86_400 - seconds) * 1000;
+  const { date: today, seconds } = zonedParts(timeZone, now);
+  const estimate = now.getTime() - now.getMilliseconds() + (86_400 - seconds) * 1000;
+  let at = estimate;
+  for (let i = 0; i < 3; i += 1) {
+    const parts = zonedParts(timeZone, new Date(at));
+    if (parts.date === today) at += (86_400 - parts.seconds) * 1000;
+    else if (parts.seconds > 0) at -= parts.seconds * 1000;
+    else return at;
+  }
+  /* 자정이 없는 날(00시를 건너뛰는 시간대) 등: 날짜가 바뀐 뒤라면 그 시각, 아니면 어림값 */
+  return zonedParts(timeZone, new Date(at)).date !== today ? at : estimate;
 }
 
 /**
@@ -292,8 +305,8 @@ async function getSavedRecommendation(
  * 로그인 상태: 같은 날·같은 추구미로 받아 둔 추천이 있으면 GET으로 다시 보여 주고, 없으면 POST로 새로 받는다.
  * 응답에는 옷 ID만 있어서 옷 사진은 옷마다 GET /garments/{id}로 받는다.
  * 옷이 2벌 미만(insufficient_wardrobe)이면 빈 배열 → 화면은 옷 등록 안내.
- * 세트의 expires_at과 사용자 시간대의 다음 자정 중 빠른 시각을 함께 돌려준다:
- * 화면은 이 시각이 지나면 새로 받는다 (PR #109 리뷰)
+ * 세트의 expires_at과 사용자 시간대의 다음 자정을 함께 돌려준다:
+ * 화면은 둘 중 빠른 시각이 지나면 새로 받는다 (PR #109 리뷰)
  */
 export async function getTodayRecommendations(options: {
   /** 고른 추구미 Chip. 없으면 서버가 메인 추구미로 추천 */
@@ -310,7 +323,11 @@ export async function getTodayRecommendations(options: {
 }): Promise<TodayRecommendations> {
   const { aestheticId, location, userId, timeZone, fresh, signal } = options;
   if (!recommendationsFromServer) {
-    return { codis: await getMockRecommendations(options.style), expiresAt: Infinity };
+    return {
+      codis: await getMockRecommendations(options.style),
+      expiresAt: Infinity,
+      dayEndsAt: Infinity,
+    };
   }
   if (!location || !userId) throw new Error('추천에 필요한 위치나 계정이 없어요');
 
@@ -332,11 +349,9 @@ export async function getTodayRecommendations(options: {
     writeStorage(key, set.id);
   }
   const parsedExpiry = Date.parse(set.expires_at);
-  const expiresAt = Math.min(
-    Number.isFinite(parsedExpiry) ? parsedExpiry : Infinity,
-    nextZonedMidnight(timeZone),
-  );
-  if (set.status !== 'ready') return { codis: [], expiresAt };
+  const expiresAt = Number.isFinite(parsedExpiry) ? parsedExpiry : Infinity;
+  const dayEndsAt = nextZonedMidnight(timeZone);
+  if (set.status !== 'ready') return { codis: [], expiresAt, dayEndsAt };
 
   const { id: setId, target_date: targetDate } = set;
   const codis = await Promise.all(
@@ -355,7 +370,7 @@ export async function getTodayRecommendations(options: {
       };
     }),
   );
-  return { codis, expiresAt };
+  return { codis, expiresAt, dayEndsAt };
 }
 
 /**

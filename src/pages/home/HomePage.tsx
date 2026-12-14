@@ -297,7 +297,14 @@ export default function HomePage() {
       .then((data) => {
         if (controller.signal.aborted) return;
         freshKeys.current.delete(key);
-        const expiresAt = Math.max(data.expiresAt, Date.now() + MIN_RECOMMENDATION_MS);
+        /*
+         * 최소 유지 시간은 서버 만료 시각에만 적용하고, 자정 제한은 그 뒤에 건다.
+         * 그래야 23:59:40에 받은 추천도 자정에 바로 새로 받는다 (PR #109 리뷰)
+         */
+        const expiresAt = Math.min(
+          Math.max(data.expiresAt, Date.now() + MIN_RECOMMENDATION_MS),
+          data.dayEndsAt,
+        );
         setRecommendations((c) => ({ ...c, [key]: { ...data, expiresAt } }));
       })
       .catch(() => {

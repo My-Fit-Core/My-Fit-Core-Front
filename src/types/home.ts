@@ -62,4 +62,6 @@ export type TodayRecommendations = {
   codis: CodiRecommendation[];
   /** 서버 세트의 expires_at (밀리초). 데모 예시는 Infinity */
   expiresAt: number;
+  /** 서버 사용자 시간대의 다음 자정 (밀리초). 데모 예시는 Infinity */
+  dayEndsAt: number;
 };
