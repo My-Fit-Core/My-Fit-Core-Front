@@ -1,14 +1,28 @@
+import type { ClothingCategoryId } from '@/constants/clothingCategories';
+
 /*
  * 스타일믹서(코디 보관함) 데이터 모양
  * 백엔드 명세(openapi.yaml 2026-12-02, Folders · saved-outfits)의 필드 이름을 그대로 쓴다 (snake_case).
  * 화면에 필요한 필드만 옮겼다. 전체 필드는 백엔드 openapi.yaml을 본다.
  */
 
-/** 폴더 대표 사진. upload = 사용자가 고른 사진, auto = 서버가 자동으로 고른 사진 */
+/** 표지 콜라주에 쓸 코디 옷 하나 (BE #63) */
+export type FolderCoverItem = {
+  garment_id: string;
+  category: ClothingCategoryId;
+  position: number;
+  image: { url: string; expires_at: string };
+};
+
+/**
+ * 폴더 대표 사진. upload = 사용자가 고른 사진, auto = 서버가 자동으로 고른 사진
+ * items가 있으면 최근 항목이 저장한 코디 → 그 옷들로 콜라주 (BE #63, Issue #116). 없으면 url 한 장
+ */
 export type FolderCover = {
   url: string;
   expires_at: string;
   source: 'upload' | 'auto';
+  items?: FolderCoverItem[];
 };
 
 /** GET /api/v1/outfit-folders/{folderId} */

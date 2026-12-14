@@ -153,10 +153,32 @@ function entryImageUrl(entry: FolderEntry): string | null {
 function toFolder(record: FolderRecord): OutfitFolder {
   const latest = record.entries[0];
   const autoUrl = latest ? entryImageUrl(latest) : null;
+  /* 최근 항목이 코디면 그 옷들로 표지 콜라주 (서버 cover.items와 같은 모양, Issue #116) */
+  const items =
+    latest?.type === 'saved_outfit'
+      ? latest.saved_outfit.garment_ids.flatMap((id, position) => {
+          const garment = findMyGarment(id);
+          return garment?.imageUrl
+            ? [
+                {
+                  garment_id: id,
+                  category: garment.classification.category,
+                  position,
+                  image: { url: garment.imageUrl, expires_at: expiresAt() },
+                },
+              ]
+            : [];
+        })
+      : [];
   const cover = record.uploadedCoverUrl
     ? { url: record.uploadedCoverUrl, expires_at: expiresAt(), source: 'upload' as const }
     : autoUrl
-      ? { url: autoUrl, expires_at: expiresAt(), source: 'auto' as const }
+      ? {
+          url: autoUrl,
+          expires_at: expiresAt(),
+          source: 'auto' as const,
+          ...(items.length > 0 ? { items } : {}),
+        }
       : null;
 
   return {
