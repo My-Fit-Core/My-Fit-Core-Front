@@ -41,7 +41,16 @@ export default function StyleMixerPage() {
       {!folders && !error && <LoadingNotice message="폴더를 불러오고 있어요" />}
       {error && <p className="mt-[30px] text-body2-ko text-black">{error}</p>}
 
-      {folders && (
+      {/* 처음 가입한 사용자는 폴더가 없다. 헤더와 NavBar 사이 가운데 (Figma에 없음, Issue #87) */}
+      {folders?.length === 0 && (
+        <div className="pointer-events-none fixed inset-x-5 top-[100px] bottom-[90px] flex items-center justify-center">
+          <p className="text-center text-caption-ko text-black/50">
+            + 를 눌러 폴더를 만들어 보세요
+          </p>
+        </div>
+      )}
+
+      {folders && folders.length > 0 && (
         <ul className="mt-[30px] grid grid-cols-2 gap-x-[15px] gap-y-[46px]">
           {folders.map((folder) => (
             <li key={folder.id} className="min-w-0">

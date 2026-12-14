@@ -207,6 +207,17 @@ auth?.onAuthStateChange((_event, session) => {
   cachedEntries.clear();
 });
 
+/**
+ * 피드에서 폴더에 넣거나 저장을 취소하면 폴더의 개수·항목이 바뀐다 → 기억해 둔 값을 버린다
+ * (다음에 폴더 화면에 들어가면 새로 받는다, Issue #87)
+ */
+function forgetFolderCaches() {
+  cacheGeneration += 1;
+  cachedFolders = null;
+  cachedFolder.clear();
+  cachedEntries.clear();
+}
+
 /** 마지막으로 받은 폴더 목록. 없으면(처음·데모 모드) null */
 export function peekOutfitFolders(): OutfitFolderList | null {
   return cachedFolders;
@@ -377,16 +388,21 @@ export function createSavedOutfit(body: SavedOutfitCreate): Promise<SavedOutfit>
 }
 
 /**
- * 피드 게시물을 폴더에 저장할 수 있는지. 피드가 아직 예시 데이터라, 로그인 상태(서버 폴더)에서는
- * 저장할 수 없다 → 폴더 고르기 창이 안내를 보여 준다 (PR #82 리뷰). 피드 API 연결 때 없앤다
+ * 피드 게시물을 폴더에 넣기 (POST /outfit-folders/{folderId}/entries, Issue #87)
+ * 서버는 넣으면서 게시물을 함께 저장한다. 이미 들어 있으면 그대로 둔다
  */
-export const canSavePosts = !auth;
-
-/** 피드 게시물을 폴더에 넣기 (예정 API: 폴더에 게시물 저장). 이미 있으면 그대로 둔다 */
-export function addPostToFolder(
+export async function addPostToFolder(
   folderId: string,
   post: { id: string; imageUrl?: string; authorName: string; createdAt: string },
-): Promise<OutfitFolder> {
+): Promise<void> {
+  if (auth) {
+    await apiRequest<unknown>(`/outfit-folders/${encodeURIComponent(folderId)}/entries`, {
+      method: 'POST',
+      body: { post_id: post.id },
+    });
+    forgetFolderCaches();
+    return;
+  }
   let folder: FolderRecord;
   try {
     folder = findFolder(folderId);
@@ -394,7 +410,6 @@ export function addPostToFolder(
     return Promise.reject(error);
   }
   if (!folder.entries.some((e) => e.type === 'post' && e.post.post_id === post.id)) {
-    /* 아직 Mock: 피드 API 연결 때 POST /outfit-folders/{folderId}/entries 로 바꾼다 */
     folder.entries.unshift({
       id: newId('entry'),
       added_at: now(),
@@ -410,11 +425,18 @@ export function addPostToFolder(
     });
     folder.version += 1;
   }
-  return delay(toFolder(folder));
+  await delay(undefined);
 }
 
-/** 피드 게시물을 모든 폴더에서 빼기 (예정 API: 게시물 저장 취소) */
+/**
+ * 피드 게시물을 모든 폴더에서 빼기
+ * 서버는 저장 취소(setPostSaved(post, false))가 모든 폴더에서 빼 준다 → 여기서는 기억해 둔 폴더만 버린다
+ */
 export function removePostFromFolders(postId: string): Promise<void> {
+  if (auth) {
+    forgetFolderCaches();
+    return Promise.resolve();
+  }
   for (const folder of folders) {
     const entries = folder.entries.filter((e) => e.type !== 'post' || e.post.post_id !== postId);
     if (entries.length === folder.entries.length) continue;

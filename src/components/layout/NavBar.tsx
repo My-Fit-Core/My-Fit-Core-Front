@@ -61,13 +61,14 @@ function CoreLink() {
 
 /**
  * 하단 탭바. 화면 아래 45px 위에 고정, 좌우 여백 20 (375 화면에서 폭 335).
+ * 배경은 흰색 (Figma는 흰색 10%. 화면을 내리면 뒤 사진이 비쳐서 바꿈, Issue #92)
  * 현재 주소에 맞는 항목이 자동으로 선택된다 (React Router NavLink).
  */
 export default function NavBar() {
   return (
     <nav
       aria-label="주요 메뉴"
-      className="fixed inset-x-5 bottom-[45px] z-10 flex h-[45px] items-center justify-evenly rounded-full border border-pink/40 bg-white/10 shadow-navbar"
+      className="fixed inset-x-5 bottom-[45px] z-10 flex h-[45px] items-center justify-evenly rounded-full border border-pink/40 bg-white shadow-navbar"
     >
       {LEFT_ITEMS.map((item) => (
         <NavItemLink key={item.to} {...item} />

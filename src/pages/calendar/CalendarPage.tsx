@@ -26,7 +26,7 @@ function MonthArrow({ direction, onClick }: { direction: 'prev' | 'next'; onClic
 /**
  * 캘린더 월 보기 (Issue #44, Figma 925:16197)
  * 공통 틀이 로고 헤더·NavBar·좌우 여백을 붙여 준다. 처음엔 이번 달.
- * 기록한 날은 착장 사진(여러 건이면 4등분, Day 참고), 오늘은 숫자를 검정 원으로 표시.
+ * 기록한 날은 착장 사진(여러 건이면 겹쳐서, Day 참고), 오늘은 숫자를 검정 원으로 표시.
  * 날짜를 누르면 일 상세(/calendar/YYYY-MM-DD)
  */
 export default function CalendarPage() {
