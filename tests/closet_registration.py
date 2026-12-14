@@ -1,6 +1,7 @@
 """Mobile Chromium checks against two local Vite servers. See docs/verification/closet-analysis.md."""
 import base64
 import json
+import re
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from urllib.parse import urlsplit
@@ -583,23 +584,57 @@ export function prepareClosetPhoto(file) {
         page.evaluate("window.pendingPhotos.shift()()")
         expect(preview).to_have_attribute("src", selected_url)
 
-        page.goto(DEMO + "/closet/add")
-        choose(page)
-        expect(page.get_by_text("사진을 준비하고 있어요.")).to_be_visible()
-        button(page, "뒤로 가기").click()
-        page.wait_for_url("**/closet")
-        created = page.evaluate("""async () => {
-          const calls = [];
-          const createURL = URL.createObjectURL;
-          URL.createObjectURL = file => {
-            calls.push(file);
-            return createURL.call(URL, file);
-          };
-          await window.pendingPhotos.shift()();
-          return calls.length;
-        }""")
-        assert created == 0
-        expect(preview).to_have_count(0)
+        # Hold the real list route so we can release a photo before or after it commits.
+        page.route(re.compile(r"/src/pages/closet/ClosetPage\.tsx(?:\?t=\d+)?$"),
+                   lambda route: route.fulfill(content_type="application/javascript", body="""
+import React from '/node_modules/.vite/deps/react.js';
+import RealCloset from '/src/pages/closet/ClosetPage.tsx?original';
+import {useClosetRegistration} from '/src/pages/closet/closetRegistration.ts';
+
+const routeReady = new Promise(resolve => { window.releaseCloset = resolve; });
+export default function DelayedCloset() {
+  const {photo} = useClosetRegistration();
+  React.use(routeReady);
+  React.useLayoutEffect(() => {
+    window.closetPhoto = photo?.file.name ?? null;
+  }, [photo]);
+  return React.createElement(RealCloset);
+}
+"""))
+        for finish_after_unmount in (False, True):
+            page.goto(DEMO + "/closet/add")
+            choose(page)
+            preparing = page.get_by_text("사진을 준비하고 있어요.")
+            expect(preparing).to_be_visible()
+            button(page, "뒤로 가기").click()
+            page.wait_for_url("**/closet")
+            if finish_after_unmount:
+                page.evaluate("window.releaseCloset()")
+                expect(page.get_by_role("heading", name="디지털 옷장")).to_have_count(1)
+                expect(page.get_by_label("갤러리 사진")).to_have_count(0)
+            else:
+                expect(preparing).to_be_visible()
+            created = page.evaluate("""async () => {
+              let selectedPhotoUrls = 0;
+              const createURL = URL.createObjectURL;
+              URL.createObjectURL = blob => {
+                if (blob instanceof File && blob.name === 'photo.png') selectedPhotoUrls++;
+                return createURL.call(URL, blob);
+              };
+              try {
+                await window.pendingPhotos.shift()();
+                return selectedPhotoUrls;
+              } finally {
+                URL.createObjectURL = createURL;
+              }
+            }""")
+            phase = "after picker unmount" if finish_after_unmount else "before list commit"
+            assert created == 0, f"Stale photo was accepted {phase}"
+            if not finish_after_unmount:
+                page.evaluate("window.releaseCloset()")
+                expect(page.get_by_role("heading", name="디지털 옷장")).to_have_count(1)
+            expect(preview).to_have_count(0)
+            assert page.evaluate("window.closetPhoto === null"), phase
 
 
 if __name__ == "__main__":
