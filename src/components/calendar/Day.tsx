@@ -1,24 +1,19 @@
-/** 한 칸에 보이는 기록 수. 넘으면 아래 점으로 페이지 수를 알린다 */
-export const DAY_PHOTOS_PER_PAGE = 4;
+/** 한 칸에 겹쳐 보이는 기록 수. 넘으면 사진 아래 점으로 더 있다는 것을 알린다 (Issue #92) */
+export const DAY_STACK_MAX = 3;
+/** 점은 최대 4개 (폭 18px). 더 많아도 칸(43) 밖으로 나가지 않게 */
+const MAX_DOTS = 4;
 
-/* 2·3건일 때 4등분 칸 중 어디에 놓을지 (2건: 왼쪽 위·오른쪽 아래 / 3건: 왼쪽 위부터 차례로) */
-const QUADRANTS: Record<number, string[]> = {
-  2: ['col-start-1 row-start-1', 'col-start-2 row-start-2'],
-  3: ['col-start-1 row-start-1', 'col-start-2 row-start-1', 'col-start-1 row-start-2'],
-  4: [
-    'col-start-1 row-start-1',
-    'col-start-2 row-start-1',
-    'col-start-1 row-start-2',
-    'col-start-2 row-start-2',
-  ],
-};
+/** 사진 자리 27×33 */
+const AREA = { w: 27, h: 33 };
+/** 겹친 사진이 한 장씩 오른쪽 아래로 밀리는 거리 */
+const STEP = 3;
 
 export type DayProps = {
   /** 날짜 숫자 (1~31) */
   day: number;
   /**
    * 그날 기록의 착장 사진, 기록한 순서대로. 사진이 없는 기록은 undefined(회색 칸).
-   * 빈 배열이면 기록 없음. 앞의 4건(첫 페이지)만 보여 준다
+   * 빈 배열이면 기록 없음. 가장 최근 3건만 겹쳐 보여 준다
    */
   photos?: (string | undefined)[];
   isToday?: boolean;
@@ -40,13 +35,18 @@ function Photo({ src, className }: { src?: string; className: string }) {
  * 날짜 숫자는 오른쪽 위(caption-ko), 기록이 있으면 그 아래 착장 사진 자리(27×33)
  * Figma와 다른 점:
  * - 오늘 날짜는 숫자를 검정 원 + 흰 글자로 표시
- * - 같은 날 기록이 여러 건이면 사진 자리를 4등분해서 나눠 보여 준다 (Issue #66)
- *   2건: 왼쪽 위·오른쪽 아래 / 3건: 왼쪽 위→오른쪽 위→왼쪽 아래 / 4건: 네 칸 모두
- *   5건 이상: 4건씩 한 페이지. 첫 페이지를 보여 주고 사진 아래 점으로 페이지 수 표시
+ * - 같은 날 기록이 여러 건이면 사진을 대각선 계단으로 겹쳐 보여 준다 (Issue #92, 전에는 4등분 #66)
+ *   가장 최근 기록이 맨 앞(오른쪽 아래), 이전 기록일수록 뒤(왼쪽 위). 3건까지 겹치고
+ *   4건 이상이면 사진 아래 점(3건씩 묶음 수, 최대 4개, 보이는 최근 묶음만 채움)으로 더 있다는 것을 알린다
+ *   겹친 사진 사이는 흰 테두리 1px로 나누고, 사진 없는 기록도 불투명한 회색 칸으로 겹친다
  */
 export default function Day({ day, photos = [], isToday = false, label, onClick }: DayProps) {
-  const page = photos.slice(0, DAY_PHOTOS_PER_PAGE);
-  const pageCount = Math.ceil(photos.length / DAY_PHOTOS_PER_PAGE);
+  /* 기록한 순서대로 오므로 뒤에서 3건 = 가장 최근 3건. 앞쪽(오래된 것)부터 그려서 최근 것이 위에 온다 */
+  const stack = photos.slice(-DAY_STACK_MAX);
+  const groupCount = Math.min(Math.ceil(photos.length / DAY_STACK_MAX), MAX_DOTS);
+  /* 2건이면 24×30, 3건이면 21×27: 밀린 거리까지 합쳐 27×33 안에 들어간다 */
+  const shift = (stack.length - 1) * STEP;
+  const card = { width: AREA.w - shift, height: AREA.h - shift };
   return (
     <button
       type="button"
@@ -64,28 +64,30 @@ export default function Day({ day, photos = [], isToday = false, label, onClick 
       >
         {day}
       </span>
-      {page.length > 0 && (
+      {stack.length > 0 && (
         <span className="relative self-start">
-          {page.length === 1 ? (
-            <Photo src={page[0]} className="block h-[33px] w-[27px]" />
+          {stack.length === 1 ? (
+            <Photo src={stack[0]} className="block h-[33px] w-[27px]" />
           ) : (
-            <span className="grid h-[33px] w-[27px] grid-cols-2 grid-rows-2">
-              {page.map((src, i) => (
-                <Photo
+            <span className="relative block h-[33px] w-[27px]">
+              {stack.map((src, i) => (
+                <span
                   key={i}
-                  src={src}
-                  className={`block size-full ${QUADRANTS[page.length][i]}`}
-                />
+                  className="absolute bg-white outline-1 outline-white"
+                  style={{ left: i * STEP, top: i * STEP, ...card }}
+                >
+                  <Photo src={src} className="block size-full" />
+                </span>
               ))}
             </span>
           )}
-          {/* 4건 넘는 날: 4건씩 페이지 점. 첫 페이지를 보여 주니 첫 점만 채운다 */}
-          {pageCount > 1 && (
+          {/* 4건 이상: 3건씩 묶음 수만큼 점. 보이는 것은 최근 묶음이라 첫 점만 채운다 */}
+          {groupCount > 1 && (
             <span
               aria-hidden="true"
               className="absolute top-full left-1/2 mt-[2px] flex -translate-x-1/2 gap-[2px]"
             >
-              {Array.from({ length: pageCount }, (_, i) => (
+              {Array.from({ length: groupCount }, (_, i) => (
                 <span
                   key={i}
                   className={`size-[3px] rounded-full ${i === 0 ? 'bg-black' : 'bg-gray'}`}
