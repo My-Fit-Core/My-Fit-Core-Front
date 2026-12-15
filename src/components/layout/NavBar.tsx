@@ -43,7 +43,8 @@ function CoreLink() {
     <NavLink
       to="/home"
       aria-label="홈"
-      className="flex h-[24px] w-[25px] items-center justify-center"
+      /* 보이는 크기는 그대로, 누르는 영역만 44px 넘게 넓힌다 (QA 홈 4) */
+      className="relative flex h-[24px] w-[25px] items-center justify-center before:absolute before:-inset-[10px] before:content-['']"
     >
       {({ isActive }) => (
         <span
