@@ -242,6 +242,8 @@ export default function ClosetPhotoPicker({
               <p id={`${id}-instructions`} className="text-body2-ko break-keep text-black/60">
                 옷이 서로 겹치지 않도록 한 벌씩 펼쳐서 사진을 찍거나, 그렇게 찍은 사진을 골라
                 주세요.
+                <br />
+                입은 사진은 하의 밑단까지 나오게 찍어 주세요.
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <Button variant="secondary" onClick={handleClose}>
