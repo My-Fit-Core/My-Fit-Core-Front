@@ -5,19 +5,35 @@ import sample4 from '@/assets/images/samples/outfit-04.jpg';
 import sample5 from '@/assets/images/samples/outfit-05.jpg';
 import sample6 from '@/assets/images/samples/outfit-06.jpg';
 import { getAesthetics, type Aesthetic } from '@/apis/aesthetics';
-import { ApiError } from '@/apis/client';
-import { deleteOotd, getOotd, listOotd, patchOotd, type Ootd, type OotdPatch } from '@/apis/ootd';
-import { uploadMedia } from '@/apis/upload';
+import { ApiError, createIdempotencyKey } from '@/apis/client';
+import {
+  createOotd,
+  deleteOotd,
+  getOotd,
+  listOotd,
+  patchOotd,
+  type Ootd,
+  type OotdPatch,
+} from '@/apis/ootd';
+import { createMediaUploadTask, uploadMedia } from '@/apis/upload';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import type { WeatherTagId } from '@/constants/weatherTags';
+import { acceptRecommendation, forgetRecommendationSet } from '@/mocks/home';
 import { auth } from '@/services/auth';
-import type { CalendarRecord, CalendarRecordInput, DateKey } from '@/types/calendar';
+import type {
+  CalendarRecord,
+  CalendarRecordInput,
+  DateKey,
+  RecordCreation,
+  RecordPhoto,
+  WearRecommendation,
+} from '@/types/calendar';
 import { toDateKey } from '@/utils/calendarDate';
 import { fromServerWeatherTag, toServerWeatherTag } from '@/utils/weatherTag';
 
 /*
  * 캘린더 OOTD 기록
- * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #99): 불러오기·수정·삭제. 새 기록은 옷장 연결 뒤
+ * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #99): 불러오기·추가(#116)·수정·삭제
  * - 데모 모드(Supabase 값 없음)는 아래 Mock (메모리 저장소, 새로고침하면 초기화)
  * 같은 날에 기록을 여러 건 남길 수 있어서, 날짜가 아니라 기록 ID로 보관한다 (Issue #66)
  */
@@ -131,8 +147,25 @@ async function listServerRecords(from: DateKey, to: DateKey) {
   return items.map((ootd) => toRecord(ootd, aesthetics)).sort(byCreatedAt);
 }
 
-/** 서버가 받지 않는 새 기록 (POST /ootd는 옷 ID 필수, FE #86 6번 답 대기) */
-export const canCreateRecords = !auth;
+/** 서버는 사진 없는 새 기록을 받지 않는다 (오늘입기 기록은 예외). 데모 모드는 사진 없이도 된다 (Issue #116) */
+export const newRecordNeedsPhoto = Boolean(auth);
+
+/** 서버가 확실히 거절한 요청 (4xx 중 일시 오류·처리 중이 아닌 것). 그 밖의 실패는 저장됐는지 알 수 없다 */
+const isRejected = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408 &&
+  error.status !== 429 &&
+  error.code !== 'REQUEST_IN_PROGRESS';
+
+/** 화면의 추구미를 서버 ID로. 안 골랐으면 null */
+function toAestheticId(style: PursuitStyleId | null, aesthetics: Aesthetic[]) {
+  if (!style) return null;
+  const aesthetic = aesthetics.find(({ code }) => code === style);
+  if (!aesthetic) throw Error('추구미를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
+  return aesthetic.id;
+}
 
 /**
  * 바뀐 값만 보내고, 그 사이 다른 곳(다른 탭·기기)에서 고쳐 버전이 바뀌었으면
@@ -156,30 +189,117 @@ async function patchWithMerge(id: string, body: OotdPatch) {
  * 덮어쓰기 때문 (PR #111 리뷰).
  * 바뀐 값만 보낸다: 화면에 없는 추구미(새로 생긴 7종 밖)는 "안 고름"으로 보여서, 그대로 보내면 지워진다
  */
-async function saveServerRecord(input: CalendarRecordInput) {
-  const original = input.source;
-  if (!input.id || !original) throw Error('옷장이 연결되면 기록할 수 있어요');
+async function updateServerRecord(
+  input: CalendarRecordInput,
+  original: Ootd,
+  /** true면 이 화면에서 채운 값만 보낸다 (빈 값으로 기존 내용을 지우지 않게, 오늘입기) */
+  filledOnly = false,
+) {
   const aesthetics = await loadAesthetics();
   const originalCode = aesthetics.find(({ id }) => id === original.aesthetic_id)?.code;
   const originalStyle = originalCode && isStyleId(originalCode) ? originalCode : null;
+  const changed = <T>(value: T | null, before: T | null) =>
+    value !== before && (value !== null || !filledOnly);
 
   const body: OotdPatch = { expected_version: original.version };
   const weatherTag = toServerWeatherTag(input.weather);
-  if (weatherTag !== original.weather_tag) body.weather_tag = weatherTag;
-  if (input.rating !== original.rating) body.rating = input.rating;
+  if (changed(weatherTag, original.weather_tag)) body.weather_tag = weatherTag;
+  if (changed(input.rating, original.rating)) body.rating = input.rating;
   const note = input.memo || null;
-  if (note !== original.note) body.note = note;
-  if (input.style !== originalStyle) {
-    const aesthetic = input.style ? aesthetics.find(({ code }) => code === input.style) : null;
-    if (aesthetic === undefined) throw Error('추구미를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
-    body.aesthetic_id = aesthetic?.id ?? null;
-  }
-  if (input.photo)
-    body.photo_upload_id = await uploadMedia('ootd_photo', input.photo.file, input.photo.task);
+  if (changed(note, original.note)) body.note = note;
+  if (changed(input.style, originalStyle))
+    body.aesthetic_id = toAestheticId(input.style, aesthetics);
+  if (input.photo) body.photo_upload_id = await uploadRecordPhoto(input.photo);
 
   /* 바뀐 값이 없으면 보내지 않는다 (명세: 최소 2개 값) */
-  const ootd = Object.keys(body).length > 1 ? await patchWithMerge(input.id, body) : original;
-  return toRecord(ootd, aesthetics);
+  if (Object.keys(body).length === 1) return toRecord(original, aesthetics);
+  let ootd: Ootd;
+  try {
+    ootd = await patchWithMerge(original.id, body);
+  } catch (error) {
+    /* 업로드 하나는 기록에 한 번만 붙는다. 붙었는지 모르면 다음에는 새로 올린다 (Issue #116) */
+    if (input.photo && !isRejected(error)) input.photo.task = createMediaUploadTask();
+    throw error;
+  }
+  return withLocalPhoto(toRecord(ootd, aesthetics), input);
+}
+
+const uploadRecordPhoto = ({ file, task }: RecordPhoto) => uploadMedia('ootd_photo', file, task);
+
+/**
+ * 방금 올린 사진은 서버 주소 대신 화면에 있는 사진 주소로 돌려준다.
+ * 서버 주소는 5분짜리라, "포스트에도 게시할까요?"에서 오래 있다가 "네"를 누르면 못 읽을 수 있다 (Issue #116)
+ */
+const withLocalPhoto = (record: CalendarRecord, { photo, imageUrl }: CalendarRecordInput) =>
+  photo && imageUrl ? { ...record, imageUrl } : record;
+
+/**
+ * 사진만 있는 새 기록 (POST /ootd, garment_ids: [], Issue #116).
+ * 만들어졌는지 모르는 채 실패하면, 다시 저장할 때 처음 요청을 그대로 다시 보내 같은 기록을 받고
+ * 그 사이 바꾼 값만 이어서 고친다
+ */
+async function createServerRecord(input: CalendarRecordInput, creation: RecordCreation) {
+  if (!creation.sent) {
+    if (!input.photo) throw Error('사진을 등록해 주세요');
+    const aestheticId = toAestheticId(input.style, await loadAesthetics());
+    creation.sent = {
+      photo: input.photo.file,
+      body: {
+        worn_on: input.date,
+        garment_ids: [],
+        photo_upload_id: await uploadRecordPhoto(input.photo),
+        note: input.memo || null,
+        rating: input.rating,
+        weather_tag: toServerWeatherTag(input.weather),
+        aesthetic_id: aestheticId,
+      },
+    };
+  }
+  const { body, photo } = creation.sent;
+  let created: Ootd;
+  try {
+    created = await createOotd(body, creation.key);
+  } catch (error) {
+    if (isRejected(error)) {
+      /* 확실히 거절됨: 다음에는 그때 입력으로 새로 보낸다 */
+      creation.key = createIdempotencyKey();
+      creation.sent = undefined;
+    }
+    throw error;
+  }
+  const samePhoto = input.photo?.file === photo;
+  const record = await updateServerRecord(
+    { ...input, photo: samePhoto ? undefined : input.photo },
+    created,
+  );
+  return withLocalPhoto(record, input);
+}
+
+/**
+ * 오늘입기 기록 (Issue #116): 사진 올리기 → 추천 저장(accept) → 화면에서 채운 값 붙이기(PATCH).
+ * 같은 날 같은 코디면 서버가 기존 기록을 돌려준다. 그때는 채운 값만 고치고, 있던 사진을 콜라주로 덮지 않는다.
+ * 사진 올리기·추구미 목록을 먼저 끝내서, 거기서 실패했을 때 내용이 빈 기록이 남지 않게 한다
+ */
+async function saveWornRecommendation(input: CalendarRecordInput, wear: WearRecommendation) {
+  await loadAesthetics();
+  if (input.photo) await uploadRecordPhoto(input.photo);
+  let ootd: Ootd;
+  try {
+    ootd = await acceptRecommendation(wear, input.date, createIdempotencyKey());
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 409 || !isRejected(error)) throw error;
+    forgetRecommendationSet(wear.setId);
+    throw Error('쓸 수 없는 추천이에요. 홈에서 다시 골라 주세요');
+  }
+  const photo = input.photo?.isCollage && ootd.photo ? undefined : input.photo;
+  return updateServerRecord({ ...input, photo }, ootd, true);
+}
+
+function saveServerRecord(input: CalendarRecordInput) {
+  if (input.source) return updateServerRecord(input, input.source);
+  if (input.wear) return saveWornRecommendation(input, input.wear);
+  if (input.creation) return createServerRecord(input, input.creation);
+  return Promise.reject(Error('저장하지 못했어요. 다시 시도해 주세요.'));
 }
 
 /** 저장·삭제 실패를 화면 문구로 */
@@ -187,9 +307,9 @@ export function recordErrorMessage(error: unknown, action: '저장' | '삭제') 
   if (error instanceof ApiError) {
     if (error.code === 'VERSION_CONFLICT')
       return '다른 곳에서 먼저 바뀐 기록이에요. 돌아가서 다시 열어 주세요.';
-    if (error.status === 409 && action === '저장') return '추천으로 저장한 기록은 고칠 수 없어요.';
     if (error.status === 404) return '이미 지워진 기록이에요.';
-    if (error.code === 'NETWORK_ERROR') return error.message;
+    if (['NETWORK_ERROR', 'UNSUPPORTED_PHOTO', 'INVALID_PHOTO_SIZE'].includes(error.code))
+      return error.message;
   }
   if (error instanceof Error && error.message && !(error instanceof ApiError)) return error.message;
   return `${action}하지 못했어요. 다시 시도해 주세요.`;
@@ -235,7 +355,7 @@ export async function getRecord(id: string): Promise<CalendarRecord | null> {
 
 /**
  * 기록 저장. id가 없으면 새 기록, 있으면 그 기록만 고친다 (같은 날 다른 기록은 그대로)
- * 서버: 수정은 PATCH /ootd/{id}. 새 기록(POST /ootd)은 옷 ID가 필요해 아직 막는다 (canCreateRecords)
+ * 서버: 수정은 PATCH /ootd/{id}, 새 기록은 사진만(POST /ootd) 또는 홈 "오늘입기"(accept) (Issue #116)
  */
 export function saveRecord(input: CalendarRecordInput): Promise<CalendarRecord> {
   if (auth) return saveServerRecord(input);

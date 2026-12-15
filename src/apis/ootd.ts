@@ -33,6 +33,20 @@ export type OotdPatch = {
   photo_upload_id?: string | null;
 };
 
+/**
+ * 사진만 있는 새 기록 (#86 6번). 옷 목록은 빈 배열이고 검증된 사진이 꼭 있어야 한다.
+ * 미래 날짜는 서버가 거절한다 (422)
+ */
+export type OotdPhotoCreate = {
+  worn_on: string;
+  garment_ids: [];
+  photo_upload_id: string;
+  note: string | null;
+  rating: number | null;
+  weather_tag: ServerWeatherTag | null;
+  aesthetic_id: string | null;
+};
+
 /** 한 번에 받는 최대 개수 (명세 최대 100) */
 const PAGE_LIMIT = 100;
 
@@ -56,6 +70,11 @@ export async function listOotd(from: string, to: string, signal?: AbortSignal) {
 
 export function getOotd(id: string, signal?: AbortSignal) {
   return apiRequest<Ootd>(`/ootd/${encodeURIComponent(id)}`, { signal });
+}
+
+/** 새 기록. 같은 키와 본문으로 다시 보내면 처음 만든 기록을 돌려준다 */
+export function createOotd(body: OotdPhotoCreate, idempotencyKey: string) {
+  return apiRequest<Ootd>('/ootd', { method: 'POST', body, idempotencyKey });
 }
 
 export function patchOotd(id: string, body: OotdPatch) {
