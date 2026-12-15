@@ -1,5 +1,5 @@
 import { checkHome, home, testing, measurePhoto } from '@/comparison';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { readAiNoticeStatus } from '@/apis/profile';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -17,6 +17,7 @@ import PhotoCropDialog from '@/components/closet/PhotoCropDialog';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { createMockDetectedItems, type ClosetMockOutcome } from '@/mocks/closetPhotoAnalysis';
 import {
+  backgroundRuns,
   completedRegistrationKeys,
   useClosetRegistration,
   type RegistrationEntryState,
@@ -39,6 +40,17 @@ const ANALYSIS_MESSAGES = {
     description: '잠시 후 다시 시도하거나 다른 사진을 선택해 주세요',
   },
 };
+/** 대기열 사진 미리보기. 주소는 보이는 동안만 만든다 */
+function QueuedPhotoPreview({ file, label }: { file: File; label: string }) {
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (image.current) image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <img ref={image} alt={label} className="size-full min-h-0 object-contain" />;
+}
+
 export default function ClosetAddPage() {
   const { photo } = useClosetRegistration();
   return <RegistrationPhoto key={photo?.previewUrl ?? 'picker'} />;
@@ -56,6 +68,10 @@ function RegistrationPhoto() {
     selectPhoto,
     clearPhoto,
     remainingPhotos,
+    photos,
+    setPhotos,
+    analyzeAll,
+    startAnalyzeAll,
     analysis: savedAnalysis,
     setAnalysis: setSavedAnalysis,
     serverReview,
@@ -74,7 +90,10 @@ function RegistrationPhoto() {
   const noticeRequest = useRef<AbortController | null>(null);
   const [photoError, setPhotoError] = useState('');
   const [canPreviewPhoto, setCanPreviewPhoto] = useState(false);
-  const [cropOpen, setCropOpen] = useState(false);
+  /** 자르는 사진: 몇 번째 사진인지와 미리보기 주소 (대기열 사진은 열 때 주소를 만든다) */
+  const [crop, setCrop] = useState<{ index: number; url: string } | null>(null);
+  const [page, setPage] = useState(0);
+  const autoRun = useRef(false);
   const [demoAnalysis, setAnalysis] = useState<AnalysisState>({ status: 'preview' });
   const analysisTimer = useRef<number | null>(null);
   const hasShownMockError = useRef(false);
@@ -95,7 +114,9 @@ function RegistrationPhoto() {
         : failure?.action === 'resume' || (!demoLogin && photo?.task?.job)
           ? '분석 상태 확인'
           : status === 'preview'
-            ? '이 사진 분석하기'
+            ? photos.length > 1 && !analyzeAll
+              ? `${photos.length}장 모두 분석하기`
+              : '이 사진 분석하기'
             : '다시 분석하기';
 
   useHeader({ type: 'back-only', onBack: handleBack });
@@ -111,6 +132,44 @@ function RegistrationPhoto() {
   useEffect(() => {
     screenHeading.current?.focus({ preventScroll: true });
   }, [screen]);
+
+  // 분석은 사진을 고른 뒤에만 바꿀 수 있다. 시작한 뒤에 자르면 결과를 잃는다
+  const editable =
+    Boolean(photo) &&
+    !photo?.task?.job &&
+    !serverReview &&
+    !savedAnalysis &&
+    !confirmPending &&
+    !analyzeAll;
+  const pages = editable ? photos : photos.slice(0, 1);
+
+  // [모두 분석하기] 뒤 다음 사진은 저장하고 넘어오면 바로 이어서 분석한다 (미리 시작한 분석이 끝난 뒤)
+  const nextPhoto = entryState?.nextPhoto === true;
+  const task = photo?.task;
+  const continueAnalysis = useEffectEvent(() => handleAnalyze());
+  useEffect(() => {
+    if (!analyzeAll || !nextPhoto || !canPreviewPhoto || status !== 'preview') return;
+    if (autoRun.current) return;
+    let active = true;
+    void Promise.resolve(task && backgroundRuns.get(task)).then(() => {
+      if (!active) return;
+      autoRun.current = true;
+      continueAnalysis();
+    });
+    return () => {
+      active = false;
+    };
+  }, [analyzeAll, nextPhoto, canPreviewPhoto, status, task]);
+
+  function openCrop(index: number) {
+    const url = index === 0 ? photo?.previewUrl : URL.createObjectURL(photos[index]);
+    if (url) setCrop({ index, url });
+  }
+
+  function closeCrop() {
+    if (crop && crop.index > 0) URL.revokeObjectURL(crop.url);
+    setCrop(null);
+  }
 
   function handlePhotoSelected(file: File, rest: File[]) {
     selectPhoto(file, rest);
@@ -173,6 +232,7 @@ function RegistrationPhoto() {
       }
       signal.throwIfAborted();
       if (testing && !photo.task?.job) measurePhoto(photo.file, live.signal);
+      if (remainingPhotos > 0 && !analyzeAll) startAnalyzeAll();
       void server.run(openServerReview, retry, () => setNoticeOpen(true));
     } catch {
       if (signal.aborted) return;
@@ -197,6 +257,7 @@ function RegistrationPhoto() {
       return;
     }
 
+    if (remainingPhotos > 0 && !analyzeAll) startAnalyzeAll();
     const mock = searchParams.get('mock');
     let outcome: ClosetMockOutcome = 'success';
     if (mock === 'empty') outcome = 'empty';
@@ -310,31 +371,67 @@ function RegistrationPhoto() {
                 의류가 겹치지 않게 보이는지 확인해 주세요
                 {remainingPhotos > 0 && ` · 다음 사진 ${remainingPhotos}장`}
               </p>
-              <div className="relative mt-5 grid h-[clamp(200px,calc(100dvh-360px),344px)] place-items-center overflow-hidden rounded-[20px] bg-[#faf7f3]">
-                {/* 분석을 시작한 사진은 자르면 결과를 잃으므로 분석 전에만 보인다 */}
-                {canPreviewPhoto &&
-                  photo &&
-                  !photo.task?.job &&
-                  !serverReview &&
-                  !savedAnalysis &&
-                  !confirmPending && (
-                    <button
-                      type="button"
-                      disabled={noticePending}
-                      onClick={() => setCropOpen(true)}
-                      className="absolute right-2 bottom-2 z-10 min-h-11 rounded-full bg-white/90 px-4 text-body2-ko text-black shadow"
+              {/* 여러 장이면 옆으로 넘기며 사진마다 자르거나 뺀다 (분석 전에만) */}
+              <div className="relative mt-5 h-[clamp(200px,calc(100dvh-360px),344px)]">
+                <div
+                  aria-label={pages.length > 1 ? '선택한 사진 목록' : undefined}
+                  onScroll={(event) => {
+                    const { scrollLeft, clientWidth } = event.currentTarget;
+                    if (clientWidth > 0) setPage(Math.round(scrollLeft / clientWidth));
+                  }}
+                  className="flex size-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden rounded-[20px] bg-[#faf7f3] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {pages.map((file, index) => (
+                    <div
+                      key={`${index}:${file.name}:${file.size}:${file.lastModified}`}
+                      className="relative grid size-full shrink-0 snap-center place-items-center overflow-hidden"
                     >
-                      자르기
-                    </button>
-                  )}
-                <img
-                  key={photoUrl}
-                  src={photoUrl}
-                  alt="선택한 사진 미리보기"
-                  onLoad={() => setCanPreviewPhoto(true)}
-                  onError={handlePreviewError}
-                  className={`size-full min-h-0 object-contain ${canPreviewPhoto ? '' : 'invisible'}`}
-                />
+                      {index === 0 ? (
+                        <img
+                          key={photoUrl}
+                          src={photoUrl}
+                          alt="선택한 사진 미리보기"
+                          onLoad={() => setCanPreviewPhoto(true)}
+                          onError={handlePreviewError}
+                          className={`size-full min-h-0 object-contain ${canPreviewPhoto ? '' : 'invisible'}`}
+                        />
+                      ) : (
+                        <QueuedPhotoPreview file={file} label={`선택한 사진 ${index + 1}`} />
+                      )}
+                      {editable && canPreviewPhoto && (
+                        <div className="absolute right-2 bottom-2 z-10 flex gap-2">
+                          {pages.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label={`${index + 1}번째 사진 빼기`}
+                              disabled={noticePending}
+                              onClick={() => setPhotos(photos.filter((_, i) => i !== index))}
+                              className="min-h-11 rounded-full bg-white/90 px-4 text-body2-ko text-black shadow"
+                            >
+                              빼기
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={
+                              pages.length > 1 ? `${index + 1}번째 사진 자르기` : '자르기'
+                            }
+                            disabled={noticePending}
+                            onClick={() => openCrop(index)}
+                            className="min-h-11 rounded-full bg-white/90 px-4 text-body2-ko text-black shadow"
+                          >
+                            자르기
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {pages.length > 1 && (
+                  <p className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/60 px-3 py-1 text-caption-ko text-white">
+                    {Math.min(page, pages.length - 1) + 1} / {pages.length}
+                  </p>
+                )}
               </div>
             </section>
           )}
@@ -436,15 +533,17 @@ function RegistrationPhoto() {
           }}
         />
       )}
-      {cropOpen && photo && (
+      {crop && photos[crop.index] && (
         <PhotoCropDialog
-          file={photo.file}
-          previewUrl={photo.previewUrl}
-          onCancel={() => setCropOpen(false)}
+          file={photos[crop.index]}
+          previewUrl={crop.url}
+          onCancel={closeCrop}
           onCrop={(file) => {
-            setCropOpen(false);
-            // 새 사진으로 바뀌므로 이전 분석 결과·작업은 버린다 (업로드는 분석할 때 시작)
-            if (file !== photo.file) selectPhoto(file);
+            const index = crop.index;
+            closeCrop();
+            // 새 사진으로 바뀌므로 이전 분석 작업은 버린다 (업로드는 분석할 때 시작)
+            if (file !== photos[index])
+              setPhotos(photos.map((item, i) => (i === index ? file : item)));
           }}
         />
       )}
