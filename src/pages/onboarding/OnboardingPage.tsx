@@ -35,10 +35,13 @@ function StepTitle({
   title,
   onBack,
   sticky = false,
+  small = false,
 }: {
   title: string;
   onBack: () => void;
   sticky?: boolean;
+  /** 제목을 24px로 줄인다 (heading2-ko 28px보다 작게, 토큰 없음) */
+  small?: boolean;
 }) {
   return (
     <div
@@ -53,7 +56,9 @@ function StepTitle({
         >
           <Icon name="prev" />
         </button>
-        <h1 className="min-w-0 text-heading2-ko text-black">{title}</h1>
+        <h1 className={`min-w-0 text-heading2-ko text-black ${small ? 'text-[24px]!' : ''}`}>
+          {title}
+        </h1>
       </div>
     </div>
   );
@@ -249,7 +254,7 @@ export default function OnboardingPage() {
     const canSubmit = picks.length >= DIAGNOSIS_MIN && picks.length <= DIAGNOSIS_MAX;
     return (
       <main className="flex min-h-dvh flex-col bg-white px-5">
-        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} sticky />
+        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} sticky small />
         <div className="mt-[20px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
           {diagnosisCards.map((card, index) => {
             const selected = picks.includes(card.id);
