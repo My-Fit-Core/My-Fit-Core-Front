@@ -37,7 +37,10 @@ function NavItemLink({ to, label, icon }: NavItem) {
   );
 }
 
-/** CORE = 홈. 지름 24 원, 선택 안 됨 gray 10% + 회색 빛 / 선택됨 gray + 분홍 빛 */
+/**
+ * CORE = 홈. 지름 24 원. 선택 안 됨 gray(Figma의 gray 10%는 흰 바탕에 묻혀 안 보여서 바꿈, QA 홈 4)
+ * 선택됨 = 다른 탭처럼 검정 원 + 분홍 빛
+ */
 function CoreLink() {
   return (
     <NavLink
@@ -50,7 +53,7 @@ function CoreLink() {
         <span
           aria-hidden
           className={`flex size-[24px] items-center justify-center rounded-full font-en text-[8px] leading-none font-bold text-pink uppercase ${
-            isActive ? 'bg-gray shadow-core-selected drop-shadow-core' : 'bg-gray/10 shadow-core'
+            isActive ? 'bg-black shadow-core-selected drop-shadow-core' : 'bg-gray shadow-core'
           }`}
         >
           Core
