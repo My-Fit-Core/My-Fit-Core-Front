@@ -68,7 +68,7 @@ export default function NavBar() {
   return (
     <nav
       aria-label="주요 메뉴"
-      className="fixed inset-x-5 bottom-[45px] z-10 flex h-[45px] items-center justify-evenly rounded-full border border-pink/40 bg-white shadow-navbar"
+      className="fixed inset-x-5 bottom-[45px] z-10 flex h-[50px] items-center justify-evenly rounded-full border border-pink/40 bg-white shadow-navbar"
     >
       {LEFT_ITEMS.map((item) => (
         <NavItemLink key={item.to} {...item} />
