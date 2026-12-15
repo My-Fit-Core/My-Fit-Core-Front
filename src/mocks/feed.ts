@@ -15,7 +15,6 @@ import {
   deleteFeedPost,
   fromServerWeatherTag,
   getFeedPage,
-  getFeedPost as fetchServerPost,
   publishFeedPost,
   setFeedPostLike,
   toServerWeatherTag,
@@ -380,27 +379,28 @@ export async function uploadFeedPost(
     }
   }
 
+  /* 확실히 거절된 공개 요청은 "보낸 적 없음"으로 되돌린다. 앞선 요청의 결과를 모르면 그대로 둔다 */
+  const sentBefore = task.publishSent;
   task.publishSent = true;
-  await publishFeedPost(postId, fields, shareItemImages, signal);
+  try {
+    await publishFeedPost(postId, fields, shareItemImages, signal);
+  } catch (error) {
+    if (isRejected(error)) task.publishSent = sentBefore;
+    throw error;
+  }
   task.published = true;
   return postId;
 }
 
 /**
  * 공개하지 않고 그만둔 초안 지우기 (실패해도 조용히 넘어간다: 비공개라 남에게 보이지 않는다)
- * 공개 요청을 보냈는데 결과를 모르면 서버에서 게시물을 다시 읽어 **비공개일 때만** 지운다.
- * 이미 공개된 게시물을 지우지 않기 위해서다 (PR #119 리뷰)
+ * 공개 요청을 보냈는데 결과를 모르면 지우지 않고 남겨 둔다. 요청을 멈춰도 서버는 계속 처리할 수 있어서,
+ * 비공개인 것을 확인하고 지워도 그 사이 공개된 게시물이 지워질 수 있다 (PR #119 리뷰)
  */
 export function discardFeedDraft(task: FeedUploadTask) {
   const { postId } = task;
-  if (!feedUploadFromServer || !postId || task.published) return;
-  if (!task.publishSent) {
-    deleteFeedPost(postId).catch(() => {});
-    return;
-  }
-  fetchServerPost(postId, new AbortController().signal)
-    .then((post) => (post.visibility === 'private' ? deleteFeedPost(postId) : undefined))
-    .catch(() => {});
+  if (!feedUploadFromServer || !postId || task.published || task.publishSent) return;
+  deleteFeedPost(postId).catch(() => {});
 }
 
 /** 게시물 올리기 (데모 모드 Mock) */
