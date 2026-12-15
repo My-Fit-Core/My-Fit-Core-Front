@@ -12,10 +12,12 @@ import AestheticsStatus from '@/components/mypage/AestheticsStatus';
 import { useAesthetics } from '@/hooks/useAesthetics';
 import { prepareFirstPages } from '@/apis/client';
 import { MyProfileContext } from '@/hooks/useMyProfile';
+import { usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import {
   REGIONS,
   getTodayRecommendations,
   getTodayWeather,
+  renewCodiPhotos,
   recommendationsFromServer,
   wearRecommendationToday,
   weatherNeedsLocation,
@@ -433,6 +435,25 @@ export default function HomePage() {
     });
   }
 
+  /*
+   * 옷 사진 주소가 만료돼 깨졌으면 그 코디의 옷 사진만 새로 받는다. 추천은 그대로다 (Issue #110).
+   * 추천 목록과 따로 둔다: 목록을 바꾸면 다른 스타일의 추천을 받던 요청이 취소되고 다시 나간다
+   */
+  const [renewedCodis, setRenewedCodis] = useState<Record<string, CodiRecommendation>>({});
+  const refreshPhotos = usePhotoRefresh();
+  const shownCodis =
+    recommendationEntry === 'error'
+      ? null
+      : (recommendationEntry?.map((codi) => renewedCodis[codi.id] ?? codi) ?? null);
+
+  function handlePhotoError(codi: CodiRecommendation) {
+    if (!userId) return;
+    refreshPhotos(codi.id, codi.photosExpireAt, async (signal) => {
+      const renewed = await renewCodiPhotos(codi, userId, signal);
+      if (!signal.aborted) setRenewedCodis((current) => ({ ...current, [codi.id]: renewed }));
+    });
+  }
+
   return (
     <main className="flex flex-col">
       <h1 className="sr-only">홈</h1>
@@ -466,7 +487,8 @@ export default function HomePage() {
       <div className="mt-[8px]">
         <TodayCodiCarousel
           key={selectedStyle?.id}
-          recommendations={recommendationEntry === 'error' ? null : recommendationEntry}
+          recommendations={shownCodis}
+          onPhotoError={handlePhotoError}
           notice={recommendationNotice}
           onWearToday={(codi) => void handleWearToday(codi)}
           onStyleMore={setStyleMoreCodi}

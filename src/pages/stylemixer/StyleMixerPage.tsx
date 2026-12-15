@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
 import FolderCard from '@/components/stylemixer/FolderCard';
 import LoadingNotice from '@/components/stylemixer/LoadingNotice';
+import { earliestExpiry, usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import { getOutfitFolders, peekOutfitFolders } from '@/mocks/outfitFolders';
 import type { OutfitFolder } from '@/types/stylemixer';
 
@@ -17,6 +18,9 @@ export default function StyleMixerPage() {
     () => peekOutfitFolders()?.items ?? null,
   );
   const [error, setError] = useState<string | null>(null);
+  /* 들어올 때 보내는 조회가 진행 중인지 (끝나면 새 사진 주소가 온다) */
+  const loading = useRef(true);
+  const refreshPhotos = usePhotoRefresh();
 
   useHeader({
     add: { label: '폴더 추가', menu: true, onClick: () => navigate('/stylemixer/folders/new') },
@@ -24,14 +28,28 @@ export default function StyleMixerPage() {
 
   useEffect(() => {
     let active = true;
+    loading.current = true;
     getOutfitFolders()
       .then((list) => active && setFolders(list.items))
       /* 전에 받은 목록을 보여 주는 중이면 그대로 두고, 처음일 때만 오류 문구 */
-      .catch(() => active && !peekOutfitFolders() && setError('폴더를 불러오지 못했어요'));
+      .catch(() => active && !peekOutfitFolders() && setError('폴더를 불러오지 못했어요'))
+      .finally(() => {
+        if (active) loading.current = false;
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  /* 대표 사진 주소가 만료돼 깨졌으면 목록을 새로 받는다 (Issue #110) */
+  function handleImageError({ cover }: OutfitFolder) {
+    if (loading.current) return;
+    const photos = cover?.items?.length ? cover.items.map(({ image }) => image) : [cover];
+    refreshPhotos('folders', earliestExpiry(photos), async (signal) => {
+      const list = await getOutfitFolders();
+      if (!signal.aborted) setFolders(list.items);
+    });
+  }
 
   return (
     <main>
@@ -54,7 +72,7 @@ export default function StyleMixerPage() {
         <ul className="mt-[30px] grid grid-cols-2 gap-x-[15px] gap-y-[46px]">
           {folders.map((folder) => (
             <li key={folder.id} className="min-w-0">
-              <FolderCard folder={folder} />
+              <FolderCard folder={folder} onImageError={handleImageError} />
             </li>
           ))}
         </ul>

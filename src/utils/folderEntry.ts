@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { ApiError } from '@/apis/client';
 import { getGarment, toClothingDisplayItem } from '@/apis/closet';
 import { MyProfileContext } from '@/hooks/useMyProfile';
+import { CLOCK_MARGIN_MS, usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
 import type { ClothingDisplayItem, ClothingItem } from '@/types/clothing';
@@ -43,7 +44,7 @@ const garmentRequests = new Map<string, Promise<ClothingDisplayItem | null>>();
 function loadGarment(id: string, userId: string, signal: AbortSignal) {
   const key = `${userId}:${id}`;
   const cached = garmentCache.get(key);
-  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.item);
+  if (cached && cached.expires > Date.now() + CLOCK_MARGIN_MS) return Promise.resolve(cached.item);
   const running = garmentRequests.get(key);
   if (running) return running;
 
@@ -70,14 +71,29 @@ function loadGarment(id: string, userId: string, signal: AbortSignal) {
   return request;
 }
 
+/** 코디의 옷을 모두 받는다. 볼 수 없는 옷은 요청하지 않고 "삭제된 옷"으로 센다 */
+async function loadOutfitParts(
+  garmentIds: string[],
+  unavailableIds: string[],
+  userId: string,
+  signal: AbortSignal,
+): Promise<OutfitParts> {
+  const items = await Promise.all(
+    garmentIds.map((id) => (unavailableIds.includes(id) ? null : loadGarment(id, userId, signal))),
+  );
+  const garments = items.filter((item) => item !== null);
+  return { garments, missingCount: items.length - garments.length };
+}
+
 const NO_PARTS: OutfitParts = { garments: [], missingCount: 0 };
 
 /**
  * 코디 그림에 쓸 옷 (폴더 카드·크게 보기)
  * - 데모 모드: 옷장 Mock에서 바로 찾는다
+ * - 옷 사진을 못 불러오면 onImageError를 부른다: 주소가 만료된 옷만 새로 받는다 (Issue #110)
  * - 로그인 상태: 옷을 받는 동안·받지 못하면 빈 그림(회색 칸). 삭제된 옷(404)은 "삭제된 옷" 자리 (Issue #112)
  */
-export function useOutfitParts(outfit: SavedOutfit): OutfitParts {
+export function useOutfitParts(outfit: SavedOutfit): OutfitParts & { onImageError?: () => void } {
   const account = useContext(MyProfileContext);
   const userId = account?.account.id;
   const signal = account?.signal;
@@ -88,15 +104,9 @@ export function useOutfitParts(outfit: SavedOutfit): OutfitParts {
     if (!auth || !userId || !signal) return;
     let active = true;
     const source = [userId, garmentIds, unavailableIds];
-    Promise.all(
-      garmentIds.map((id) =>
-        unavailableIds.includes(id) ? Promise.resolve(null) : loadGarment(id, userId, signal),
-      ),
-    ).then(
-      (items) => {
-        if (!active) return;
-        const garments = items.filter((item) => item !== null);
-        setLoaded({ source, parts: { garments, missingCount: items.length - garments.length } });
+    loadOutfitParts(garmentIds, unavailableIds, userId, signal).then(
+      (parts) => {
+        if (active) setLoaded({ source, parts });
       },
       () => {
         if (active) setLoaded({ source, parts: NO_PARTS });
@@ -107,13 +117,33 @@ export function useOutfitParts(outfit: SavedOutfit): OutfitParts {
     };
   }, [garmentIds, signal, unavailableIds, userId]);
 
+  const refreshPhotos = usePhotoRefresh();
+  function onImageError() {
+    if (!userId || !signal) return;
+    const expiries = garmentIds.map((id) => garmentCache.get(`${userId}:${id}`)?.expires);
+    const expiry = Math.min(...expiries.map((time) => time ?? Infinity));
+    if (!Number.isFinite(expiry)) return;
+    refreshPhotos(outfit.id, new Date(expiry).toISOString(), async (pageSignal) => {
+      const parts = await loadOutfitParts(garmentIds, unavailableIds, userId, signal);
+      if (pageSignal.aborted) return;
+      /* 그 사이 다른 코디·계정으로 바뀌었으면 넣지 않는다 */
+      setLoaded((current) =>
+        current?.source[0] === userId &&
+        current.source[1] === garmentIds &&
+        current.source[2] === unavailableIds
+          ? { ...current, parts }
+          : current,
+      );
+    });
+  }
+
   if (!auth) return outfitParts(outfit);
   const [loadedUser, loadedIds, loadedUnavailable] = loaded?.source ?? [];
   return loaded &&
     loadedUser === userId &&
     loadedIds === garmentIds &&
     loadedUnavailable === unavailableIds
-    ? loaded.parts
+    ? { ...loaded.parts, onImageError }
     : NO_PARTS;
 }
 

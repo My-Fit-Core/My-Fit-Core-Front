@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 /** 서버와 기기 시계가 조금 달라도 만료로 보는 여유 */
-const CLOCK_MARGIN_MS = 30_000;
+export const CLOCK_MARGIN_MS = 30_000;
 /**
  * 같은 목록을 다시 받는 최소 간격. 새 주소의 사진도 깨지면 또 받지 않고 회색 칸으로 둔다
  * (기기 시계가 많이 빨라 새 주소까지 만료로 보여도 요청이 되풀이되지 않게)
  */
 const RETRY_GAP_MS = 60_000;
+
+/** 함께 받은 사진들 중 가장 먼저 만료되는 시각. 사진이 없으면 undefined */
+export function earliestExpiry(photos: ({ expires_at: string } | null | undefined)[]) {
+  return photos
+    .flatMap((photo) => (photo ? [photo.expires_at] : []))
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+}
 
 /**
  * 서버 사진 주소(AssetRead: url·expires_at)가 만료돼 깨졌을 때 목록을 한 번 다시 받는다 (Issue #110).

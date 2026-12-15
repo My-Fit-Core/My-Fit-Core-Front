@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHeader } from '@/components/layout/HeaderContext';
+import { usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import EntryPreview from '@/components/stylemixer/EntryPreview';
 import FolderEntryCard from '@/components/stylemixer/FolderEntryCard';
 import LoadingNotice from '@/components/stylemixer/LoadingNotice';
@@ -38,6 +39,9 @@ export default function FolderDetailPage() {
         }
       : { status: 'loading' };
   });
+  /* 들어올 때 보내는 조회가 진행 중인지 (끝나면 새 사진 주소가 온다) */
+  const loadingFirst = useRef(true);
+  const refreshPhotos = usePhotoRefresh();
   /** 크게 보고 있는 항목 (다른 화면으로 가지 않고 위에 띄움) */
   /* id로 기억해서, 다시 받아 항목이 바뀌면(예: 비공개로 바뀜) 크게 보기도 새 항목을 보여 준다 (PR #82 리뷰) */
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -60,6 +64,7 @@ export default function FolderDetailPage() {
 
   useEffect(() => {
     let active = true;
+    loadingFirst.current = true;
     Promise.all([getOutfitFolder(folderId), getFolderEntries(folderId)])
       .then(([folder, page]) => {
         if (!active) return;
@@ -92,11 +97,43 @@ export default function FolderDetailPage() {
             message: e instanceof Error ? e.message : '폴더를 불러오지 못했어요',
           });
         }
+      })
+      .finally(() => {
+        if (active) loadingFirst.current = false;
       });
     return () => {
       active = false;
     };
   }, [folderId]);
+
+  /*
+   * 게시물 사진 주소가 만료돼 깨졌으면 지금까지 받은 항목을 새 응답으로 바꾼다 (Issue #110).
+   * 순서와 개수는 그대로 두어 보던 위치가 유지된다. 코디의 옷 사진은 useOutfitParts가 따로 받는다
+   */
+  function handleImageError(broken: FolderEntry) {
+    if (state.status !== 'ready' || loadingFirst.current) return;
+    if (broken.type !== 'post' || broken.post.status !== 'available') return;
+    const count = state.entries.length;
+    const missing = new Set(state.entries.map(({ id }) => id));
+    refreshPhotos(folderId, broken.post.media[0]?.expires_at, async (signal) => {
+      let cursor: string | undefined;
+      /* 그 사이 앞에 새 항목이 들어와 밀렸을 수 있어 조금 더 본다 */
+      for (let seen = 0; missing.size > 0 && seen < count + 20;) {
+        const page = await getFolderEntries(folderId, cursor);
+        if (signal.aborted) return;
+        const fresh = new Map(page.items.map((item) => [item.id, item]));
+        setState((current) =>
+          current.status === 'ready' && current.folder.id === folderId
+            ? { ...current, entries: current.entries.map((e) => fresh.get(e.id) ?? e) }
+            : current,
+        );
+        page.items.forEach(({ id }) => missing.delete(id));
+        if (!page.next_cursor || page.items.length === 0) return;
+        seen += page.items.length;
+        cursor = page.next_cursor;
+      }
+    });
+  }
 
   const nextCursor = state.status === 'ready' ? state.nextCursor : null;
 
@@ -185,6 +222,7 @@ export default function FolderDetailPage() {
               key={entry.id}
               entry={entry}
               onOpen={(opened) => setPreviewId(opened.id)}
+              onImageError={handleImageError}
             />
           ))}
         </div>
@@ -203,7 +241,13 @@ export default function FolderDetailPage() {
         </button>
       )}
 
-      {preview && <EntryPreview entry={preview} onClose={() => setPreviewId(null)} />}
+      {preview && (
+        <EntryPreview
+          entry={preview}
+          onClose={() => setPreviewId(null)}
+          onImageError={handleImageError}
+        />
+      )}
     </main>
   );
 }

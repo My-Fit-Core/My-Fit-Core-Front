@@ -13,6 +13,8 @@ export type TodayCodiCarouselProps = {
   onStyleMore: (codi: CodiRecommendation) => void;
   /** 추천 대신 큰 카드에 띄우는 안내 (지역 고르기·다시 시도). 누르면 onPress */
   notice?: { title: string; caption: string; onPress: () => void };
+  /** 옷 사진을 못 불러왔을 때 (주소가 만료됐으면 홈이 다시 받는다, Issue #110) */
+  onPhotoError?: (codi: CodiRecommendation) => void;
 };
 
 /* 아이템 칸 수 (Figma 72×72 세 칸) */
@@ -31,6 +33,7 @@ export default function TodayCodiCarousel({
   onWearToday,
   onStyleMore,
   notice,
+  onPhotoError,
 }: TodayCodiCarouselProps) {
   const [index, setIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -125,6 +128,7 @@ export default function TodayCodiCarousel({
                       garments={codi.garments}
                       missingCount={codi.missingCount}
                       className="h-full"
+                      onImageError={() => onPhotoError?.(codi)}
                     />
                   )
                 )}
@@ -173,9 +177,10 @@ export default function TodayCodiCarousel({
                 <img
                   src={item.imageUrl}
                   alt=""
-                  onError={() =>
-                    setBrokenUrls((urls) => ({ ...urls, [item.id]: item.imageUrl ?? '' }))
-                  }
+                  onError={() => {
+                    setBrokenUrls((urls) => ({ ...urls, [item.id]: item.imageUrl ?? '' }));
+                    if (current) onPhotoError?.(current);
+                  }}
                   className="h-full w-full object-cover"
                 />
               )}

@@ -55,6 +55,8 @@ export type CodiRecommendation = {
   /** 서버 추천: 콜라주에 쓰는 옷 정보(분류 포함)와 옷장에서 삭제된 옷 수 */
   garments?: ClothingDisplayItem[];
   missingCount?: number;
+  /** 서버 추천: 옷 사진 중 가장 먼저 만료되는 시각 (Issue #110) */
+  photosExpireAt?: string;
 };
 
 /** 한 추구미의 추천 코디 묶음 + 언제까지 유효한지 (PR #109 리뷰: 만료되면 새로 받는다) */
