@@ -253,6 +253,8 @@ export async function requestAnalysisJob(
 
 export type GarmentWarmth = 'thin' | 'normal' | 'warm';
 type DraftClassification = { category: string | null; subcategory: string | null };
+/** AI 소분류 후보(백엔드 #67). 백엔드가 아직 내려주지 않으면 없다 */
+export type DraftCandidate = { category: string; subcategory: string; score: number };
 export type DraftAttributes = DraftClassification & {
   name: string | null;
   note: string | null;
@@ -264,7 +266,7 @@ export type GarmentDraft = {
   batch_id: string;
   client_item_key: string;
   status: 'predicted' | 'edited' | 'confirmed' | 'rejected';
-  predicted_attributes: DraftClassification;
+  predicted_attributes: DraftClassification & { category_candidates?: DraftCandidate[] };
   current_attributes: DraftAttributes;
   prediction_confidence: number | null;
   image: SignedDraftImage | null;
