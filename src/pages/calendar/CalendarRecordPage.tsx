@@ -42,8 +42,8 @@ export default function CalendarRecordPage() {
 
   /* 새 기록이면 불러올 것이 없다 */
   const [loaded, setLoaded] = useState(!recordId);
-  /* 고치는 기록의 ID */
-  const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  /* 고치는 기록: 폼에 채운 그 응답. 저장할 때 바뀐 값·버전 비교의 기준이 된다 (PR #111 리뷰) */
+  const [editing, setEditing] = useState<CalendarRecord | null>(null);
   /* 주소의 ID로 이 날짜의 기록을 찾지 못함 */
   const [missing, setMissing] = useState(false);
   /* 날씨 칩 하나·별점 1~5. 안 고르면 null (Issue #97) */
@@ -75,7 +75,7 @@ export default function CalendarRecordPage() {
       .then((record) => {
         if (!active) return;
         if (record && record.date === date) {
-          setEditingId(record.id);
+          setEditing(record);
           setWeather(record.weather);
           setRating(record.rating);
           setStyle(record.style);
@@ -167,12 +167,13 @@ export default function CalendarRecordPage() {
 
   /* 누르는 즉시 잠가서 연속 저장을 막고, 실패하면 다시 누를 수 있게 푼다 (PR #45 리뷰) */
   async function handleSave() {
-    if (saving || missing || (hasRecordId && !editingId)) return;
+    if (saving || missing || (hasRecordId && !editing)) return;
     setSaving(true);
     setSaveError('');
     try {
       const record = await saveRecord({
-        id: editingId,
+        id: editing?.id,
+        source: editing?.source,
         date,
         imageUrl,
         weather,
