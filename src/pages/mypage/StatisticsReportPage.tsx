@@ -7,6 +7,7 @@ import {
   type WearReport,
 } from '@/apis/closet';
 import ClosetItemCard from '@/components/closet/ClosetItemCard';
+import Button from '@/components/common/Button';
 import ClosetReadStatus from '@/components/closet/ClosetReadStatus';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { useClosetRead } from '@/hooks/useClosetRead';
@@ -51,7 +52,11 @@ export default function StatisticsReportPage() {
           retry={retry}
         />
       ) : (
-        <ReportContent report={state.data} onOpen={openGarment} />
+        <ReportContent
+          report={state.data}
+          onOpen={openGarment}
+          onRecord={() => navigate('/calendar')}
+        />
       )}
     </main>
   );
@@ -60,10 +65,12 @@ export default function StatisticsReportPage() {
 function ReportContent({
   report,
   onOpen,
+  onRecord,
   isDemo,
 }: {
   report: WearReport;
   onOpen: (id: string) => void;
+  onRecord?: () => void;
   isDemo?: boolean;
 }) {
   const {
@@ -117,9 +124,13 @@ function ReportContent({
       </div>
       {!hasClothing && <p className="text-body2-ko text-black/60">등록된 상의와 하의가 없어요.</p>}
       {hasClothing && !hasWearRecords && (
-        <p className="text-body2-ko text-black/60">이 기간에 상의·하의 착용 기록이 없어요.</p>
+        <div className="grid gap-3">
+          <p className="text-body2-ko text-black/60">이 기간에 상의·하의 착용 기록이 없어요.</p>
+          {onRecord && <Button onClick={onRecord}>착장 기록하러 가기</Button>}
+        </div>
       )}
-      {hasClothing &&
+      {/* 기록이 0건이면 모든 옷이 0회라 순위가 의미 없어 목록을 숨긴다 */}
+      {hasWearRecords &&
         sections.map(({ id, title, items, emptyMessage }) => (
           <section
             key={id}
