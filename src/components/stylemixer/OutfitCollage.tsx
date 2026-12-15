@@ -74,8 +74,8 @@ const WAIST_OVERLAP = 0.07;
 /** 오른쪽 열 옷 사이 간격·두 열 사이 간격 (상의 너비 대비) */
 const SIDE_GAP = 0.12;
 const COLUMN_GAP = 0.1;
-/** 아우터를 상의 뒤로 왼쪽으로 늘이는 정도 */
-const BEHIND_STRETCH = 1.35;
+/** 아우터가 상의 뒤로 겹치는 정도 (상의 너비 대비). 사진 크기는 그대로 두고 왼쪽으로 옮긴다 (PR #122 리뷰) */
+const BEHIND_OVERLAP = 0.25;
 
 const categoryOf = (item: ClothingItem) => item.classification.category;
 /** 모자·액세서리는 작아서 한 줄에 2개 (머플러는 길어서 혼자) */
@@ -158,7 +158,6 @@ type Placed = {
   w: number;
   h: number;
   z: number;
-  behind: boolean;
 };
 
 /**
@@ -197,18 +196,21 @@ function layout(
       row.forEach((piece) => {
         const pw = widthOf(piece) * k;
         const ph = widthOf(piece) * ratioOf(piece) * k;
+        /* 상의 바로 옆(오른쪽 맨 위)일 때만. 두 번째 상의 밑에 있으면 옮기지 않는다 */
         const behind =
-          !isMain && hasTop && piece.kind === 'item' && categoryOf(piece.item) === 'outerwear';
-        const w = behind ? pw * BEHIND_STRETCH : pw;
+          !isMain &&
+          r === 0 &&
+          hasTop &&
+          piece.kind === 'item' &&
+          categoryOf(piece.item) === 'outerwear';
         placed.push({
           piece,
-          x: rowX - (w - pw),
+          x: behind ? rowX - (COLUMN_GAP + BEHIND_OVERLAP) * k : rowX,
           y: (y + (size.height * k - ph) / 2) / aspect,
-          w,
+          w: pw,
           h: ph / aspect,
           /* 왼쪽 열이 위, 그 안에서는 상의가 하의 위 */
           z: isMain ? 10 - r : behind ? 0 : 5,
-          behind,
         });
         rowX += pw + SIDE_GAP * k;
       });
@@ -216,7 +218,11 @@ function layout(
     });
     x += (columnWidth + COLUMN_GAP) * k;
   });
-  return placed;
+  /* 아우터를 왼쪽으로 옮기면 오른쪽이 비므로, 실제로 놓인 옷 전체를 다시 가로 가운데로 */
+  const left = Math.min(...placed.map((p) => p.x));
+  const right = Math.max(...placed.map((p) => p.x + p.w));
+  const shift = (1 - left - right) / 2;
+  return placed.map((p) => ({ ...p, x: p.x + shift }));
 }
 
 /**
@@ -268,7 +274,7 @@ export default function OutfitCollage({
   return (
     <div className={`relative isolate w-full overflow-hidden rounded-codi bg-gray/12 ${className}`}>
       <div ref={boxRef} className="absolute inset-[3%]">
-        {placed.map(({ piece, x, y, w, h, z, behind }) => {
+        {placed.map(({ piece, x, y, w, h, z }) => {
           const url = urlOf(piece);
           return (
             <div
@@ -297,7 +303,7 @@ export default function OutfitCollage({
                     }
                   }}
                   onError={() => setFailedUrls((urls) => [...urls, url])}
-                  className={`size-full object-contain ${behind ? 'object-right' : ''}`}
+                  className="size-full object-contain"
                 />
               ) : (
                 <div aria-hidden="true" className="size-full rounded-codi bg-gray/20" />
