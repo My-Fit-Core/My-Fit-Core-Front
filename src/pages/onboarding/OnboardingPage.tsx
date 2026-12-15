@@ -330,7 +330,7 @@ export default function OnboardingPage() {
         ))}
       <BottomAction compact>
         {saveError && <p role="alert">{saveError}</p>}
-        <p className="mb-2 text-center text-body2-ko text-black/60">
+        <p className="mb-2 text-center text-caption-ko text-black/60">
           마이페이지에서 추구미를 변경할 수 있습니다
         </p>
         <Button disabled={saving} onClick={finish}>
