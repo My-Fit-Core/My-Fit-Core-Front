@@ -55,6 +55,7 @@ function RegistrationPhoto() {
     photo,
     selectPhoto,
     clearPhoto,
+    remainingPhotos,
     analysis: savedAnalysis,
     setAnalysis: setSavedAnalysis,
     serverReview,
@@ -111,8 +112,8 @@ function RegistrationPhoto() {
     screenHeading.current?.focus({ preventScroll: true });
   }, [screen]);
 
-  function handlePhotoSelected(file: File) {
-    selectPhoto(file);
+  function handlePhotoSelected(file: File, rest: File[]) {
+    selectPhoto(file, rest);
     if (isChoosing) closePhotoPicker();
   }
 
@@ -307,6 +308,7 @@ function RegistrationPhoto() {
               </h1>
               <p className="mt-[17px] text-caption-ko text-black/60">
                 의류가 겹치지 않게 보이는지 확인해 주세요
+                {remainingPhotos > 0 && ` · 다음 사진 ${remainingPhotos}장`}
               </p>
               <div className="relative mt-5 grid h-[clamp(200px,calc(100dvh-360px),344px)] place-items-center overflow-hidden rounded-[20px] bg-[#faf7f3]">
                 {/* 분석을 시작한 사진은 자르면 결과를 잃으므로 분석 전에만 보인다 */}

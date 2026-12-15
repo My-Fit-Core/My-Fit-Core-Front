@@ -98,7 +98,8 @@ function DemoReviewForm({
   failFirstSave: boolean;
   originalPhoto: File;
   onBack: () => void;
-  onFinish: () => void;
+  /** saved: 저장을 마쳤으면 true, 검수 취소면 false */
+  onFinish: (saved: boolean) => void;
 }) {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pendingSave = useRef<number | null>(null);
@@ -110,7 +111,7 @@ function DemoReviewForm({
     type: 'back-only',
     showBack: !isSaving,
     onBack,
-    right: isSaving ? null : { icon: 'delete', label: '검수 취소', onClick: onFinish },
+    right: isSaving ? null : { icon: 'delete', label: '검수 취소', onClick: () => onFinish(false) },
   });
 
   useEffect(
@@ -156,7 +157,7 @@ function DemoReviewForm({
         setSaveState('failed');
         return;
       }
-      onFinish();
+      onFinish(true);
     }, 650);
   }
 
@@ -330,7 +331,7 @@ function ServerReviewForm({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { clearPhoto } = useClosetRegistration();
+  const { clearPhoto, remainingPhotos } = useClosetRegistration();
   const { fromCloset, addKey } = (location.state as RegistrationEntryState | null) ?? {};
   const { state, edit, save, resolveConflict, retryLoad, dismissError } = useGarmentReview(
     session,
@@ -382,10 +383,24 @@ function ServerReviewForm({
     finishing.current = true;
     completedRegistrationKeys.add(location.key);
     if (addKey) completedRegistrationKeys.add(addKey);
+    // 여러 장을 골랐으면 다음 사진의 분석 화면으로 간다. 지금 등록 기록은 끝난 것으로 남긴다
+    if (remainingPhotos > 0) {
+      navigate('/closet/add', { replace: true, state: { fromCloset, nextPhoto: true } });
+      return;
+    }
     clearPhoto();
     if (fromCloset && addKey) navigate(-2);
     else navigate('/closet', { replace: true });
-  }, [addKey, clearPhoto, fromCloset, location.key, navigate, signal, state.garmentIds]);
+  }, [
+    addKey,
+    clearPhoto,
+    fromCloset,
+    location.key,
+    navigate,
+    remainingPhotos,
+    signal,
+    state.garmentIds,
+  ]);
 
   if (!state.items) {
     return (
@@ -555,7 +570,7 @@ export default function ClosetReviewPage() {
 function DemoReviewPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { photo, analysis, setAnalysis } = useClosetRegistration();
+  const { photo, analysis, setAnalysis, remainingPhotos } = useClosetRegistration();
   const finishing = useRef(false);
   const { fromCloset, addKey } = (location.state as RegistrationEntryState | null) ?? {};
   const initialItems = readReviewItems(location.state);
@@ -586,11 +601,15 @@ function DemoReviewPage() {
         if (fromCloset === true) navigate(-1);
         else navigate(addPath, { replace: true });
       }}
-      onFinish={() => {
+      onFinish={(saved) => {
         if (finishing.current) return;
         finishing.current = true;
         completedRegistrationKeys.add(location.key);
         if (addKey) completedRegistrationKeys.add(addKey);
+        if (saved && remainingPhotos > 0) {
+          navigate(addPath, { replace: true, state: { fromCloset, nextPhoto: true } });
+          return;
+        }
         // In-app history holds closet → add → review. Return to the existing closet entry.
         if (fromCloset === true) navigate(-2);
         else navigate('/closet', { replace: true });
