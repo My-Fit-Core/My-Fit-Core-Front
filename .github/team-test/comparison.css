@@ -1,0 +1,244 @@
+.team-front,
+.tester-view-picker,
+.compare-tools {
+  display: none;
+}
+.testing-front .workbench {
+  display: block;
+}
+.testing-front .panels {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  gap: 0;
+  padding: 0;
+}
+.testing-front .panels > :not(.mast):not(.team-front),
+.testing-front .stage,
+.testing-front .mobile-switch {
+  display: none;
+}
+.testing-front .team-front:not([hidden]) {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: white;
+}
+@media (min-width: 800px) {
+  .testing-front .team-front:not([hidden]) {
+    max-width: 480px;
+    margin: 0 auto;
+    box-shadow: 0 0 24px #3727360d;
+  }
+  .testing-front .mast {
+    background: #fff;
+    z-index: 1;
+  }
+  .testing-front .panels {
+    background: #f4f3f4;
+  }
+}
+.testing-front .mast {
+  padding: 12px 20px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  gap: 8px;
+}
+.view-switch {
+  flex-wrap: wrap;
+}
+.testing-front .compare-tools {
+  display: flex;
+  margin-left: auto;
+  gap: 6px;
+}
+.compare-tools button,
+.gpu-dialog button {
+  font-size: 13px;
+  background: white;
+  border: 1px solid var(--line);
+  color: #473545;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-variant-numeric: tabular-nums;
+}
+#gpu-status {
+  background: #fff5df;
+  color: #84571a;
+}
+#gpu-status[data-ready='true'] {
+  background: #dcfbe6;
+  color: #145233;
+}
+.gpu-dialog {
+  box-sizing: border-box;
+  margin: auto;
+  width: min(400px, 94vw);
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: #312932;
+  padding: 22px;
+  line-height: 1.55;
+}
+.gpu-dialog::backdrop {
+  background: rgba(23, 15, 22, 0.42);
+}
+.gpu-dialog form {
+  float: right;
+}
+.gpu-dialog h2 {
+  font-size: 19px;
+  margin: 0 0 16px;
+}
+.gpu-dialog p,
+.gpu-dialog table {
+  font-size: 14px;
+}
+.gpu-dialog small {
+  display: block;
+  font-size: 12px;
+  color: #655c64;
+}
+.gpu-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.gpu-dialog th,
+.gpu-dialog td {
+  padding: 8px 3px;
+  text-align: right;
+  border-bottom: 1px solid #ede7ea;
+}
+.gpu-dialog :is(th, td):first-child {
+  text-align: left;
+}
+.gpu-dialog tr:nth-child(6),
+.gpu-dialog .match {
+  font-weight: 700;
+  color: #7d315b;
+}
+@media (max-width: 799px) {
+  .inspecting .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panels .mast,
+  .testing-front .panels .mast {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 6px 10px;
+    min-height: 44px;
+    height: auto;
+  }
+  .panels .mast b {
+    font-size: 15px;
+  }
+  .panels .mast .view-switch {
+    display: none;
+  }
+  .tester-view-picker {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    height: 38px;
+    font-size: 14px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: #312932;
+    border-radius: 7px;
+  }
+  .inspecting:not(.testing-front) .panels .mast {
+    padding-right: 70px;
+  }
+  .testing-front .compare-tools:has(#gpu-status:not([hidden])) {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .compare-tools button {
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 365px) {
+  .testing-front .panels .mast b {
+    display: none;
+  }
+}
+
+.testing-front .mast b {
+  white-space: nowrap;
+}
+.testing-front .compare-tools button {
+  white-space: nowrap;
+}
+@media (max-width: 799px) {
+  .testing-front .panels .mast {
+    padding: 4px 8px;
+    min-height: 42px;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .testing-front .panels .mast b {
+    display: none;
+  }
+  .testing-front .tester-view-picker {
+    height: 32px;
+    font-size: 13px;
+  }
+  .testing-front .compare-tools:has(#gpu-status:not([hidden])) {
+    width: auto;
+  }
+  .testing-front .compare-tools {
+    gap: 4px;
+  }
+  .testing-front .compare-tools button {
+    font-size: 12px;
+    padding: 6px 8px;
+    min-height: 32px;
+  }
+  .testing-front #gpu-status {
+    max-width: 108px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 359px) {
+  .testing-front .panels .mast:has(#gpu-status:not([hidden])) {
+    flex-wrap: wrap;
+  }
+  .testing-front .compare-tools:has(#gpu-status:not([hidden])) {
+    width: 100%;
+  }
+}
+.testing-front.demo-compact .panels .mast {
+  position: fixed;
+  z-index: 20;
+  bottom: 6px;
+  right: 6px;
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.testing-front.demo-compact .panels .mast > :not(.compare-tools),
+.testing-front.demo-compact .panels .compare-tools > :not(#demo-collapse) {
+  display: none;
+}
+.testing-front.demo-compact .panels .mast .compare-tools {
+  width: auto;
+}
+.testing-front.demo-compact #demo-collapse {
+  border-radius: 18px;
+  background: #312932;
+  color: white;
+  font-size: 12px;
+  padding: 6px 11px;
+}

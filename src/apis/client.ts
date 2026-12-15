@@ -1,3 +1,4 @@
+import { comparisonPath, testing } from '@/comparison';
 type AccessToken = string | { token: string; userId: string };
 /** 로그인 쪽에서 연결해 주는 함수. 세션이 없으면 null */
 export type AuthProvider = {
@@ -56,6 +57,95 @@ export type ApiRequestOptions = {
   userId?: string;
 };
 
+// 테스트 탭의 기본 목록만 계정별 메모리에 잠시 둔다. 필터·다음 페이지는 그대로 조회한다.
+type FirstPage = { until: number; pending: ReturnType<typeof sendRequest> };
+type PageScope = { userId: string; signal: AbortSignal; pages: Map<string, FirstPage> };
+let firstPages: PageScope | undefined;
+function clearFirstPages() {
+  firstPages?.pages.clear();
+}
+
+export function prepareFirstPages(userId: string, signal: AbortSignal) {
+  if (!testing || signal.aborted) return;
+  if (firstPages?.signal !== signal || firstPages.userId !== userId) {
+    firstPages = { userId, signal, pages: new Map() };
+    signal.addEventListener(
+      'abort',
+      () => {
+        if (firstPages?.signal === signal) firstPages = undefined;
+      },
+      { once: true },
+    );
+  }
+  const network = (
+    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+  ).connection;
+  if (
+    network?.saveData ||
+    network?.effectiveType?.includes('2g') ||
+    document.hidden ||
+    window.frameElement?.hasAttribute('hidden')
+  )
+    return;
+  for (const [path, limit, count] of [
+    ['/feed', 20, 2],
+    ['/garments', 50, 6],
+  ] as const) {
+    void apiRequest<{ items: { image?: { url: string }; media?: { url: string }[] }[] }>(path, {
+      query: { limit },
+      userId,
+      signal,
+    })
+      .then((data) => {
+        if (signal.aborted || firstPages?.signal !== signal || !firstPages.pages.has(path)) return;
+        for (const item of data.items.slice(0, count)) {
+          const src = path === '/feed' ? item.media?.[0]?.url : item.image?.url;
+          if (!src || !src.startsWith(import.meta.env.VITE_SUPABASE_URL + '/storage/')) continue;
+          const image = new Image();
+          image.fetchPriority = 'low';
+          image.src = src;
+        }
+      })
+      .catch(() => {
+        /* 미리 읽지 못하면 화면을 열 때 다시 요청한다. */
+      });
+  }
+}
+
+async function firstPage(
+  scope: PageScope,
+  path: string,
+  request: (signal?: AbortSignal) => ReturnType<typeof sendRequest>,
+  signal?: AbortSignal,
+) {
+  let item = scope.pages.get(path);
+  if (!item || item.until <= Date.now()) {
+    const pending = request(scope.signal);
+    item = { until: Date.now() + 12000, pending };
+    scope.pages.set(path, item);
+    const forget = () => {
+      if (scope.pages.get(path)?.pending === pending) scope.pages.delete(path);
+    };
+    window.setTimeout(forget, 12000);
+    void pending.then(({ response, text }) => {
+      if (response.status !== 200) {
+        forget();
+        return;
+      }
+      try {
+        const page = JSON.parse(text);
+        if (!Array.isArray(page.items)) forget();
+      } catch {
+        forget();
+      }
+    }, forget);
+  }
+  const result = await item.pending;
+  scope.signal.throwIfAborted();
+  signal?.throwIfAborted();
+  return result;
+}
+
 let authProvider: AuthProvider | null = null;
 let refreshing: Promise<AccessToken | null> | null = null;
 
@@ -98,9 +188,16 @@ export async function sendRequest(url: string, init: RequestInit) {
  */
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true, idempotencyKey, signal } = options;
-  const url = buildUrl(path, options.query);
+  const url = comparisonPath(path) ?? buildUrl(path, options.query);
 
   const send = (access: AccessToken | null) => {
+    if (
+      method !== 'GET' &&
+      (path.startsWith('/feed') ||
+        path.startsWith('/garment') ||
+        path.startsWith('/outfit-folders'))
+    )
+      clearFirstPages();
     if (options.userId && (typeof access !== 'object' || access?.userId !== options.userId))
       throw new ApiError({ status: 0, code: 'ACCOUNT_CHANGED', message: '계정이 변경되었습니다.' });
     const token = typeof access === 'string' ? access : access?.token;
@@ -108,12 +205,26 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-    return sendRequest(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
+    const fetchPage = (requestSignal?: AbortSignal) =>
+      sendRequest(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: requestSignal,
+      });
+    if (
+      testing &&
+      method === 'GET' &&
+      access &&
+      typeof access !== 'string' &&
+      firstPages?.userId === access.userId &&
+      !firstPages.signal.aborted &&
+      ((path === '/feed' && url === buildUrl(path, { limit: 20 })) ||
+        (path === '/garments' && url === buildUrl(path, { limit: 50 })))
+    ) {
+      return firstPage(firstPages, path, fetchPage, signal);
+    }
+    return fetchPage(signal);
   };
 
   if (!auth) return readResponse<T>(await send(null), options.expectedStatus);

@@ -10,6 +10,7 @@ import LoadingNotice from '@/components/stylemixer/LoadingNotice';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import AestheticsStatus from '@/components/mypage/AestheticsStatus';
 import { useAesthetics } from '@/hooks/useAesthetics';
+import { prepareFirstPages } from '@/apis/client';
 import { MyProfileContext } from '@/hooks/useMyProfile';
 import {
   REGIONS,
@@ -113,8 +114,13 @@ export default function HomePage() {
   const code = selectedStyle?.code;
   const recommendationStyle =
     code && Object.hasOwn(PURSUIT_STYLES, code) ? (code as PursuitStyleId) : undefined;
-  const account = useContext(MyProfileContext)?.account;
+  const profileContext = useContext(MyProfileContext);
+  const account = profileContext?.account;
+  const accountSignal = profileContext?.signal;
   const userId = account?.id;
+  useEffect(() => {
+    if (userId && accountSignal) prepareFirstPages(userId, accountSignal);
+  }, [accountSignal, userId]);
   /* 추천의 "오늘"과 자정 갱신은 서버 프로필 시간대 기준 (PR #109 리뷰) */
   const timeZone = account?.timezone;
   /** 추천에 쓰는 위치 = 날씨를 받은 위치 (Issue #108). 모르면 undefined */
