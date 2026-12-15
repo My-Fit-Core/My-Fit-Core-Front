@@ -170,6 +170,8 @@ type RecommendationSet = {
   status: 'ready' | 'insufficient_wardrobe';
   outfits: { id: string; garment_ids: string[] }[];
   missing_categories?: string[];
+  /** requested_count_not_reached = 요청한 3개보다 적게 만들어짐 */
+  shortfall_reasons?: string[];
   expires_at: string;
   target_date: string;
 };
@@ -390,7 +392,13 @@ export async function getTodayRecommendations(options: {
       };
     }),
   );
-  return { codis, expiresAt, dayEndsAt };
+  return {
+    codis,
+    expiresAt,
+    dayEndsAt,
+    missingCategories: set.missing_categories ?? [],
+    fewerThanRequested: set.shortfall_reasons?.includes('requested_count_not_reached') ?? false,
+  };
 }
 
 /**

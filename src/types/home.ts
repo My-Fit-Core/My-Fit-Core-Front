@@ -64,6 +64,8 @@ export type TodayRecommendations = {
   expiresAt: number;
   /** 서버 사용자 시간대의 다음 자정 (밀리초). 데모 예시는 Infinity */
   dayEndsAt: number;
-  /** 추천 0건일 때 서버가 알려 준 부족한 대분류 (missing_categories) */
+  /** 서버가 알려 준 부족한 대분류 (missing_categories). 추천이 적을 때 안내에 쓴다 */
   missingCategories?: string[];
+  /** 요청한 개수(3)보다 적게 만들어졌는지 (shortfall_reasons: requested_count_not_reached) */
+  fewerThanRequested?: boolean;
 };
