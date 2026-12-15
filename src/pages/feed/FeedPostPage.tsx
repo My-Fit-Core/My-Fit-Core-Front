@@ -53,8 +53,10 @@ function projectPost(post: FeedPostResponse): DetailState {
       isPrivate: post.visibility === 'private',
       likeCount: post.like_count,
       liked: post.liked_by_me,
-      items: post.linked_items.map(({ id, category }) => ({
+      items: post.linked_items.map(({ id, category, image }) => ({
         id,
+        /* 작성자가 옷 사진도 공유했으면 사진, 아니면 종류만 (BE #63) */
+        imageUrl: image?.url,
         label: getClothingCategoryLabel(category),
       })),
     },
@@ -266,20 +268,32 @@ function FeedPostDetail({
           <p className="mt-[16px] text-caption-ko text-black">사용된 사용자 아이템:</p>
           <ul className="mt-[7px] grid grid-cols-2 gap-x-[63px] gap-y-[21px]">
             {post.items.map((item) => (
-              <li
-                key={item.id}
-                className="flex h-[118px] items-center justify-center overflow-hidden rounded-codi bg-gray/20"
-              >
-                {item.imageUrl && (
-                  <img src={item.imageUrl} alt="" className="size-full object-cover" />
-                )}
-                {item.label && <span className="text-caption-ko text-black">{item.label}</span>}
-              </li>
+              <LinkedItem key={item.id} imageUrl={item.imageUrl} label={item.label} />
             ))}
           </ul>
         </>
       )}
     </main>
+  );
+}
+
+/** 사용된 아이템 한 칸: 사진이 있으면 사진, 없거나 못 불러오면 회색 칸 + 종류 (BE #63) */
+function LinkedItem({ imageUrl, label }: { imageUrl?: string; label?: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <li className="flex h-[118px] items-center justify-center overflow-hidden rounded-codi bg-gray/20">
+      {imageUrl && !failed ? (
+        /* 옷 누끼 사진이 잘리지 않게 칸 안에 맞춰 넣는다 (사용자 확인, PR #119) */
+        <img
+          src={imageUrl}
+          alt={label ?? ''}
+          onError={() => setFailed(true)}
+          className="size-full object-contain p-[8px]"
+        />
+      ) : (
+        label && <span className="text-caption-ko text-black">{label}</span>
+      )}
+    </li>
   );
 }
 

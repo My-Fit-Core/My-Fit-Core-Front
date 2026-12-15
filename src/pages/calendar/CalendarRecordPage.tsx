@@ -338,7 +338,11 @@ export default function CalendarRecordPage() {
             <Button
               size="short"
               onClick={() =>
-                navigate('/feed/new', { replace: true, state: { photoUrl: saved.imageUrl } })
+                navigate('/feed/new', {
+                  replace: true,
+                  /* 기록의 추구미·날씨도 넘겨 올리기 화면에 미리 선택 (Issue #117) */
+                  state: { photoUrl: saved.imageUrl, style: saved.style, weather: saved.weather },
+                })
               }
             >
               네
