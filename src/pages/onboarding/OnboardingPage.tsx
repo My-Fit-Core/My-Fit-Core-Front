@@ -321,8 +321,8 @@ export default function OnboardingPage() {
                     key={card.id}
                     label={`${PURSUIT_STYLES[style]} 코디 ${i + 1}`}
                     imageUrl={card.imageUrl}
-                    /* 세 줄이 화면에 들어가게 카드 높이를 줄인다 (140~100). 366 = 카드 밖 높이 합 */
-                    className="h-[max(100px,min(140px,calc((100dvh-366px)/3)))]! [&_img]:object-contain"
+                    /* 세 줄이 화면에 들어가게 카드 높이를 줄인다 (140~100). 392 = 카드 밖 높이 합(안내 문구 포함) */
+                    className="h-[max(100px,min(140px,calc((100dvh-392px)/3)))]! [&_img]:object-contain"
                   />
                 ))}
             </div>
@@ -330,6 +330,9 @@ export default function OnboardingPage() {
         ))}
       <BottomAction compact>
         {saveError && <p role="alert">{saveError}</p>}
+        <p className="mb-2 text-center text-body2-ko text-black/60">
+          마이페이지에서 추구미를 변경할 수 있습니다
+        </p>
         <Button disabled={saving} onClick={finish}>
           시작하기
         </Button>
