@@ -55,7 +55,7 @@ function BottomAction({ children, sticky = false }: { children: ReactNode; stick
     <div
       className={
         sticky
-          ? 'sticky bottom-0 -mx-5 mt-auto bg-white px-5 pt-4 pb-[90px]'
+          ? 'sticky bottom-0 -mx-5 mt-auto bg-white px-5 pt-4 pb-[max(32px,env(safe-area-inset-bottom))]'
           : 'mt-auto pt-4 pb-[90px]'
       }
     >
