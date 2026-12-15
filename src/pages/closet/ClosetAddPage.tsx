@@ -13,6 +13,7 @@ import loadingDot from '@/assets/images/closet/loading-dot.svg';
 import activeLoadingDot from '@/assets/images/closet/loading-dot-active.svg';
 import Button from '@/components/common/Button';
 import ClosetPhotoPicker from '@/components/closet/ClosetPhotoPicker';
+import PhotoCropDialog from '@/components/closet/PhotoCropDialog';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { createMockDetectedItems, type ClosetMockOutcome } from '@/mocks/closetPhotoAnalysis';
 import {
@@ -72,6 +73,7 @@ function RegistrationPhoto() {
   const noticeRequest = useRef<AbortController | null>(null);
   const [photoError, setPhotoError] = useState('');
   const [canPreviewPhoto, setCanPreviewPhoto] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
   const [demoAnalysis, setAnalysis] = useState<AnalysisState>({ status: 'preview' });
   const analysisTimer = useRef<number | null>(null);
   const hasShownMockError = useRef(false);
@@ -306,7 +308,23 @@ function RegistrationPhoto() {
               <p className="mt-[17px] text-caption-ko text-black/60">
                 의류가 겹치지 않게 보이는지 확인해 주세요
               </p>
-              <div className="mt-5 grid h-[clamp(200px,calc(100dvh-360px),344px)] place-items-center overflow-hidden rounded-[20px] bg-[#faf7f3]">
+              <div className="relative mt-5 grid h-[clamp(200px,calc(100dvh-360px),344px)] place-items-center overflow-hidden rounded-[20px] bg-[#faf7f3]">
+                {/* 분석을 시작한 사진은 자르면 결과를 잃으므로 분석 전에만 보인다 */}
+                {canPreviewPhoto &&
+                  photo &&
+                  !photo.task?.job &&
+                  !serverReview &&
+                  !savedAnalysis &&
+                  !confirmPending && (
+                    <button
+                      type="button"
+                      disabled={noticePending}
+                      onClick={() => setCropOpen(true)}
+                      className="absolute right-2 bottom-2 z-10 min-h-11 rounded-full bg-white/90 px-4 text-body2-ko text-black shadow"
+                    >
+                      자르기
+                    </button>
+                  )}
                 <img
                   key={photoUrl}
                   src={photoUrl}
@@ -413,6 +431,18 @@ function RegistrationPhoto() {
           onConfirm={() => void analyzeWithNotice(true)}
           onCancel={() => {
             if (!noticeRequest.current) setNoticeOpen(false);
+          }}
+        />
+      )}
+      {cropOpen && photo && (
+        <PhotoCropDialog
+          file={photo.file}
+          previewUrl={photo.previewUrl}
+          onCancel={() => setCropOpen(false)}
+          onCrop={(file) => {
+            setCropOpen(false);
+            // 새 사진으로 바뀌므로 이전 분석 결과·작업은 버린다 (업로드는 분석할 때 시작)
+            if (file !== photo.file) selectPhoto(file);
           }}
         />
       )}
