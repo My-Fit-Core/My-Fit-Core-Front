@@ -1,3 +1,5 @@
+import type { Ootd } from '@/apis/ootd';
+import type { MediaUploadTask } from '@/apis/upload';
 import type { PursuitStyleId } from '@/constants/pursuitStyles';
 import type { WeatherTagId } from '@/constants/weatherTags';
 
@@ -21,7 +23,16 @@ export type CalendarRecord = {
   style: PursuitStyleId | null;
   /** "추가로 기록하고 싶은 내용이 있나요?" */
   memo: string;
+  /**
+   * 이 기록을 만든 서버 응답 그대로 (데모 모드는 없음). 수정 화면이 폼에 채운 기록의 것을 들고 있다가
+   * 저장할 때 편집 기준(바뀐 값 비교·expected_version)으로 넘긴다 (Issue #99, PR #111 리뷰)
+   */
+  source?: Ootd;
 };
 
 /** 저장할 때 넘기는 값. id가 없으면 새 기록 */
-export type CalendarRecordInput = Omit<CalendarRecord, 'id' | 'createdAt'> & { id?: string };
+export type CalendarRecordInput = Omit<CalendarRecord, 'id' | 'createdAt'> & {
+  id?: string;
+  /** 새로 고른 사진 파일 (서버에 올릴 때. 실패해서 다시 저장할 때는 같은 task를 넘긴다) */
+  photo?: { file: Blob; task: MediaUploadTask };
+};
