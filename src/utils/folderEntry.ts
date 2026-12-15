@@ -40,9 +40,12 @@ export function outfitParts(outfit: SavedOutfit): OutfitParts {
 const garmentCache = new Map<string, { item: ClothingDisplayItem | null; expires: number }>();
 const garmentRequests = new Map<string, Promise<ClothingDisplayItem | null>>();
 
-/** 내 옷 하나 (로그인 상태, 기억 사용). null = 옷장에서 삭제된 옷. 따라입기 찾음 화면도 쓴다 (Issue #120) */
-export function loadMyGarment(id: string, userId: string, signal: AbortSignal) {
-  return loadGarment(id, userId, signal);
+/**
+ * 내 옷 하나 (로그인 상태, 기억 사용). null = 옷장에서 삭제된 옷. 따라입기 찾음 화면도 쓴다 (Issue #120)
+ * 요청을 여러 화면이 함께 쓰므로 화면·시간 제한 신호가 아니라 계정 신호를 넘긴다 (PR #121 리뷰)
+ */
+export function loadMyGarment(id: string, userId: string, accountSignal: AbortSignal) {
+  return loadGarment(id, userId, accountSignal);
 }
 
 function loadGarment(id: string, userId: string, signal: AbortSignal) {

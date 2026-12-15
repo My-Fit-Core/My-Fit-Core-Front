@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 /** 한 칸에 겹쳐 보이는 기록 수. 넘으면 사진 아래 점으로 더 있다는 것을 알린다 (Issue #92) */
 export const DAY_STACK_MAX = 3;
 /** 점은 최대 4개 (폭 18px). 더 많아도 칸(43) 밖으로 나가지 않게 */
@@ -22,9 +24,16 @@ export type DayProps = {
   onClick: () => void;
 };
 
+/** 사진이 없거나 주소가 만료·깨져 못 불러오면 회색 칸 (일 상세와 같게, PR #111 리뷰) */
 function Photo({ src, className }: { src?: string; className: string }) {
-  return src ? (
-    <img src={src} alt="" className={`object-cover ${className}`} />
+  const [brokenSrc, setBrokenSrc] = useState<string>();
+  return src && src !== brokenSrc ? (
+    <img
+      src={src}
+      alt=""
+      onError={() => setBrokenSrc(src)}
+      className={`object-cover ${className}`}
+    />
   ) : (
     <span aria-hidden="true" className={`bg-gray/20 ${className}`} />
   );

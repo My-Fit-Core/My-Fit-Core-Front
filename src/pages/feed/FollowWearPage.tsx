@@ -68,7 +68,12 @@ export default function FollowWearPage() {
     requestFollowWear(
       postId,
       userId && accountSignal
-        ? { userId, signal: controller.signal, idempotencyKey: requestKeys.current[postId] }
+        ? {
+            userId,
+            accountSignal,
+            signal: controller.signal,
+            idempotencyKey: requestKeys.current[postId],
+          }
         : undefined,
     )
       .then((data) => {

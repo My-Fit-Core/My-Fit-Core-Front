@@ -7,16 +7,23 @@ import samplePost6 from '@/assets/images/samples/outfit-14.jpg';
 import samplePost7 from '@/assets/images/samples/outfit-15.jpg';
 import samplePost8 from '@/assets/images/samples/outfit-16.jpg';
 import type { Aesthetic } from '@/apis/aesthetics';
-import { ApiError } from '@/apis/client';
+import { ApiError, createIdempotencyKey } from '@/apis/client';
 import {
+  completeFeedMedia,
+  createFeedDraft,
+  createFeedMedia,
+  deleteFeedPost,
   fromServerWeatherTag,
   getFeedPage,
+  publishFeedPost,
   setFeedPostLike,
   toServerWeatherTag,
   unsaveFeedPost,
+  type FeedPostFields,
   type FeedPostResponse,
 } from '@/apis/feedPosts';
 import { createMimicJob, getMimicJob } from '@/apis/mimic';
+import { putSignedUpload, UPLOAD_URL_EXPIRED, type SignedUpload } from '@/apis/upload';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
@@ -34,7 +41,7 @@ import { loadMyGarment } from '@/utils/folderEntry';
  * 소셜 피드
  * - 로그인 설정이 있으면(auth) 실제 서버를 부른다 (Issue #87): 목록·필터·좋아요·저장 취소
  * - 데모 모드(Supabase 값 없음)는 예시 데이터 (메모리 저장소. 새로고침하면 초기화)
- * - 따라입기·게시물 올리기·내 옷장 아이템은 옷장 API 연결 전이라 아직 예시 데이터
+ * - 게시물 올리기도 서버로 (Issue #117). 따라입기는 아직 예시 데이터
  */
 
 const MOCK_DELAY_MS = 300;
@@ -131,7 +138,7 @@ function fromServerPost(post: FeedPostResponse, catalog: Aesthetic[] = []): Feed
     likeCount: post.like_count,
     liked: post.liked_by_me,
     saved: post.saved_by_me,
-    items: post.linked_items.map(({ id }) => ({ id })),
+    items: post.linked_items.map(({ id, image }) => ({ id, imageUrl: image?.url })),
   };
 }
 
@@ -142,8 +149,8 @@ export function feedNeedsCatalog(filter: FeedFilter): boolean {
 
 /**
  * 피드 한 묶음 (GET /feed, cursor로 이어 받기)
- * 서버는 날씨 1개·스타일 1개만 거를 수 있다 (#86 3번). 2개 이상 고른 줄은 보내지 않고 받은 묶음을 화면에서 거른다
- * → 한 묶음에 보이는 게시물이 적거나 0개일 수 있다 (화면이 이어서 더 받는다)
+ * 고른 값은 줄마다 쉼표로 묶어 보낸다 (같은 줄은 하나라도, 두 줄은 둘 다, #86 4번·Issue #125).
+ * 받은 묶음을 화면 규칙으로 한 번 더 거른다 (안전장치)
  */
 export async function getFeedPosts(
   filter: FeedFilter,
@@ -155,16 +162,16 @@ export async function getFeedPosts(
   }
 
   const catalog = options.catalog ?? [];
-  let aestheticId: string | undefined;
-  if (filter.styles.length === 1) {
-    aestheticId = catalog.find(({ code }) => code === filter.styles[0])?.id;
-    /* 서버 목록에 없는 스타일이면 맞는 게시물이 없다 */
-    if (!aestheticId) return { items: [], nextCursor: null };
-  }
+  const aestheticIds = filter.styles.flatMap((style) => {
+    const id = catalog.find(({ code }) => code === style)?.id;
+    return id ? [id] : [];
+  });
+  /* 고른 스타일이 모두 서버 목록에 없으면 맞는 게시물이 없다 */
+  if (filter.styles.length > 0 && aestheticIds.length === 0) return { items: [], nextCursor: null };
   const page = await getFeedPage({
     cursor: options.cursor,
-    weatherTag: filter.weathers.length === 1 ? toServerWeatherTag(filter.weathers[0]) : undefined,
-    aestheticId,
+    weatherTags: filter.weathers.map(toServerWeatherTag),
+    aestheticIds,
     signal: options.signal,
   });
   return {
@@ -245,8 +252,8 @@ function waitFor(ms: number, signal: AbortSignal) {
 }
 
 /**
- * 제한 시간을 요청 전체에 건다. 응답이 멈춘 요청도 중단하고 바로 실패로 끝낸다 (PR #121 리뷰).
- * 다른 화면이 먼저 시작한 옷 조회를 함께 기다릴 때는 그 요청을 중단할 수 없어서, 기다리는 것만 그만둔다
+ * 제한 시간을 요청 전체에 건다. 응답이 멈춘 따라입기 요청도 중단하고 바로 실패로 끝낸다 (PR #121 리뷰).
+ * 옷 조회는 폴더 화면과 요청을 함께 쓰므로 중단하지 않고, 기다리는 것만 그만둔다
  */
 function requestServerFollowWear(
   postId: string,
@@ -263,7 +270,7 @@ async function runServerFollowWear(
   postId: string,
   options: FollowWearOptions,
 ): Promise<FollowWearResult> {
-  const { userId, signal, idempotencyKey } = options;
+  const { userId, accountSignal, signal, idempotencyKey } = options;
   try {
     let job = await createMimicJob(postId, idempotencyKey, signal);
     while (job.status === 'queued' || job.status === 'running') {
@@ -277,7 +284,9 @@ async function runServerFollowWear(
     if (job.status === 'no_match' || garmentIds.length === 0) return { status: 'not-found' };
 
     /* 사진·이름은 GET /garments/{id} (폴더 코디 그림과 같은 기억). 그 사이 삭제된 옷은 뺀다 */
-    const garments = await Promise.all(garmentIds.map((id) => loadMyGarment(id, userId, signal)));
+    const garments = await Promise.all(
+      garmentIds.map((id) => loadMyGarment(id, userId, accountSignal)),
+    );
     const items = garments.flatMap((item) =>
       item ? [{ id: item.id, imageUrl: item.imageUrl ?? undefined, name: item.name }] : [],
     );
@@ -294,7 +303,14 @@ async function runServerFollowWear(
   }
 }
 
-type FollowWearOptions = { userId: string; signal: AbortSignal; idempotencyKey: string };
+type FollowWearOptions = {
+  userId: string;
+  /** 계정이 바뀌면 중단 (다른 화면과 함께 쓰는 옷 조회용) */
+  accountSignal: AbortSignal;
+  /** 화면을 나가거나 계정이 바뀌면 중단 (따라입기 요청용) */
+  signal: AbortSignal;
+  idempotencyKey: string;
+};
 
 /**
  * 내 옷장으로 따라입기
@@ -325,7 +341,170 @@ export function getMyClosetItems(): Promise<FeedItem[]> {
   return delay(myClosetItems());
 }
 
-/** 게시물 올리기 (예정 API: POST /feed/posts) */
+/** 게시물 올리기를 서버로 하는지 (로그인 상태). 데모 모드는 아래 Mock */
+export const feedUploadFromServer = Boolean(auth);
+
+/**
+ * 게시물 하나를 올리는 작업 (Issue #117). 실패해서 다시 누를 때 같은 작업을 넘기면
+ * 같은 중복 방지 키를 쓰고, 이미 끝난 단계(초안·사진 주소·사진 보내기·확인)는 건너뛴다.
+ * 사진을 새로 고르면 새 작업을 만든다
+ */
+export type FeedUploadTask = {
+  readonly keys: { draft: string; media: string; complete: string };
+  /** 처음 초안을 만들 때 보낸 내용. 같은 키로 다시 보낼 때 같은 내용이어야 해서 기억한다 */
+  draftFields?: FeedPostFields;
+  postId?: string;
+  mediaId?: string;
+  upload?: SignedUpload;
+  fileSent: boolean;
+  /** 파일을 보냈는데 결과를 모름 → 다시 시도할 때 확인부터 (uploadMedia와 같은 방식) */
+  sendUncertain: boolean;
+  verified: boolean;
+  /** 공개 요청을 보냈음. 응답을 못 받았으면 서버에서는 공개됐을 수 있다 (PR #119 리뷰) */
+  publishSent: boolean;
+  published: boolean;
+};
+
+export function createFeedUploadTask(): FeedUploadTask {
+  return {
+    keys: {
+      draft: createIdempotencyKey(),
+      media: createIdempotencyKey(),
+      complete: createIdempotencyKey(),
+    },
+    fileSent: false,
+    sendUncertain: false,
+    verified: false,
+    publishSent: false,
+    published: false,
+  };
+}
+
+/** 서버가 확실히 거절한 요청 (4xx 중 일시 오류·처리 중이 아닌 것) → 같은 키로 다시 보내도 소용없다 */
+const isRejected = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408 &&
+  error.status !== 429 &&
+  error.code !== 'REQUEST_IN_PROGRESS';
+
+/** 서버가 "파일이 아직 없음"이라고 답한 것 */
+const isUploadNotFound = (error: unknown) =>
+  error instanceof ApiError && error.code === 'UPLOAD_NOT_FOUND';
+
+/** 저장소에 반영됐는지 알 수 없는 실패 (연결 끊김·일시 오류) */
+const isSendUncertain = (error: unknown) =>
+  !(error instanceof ApiError) ||
+  error.code === 'NETWORK_ERROR' ||
+  (error.code === 'UPLOAD_FAILED' && error.retryable);
+
+/**
+ * 로그인 상태 게시물 올리기: 초안 → 사진 주소 → 사진 보내기 → 확인 → 지금 입력한 내용으로 공개
+ * 공개할 때 내용을 다시 보내므로, 실패 뒤 내용을 바꿔 다시 눌러도 바뀐 내용으로 올라간다
+ */
+export async function uploadFeedPost(
+  fields: FeedPostFields,
+  photo: Blob,
+  task: FeedUploadTask,
+  options: { shareItemImages: boolean; signal?: AbortSignal },
+): Promise<string> {
+  const { shareItemImages, signal } = options;
+  if (!task.postId) {
+    task.draftFields ??= fields;
+    try {
+      const draft = await createFeedDraft(task.draftFields, task.keys.draft, signal);
+      task.postId = draft.id;
+    } catch (error) {
+      /*
+       * 서버가 확실히 거절했으면(예: 삭제된 옷) 다음 시도는 새 키와 그때의 입력으로.
+       * 응답을 못 받은 경우만 같은 키·같은 본문이 필요하다 (PR #119 리뷰)
+       */
+      if (isRejected(error)) {
+        task.draftFields = undefined;
+        task.keys.draft = createIdempotencyKey();
+      }
+      throw error;
+    }
+  }
+  const postId = task.postId;
+  const photoInfo = { content_type: photo.type, file_size: photo.size };
+
+  async function issueUpload() {
+    const { media_id: mediaId, upload } = await createFeedMedia(
+      postId,
+      photoInfo,
+      task.keys.media,
+      signal,
+    );
+    task.mediaId = mediaId;
+    task.upload = upload;
+    return upload;
+  }
+
+  if (!task.verified) {
+    const upload = task.upload ?? (await issueUpload());
+    const mediaId = task.mediaId;
+    if (!mediaId) throw new Error('사진 업로드 ID를 확인할 수 없어요');
+
+    /* 지난번에 보냈는지 모르면 확인부터. 파일이 없다는 답일 때만 다시 보낸다 */
+    if (!task.fileSent && task.sendUncertain) {
+      try {
+        await completeFeedMedia(postId, mediaId, task.keys.complete, signal);
+        task.fileSent = true;
+        task.verified = true;
+      } catch (error) {
+        if (!isUploadNotFound(error)) throw error;
+      }
+      task.sendUncertain = false;
+    }
+
+    if (!task.fileSent) {
+      try {
+        try {
+          await putSignedUpload(upload, photo, signal);
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.code !== UPLOAD_URL_EXPIRED) throw error;
+          await putSignedUpload(await issueUpload(), photo, signal);
+        }
+      } catch (error) {
+        if (isSendUncertain(error)) task.sendUncertain = true;
+        throw error;
+      }
+      task.fileSent = true;
+    }
+
+    if (!task.verified) {
+      await completeFeedMedia(postId, mediaId, task.keys.complete, signal);
+      task.verified = true;
+    }
+  }
+
+  /* 확실히 거절된 공개 요청은 "보낸 적 없음"으로 되돌린다. 앞선 요청의 결과를 모르면 그대로 둔다 */
+  const sentBefore = task.publishSent;
+  task.publishSent = true;
+  try {
+    await publishFeedPost(postId, fields, shareItemImages, signal);
+  } catch (error) {
+    if (isRejected(error)) task.publishSent = sentBefore;
+    throw error;
+  }
+  task.published = true;
+  return postId;
+}
+
+/**
+ * 공개하지 않고 그만둔 초안 지우기 (실패해도 조용히 넘어간다: 비공개라 남에게 보이지 않는다)
+ * 공개 요청을 보냈는데 결과를 모르면 지우지 않고 남겨 둔다. 요청을 멈춰도 서버는 계속 처리할 수 있어서,
+ * 비공개인 것을 확인하고 지워도 그 사이 공개된 게시물이 지워질 수 있다 (PR #119 리뷰)
+ */
+export function discardFeedDraft(task: FeedUploadTask) {
+  const { postId } = task;
+  if (!feedUploadFromServer || !postId || task.published || task.publishSent) return;
+  deleteFeedPost(postId).catch(() => {});
+}
+
+/** 게시물 올리기 (데모 모드 Mock) */
 export function createFeedPost(input: NewFeedPost): Promise<FeedPost> {
   const post: FeedPost = {
     id: `p${posts.length + 1}-${Date.now()}`,
