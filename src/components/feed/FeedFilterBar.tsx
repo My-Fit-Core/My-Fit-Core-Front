@@ -52,7 +52,8 @@ function FilterRow({
       <div
         role="group"
         aria-label={label}
-        className="-ml-[2px] flex min-w-0 -space-x-[9px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        /* 오른쪽 끝을 흐리게 해서 옆으로 더 있다는 걸 보인다. 끝 여백(pr)은 마지막 칩이 흐려지지 않게 */
+        className="-ml-[2px] flex min-w-0 flex-1 -space-x-[9px] overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </div>
