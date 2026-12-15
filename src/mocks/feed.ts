@@ -197,6 +197,17 @@ export async function setPostLiked<T extends LikeState>(post: T, liked: boolean)
 }
 
 /**
+ * 게시물 ID만으로 저장 끄기 (스타일믹서 폴더의 "저장 취소", Issue #128)
+ * 피드에서 📌를 끄는 것과 같은 요청. 폴더에서 빼는 일은 removePostFromFolders가 한다
+ */
+export async function unsavePost(postId: string): Promise<void> {
+  if (auth) return unsaveFeedPost(postId);
+  const stored = posts.find((p) => p.id === postId);
+  if (stored) stored.saved = false;
+  await delay(undefined);
+}
+
+/**
  * 저장 켜기/끄기
  * - 켜기: 서버는 폴더에 넣을 때(addPostToFolder) 함께 저장한다 → 여기서는 표시만 바꾼다
  * - 끄기: DELETE /feed/{postId}/save (모든 폴더에서 빠짐)

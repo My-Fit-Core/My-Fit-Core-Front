@@ -103,7 +103,7 @@ export default function FolderPicker({ onPick, onClose, blockedMessage }: Folder
             <NoticeBox>{blockedMessage}</NoticeBox>
           </>
         ) : creating ? (
-          <FolderCreateForm onCreated={onPick} />
+          <FolderCreateForm onSaved={onPick} />
         ) : (
           <>
             <h2 className="mt-[30px] text-body1-ko text-black">어느 폴더에 저장할까요?</h2>
