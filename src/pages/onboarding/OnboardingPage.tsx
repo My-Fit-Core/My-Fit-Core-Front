@@ -321,7 +321,8 @@ export default function OnboardingPage() {
                     key={card.id}
                     label={`${PURSUIT_STYLES[style]} 코디 ${i + 1}`}
                     imageUrl={card.imageUrl}
-                    className="[&_img]:object-contain"
+                    /* 세 줄이 화면에 들어가게 카드 높이를 줄인다 (140~100). 366 = 카드 밖 높이 합 */
+                    className="h-[max(100px,min(140px,calc((100dvh-366px)/3)))]! [&_img]:object-contain"
                   />
                 ))}
             </div>
