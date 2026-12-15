@@ -14,6 +14,7 @@ import { prepareFirstPages } from '@/apis/client';
 import { MyProfileContext } from '@/hooks/useMyProfile';
 import {
   REGIONS,
+  getClosetGaps,
   getTodayRecommendations,
   getTodayWeather,
   recommendationsFromServer,
@@ -121,6 +122,15 @@ export default function HomePage() {
   useEffect(() => {
     if (userId && accountSignal) prepareFirstPages(userId, accountSignal);
   }, [accountSignal, userId]);
+  /* 옷장 빈틈 (AI 빈틈 분석): 홈에 올 때마다 다시 받는다. 옷을 등록하고 돌아오면 바뀐다 */
+  const [gaps, setGaps] = useState<string[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void getClosetGaps(userId, controller.signal).then((list) => {
+      if (!controller.signal.aborted) setGaps(list);
+    });
+    return () => controller.abort();
+  }, [userId]);
   /* 추천의 "오늘"과 자정 갱신은 서버 프로필 시간대 기준 (PR #109 리뷰) */
   const timeZone = account?.timezone;
   /** 추천에 쓰는 위치 = 날씨를 받은 위치 (Issue #108). 모르면 undefined */
@@ -485,6 +495,22 @@ export default function HomePage() {
           onStyleMore={setStyleMoreCodi}
         />
       </div>
+
+      {/* 옷장 빈틈: 무엇이 없어서 추천이 막히는지 (최대 2줄). 누르면 옷 등록. 아래 여백 = 하단 바(바닥에서 95)가 공통 여백(90)보다 높아 가리지 않게 */}
+      {gaps.length > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate('/closet/add')}
+          className="mt-[12px] mb-[16px] w-full rounded-codi bg-gray/10 px-[16px] py-[12px] text-left"
+        >
+          <span className="block text-caption-ko text-black/60">옷장 빈틈 · 눌러서 옷 등록</span>
+          {gaps.slice(0, 2).map((message) => (
+            <span key={message} className="mt-[4px] block text-caption-ko text-black">
+              {message}
+            </span>
+          ))}
+        </button>
+      )}
 
       {wearing ? (
         <LoadingNotice message="오늘 기록에 저장하고 있어요" />
