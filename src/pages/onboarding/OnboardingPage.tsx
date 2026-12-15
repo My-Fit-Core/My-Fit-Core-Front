@@ -65,13 +65,22 @@ function StepTitle({
 }
 
 /** 화면 아래 버튼 자리 (Figma: 화면 아래에서 90 위) */
-function BottomAction({ children, sticky = false }: { children: ReactNode; sticky?: boolean }) {
+function BottomAction({
+  children,
+  sticky = false,
+  compact = false,
+}: {
+  children: ReactNode;
+  sticky?: boolean;
+  /** 아래 여백 90 대신 max(32, 안전 영역) */
+  compact?: boolean;
+}) {
   return (
     <div
       className={
         sticky
           ? 'sticky bottom-0 -mx-5 mt-auto bg-white px-5 pt-4 pb-[max(32px,env(safe-area-inset-bottom))]'
-          : 'mt-auto pt-4 pb-[90px]'
+          : `mt-auto pt-4 ${compact ? 'pb-[max(32px,env(safe-area-inset-bottom))]' : 'pb-[90px]'}`
       }
     >
       {children}
@@ -293,7 +302,7 @@ export default function OnboardingPage() {
 
   return (
     <main className="flex min-h-dvh flex-col bg-white px-5">
-      <h1 className="mt-[65px] text-center text-heading2-ko text-black">
+      <h1 className="mt-[32px] text-center text-heading2-ko text-black">
         당신의 추구미는
         <br />
         {result ? PURSUIT_STYLES[result.primaryStyle] : ''} 입니다!!
@@ -318,7 +327,7 @@ export default function OnboardingPage() {
             </div>
           </section>
         ))}
-      <BottomAction>
+      <BottomAction compact>
         {saveError && <p role="alert">{saveError}</p>}
         <Button disabled={saving} onClick={finish}>
           시작하기
