@@ -18,8 +18,10 @@ export default function ClosetRegistrationLayout() {
 function RegistrationSession({ userId }: { userId?: string }) {
   const [garmentReview, setGarmentReview] = useState<GarmentReviewSession | null>(null);
   const { key, pathname, state } = useLocation();
-  const { addKey } = (state as RegistrationEntryState | null) ?? {};
+  const { addKey, nextPhoto: advance } = (state as RegistrationEntryState | null) ?? {};
+  const [advancedKey, setAdvancedKey] = useState<string | null>(null);
   const [photo, setPhoto] = useState<ClosetRegistrationContext['photo']>(null);
+  const [queue, setQueue] = useState<File[]>([]);
   const [analysis, setAnalysis] = useState<ClosetRegistrationContext['analysis']>(null);
   const isCloset = pathname.replace(/\/+$/, '').toLowerCase() === '/closet';
   const [wasCloset, setWasCloset] = useState(isCloset);
@@ -32,18 +34,34 @@ function RegistrationSession({ userId }: { userId?: string }) {
     if (isCloset && !garmentReview?.getSnapshot().confirm) clearPhoto();
   }
 
-  function selectPhoto(file: File) {
-    if (garmentReview?.getSnapshot().confirm) return;
+  function showPhoto(file: File) {
     const task = userId ? createGarmentAnalysis(file, userId) : undefined;
     setPhoto({ file, previewUrl: URL.createObjectURL(file), task });
     setGarmentReview(null);
     setAnalysis(null);
   }
 
+  function selectPhoto(file: File, rest: File[] = []) {
+    if (garmentReview?.getSnapshot().confirm) return;
+    showPhoto(file);
+    if (rest.length) setQueue((current) => [...rest, ...current]);
+  }
+
   function clearPhoto() {
     setPhoto(null);
+    setQueue([]);
     setGarmentReview(null);
     setAnalysis(null);
+  }
+
+  // 검수 화면이 먼저 사진이 바뀐 것을 보면 이전 화면으로 되돌아가므로, 분석 화면으로 옮긴 뒤 바꾼다.
+  if (advance && advancedKey !== key) {
+    setAdvancedKey(key);
+    const [next, ...rest] = queue;
+    if (next) {
+      showPhoto(next);
+      setQueue(rest);
+    } else clearPhoto();
   }
 
   useEffect(() => {
@@ -65,6 +83,7 @@ function RegistrationSession({ userId }: { userId?: string }) {
         photo,
         selectPhoto,
         clearPhoto,
+        remainingPhotos: queue.length,
         analysis,
         setAnalysis,
         serverReview: garmentReview?.result ?? null,

@@ -13,8 +13,12 @@ const PHOTO_SOURCES = [
 
 type PhotoSource = (typeof PHOTO_SOURCES)[number]['source'];
 
+// ponytail: 한 번에 고를 수 있는 사진 수. 한 장씩 차례로 분석하므로 많이 골라도 서버 부담은 같다
+const MAX_PHOTOS = 10;
+
 type ClosetPhotoPickerProps = {
-  onSelect: (file: File) => void;
+  /** 첫 사진과 나머지(불러오기에서 여러 장 고른 경우) */
+  onSelect: (file: File, rest: File[]) => void;
 } & (
   | { inline: true; onClose?: never; onPickerCancel?: never }
   | { inline?: false; onClose: () => void; onPickerCancel?: () => void }
@@ -93,9 +97,9 @@ export default function ClosetPhotoPicker({
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+    const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    if (!file) {
+    if (!files.length) {
       onPickerCancel?.();
       return;
     }
@@ -106,19 +110,26 @@ export default function ClosetPhotoPicker({
       current === selection.current && window.location.href === selectionUrl;
     setError('');
     setIsPreparing(true);
-    let prepared: File;
-    try {
-      prepared = await prepareClosetPhoto(file);
-      checkPhoto(prepared);
-    } catch (cause) {
-      if (isCurrentSelection()) {
-        setError(cause instanceof Error ? cause.message : '사진을 다시 선택해 주세요.');
+    // 쓸 수 없는 사진(용량 초과·형식)은 빼고 나머지로 진행한다. 모두 못 쓰면 첫 오류를 보여 준다
+    const prepared: File[] = [];
+    let firstError = '';
+    for (const file of files.slice(0, MAX_PHOTOS)) {
+      try {
+        const photo = await prepareClosetPhoto(file);
+        checkPhoto(photo);
+        prepared.push(photo);
+      } catch (cause) {
+        firstError ||= cause instanceof Error ? cause.message : '사진을 다시 선택해 주세요.';
       }
-      return;
-    } finally {
-      if (isCurrentSelection()) setIsPreparing(false);
+      if (!isCurrentSelection()) return;
     }
-    if (isCurrentSelection()) onSelect(prepared);
+    setIsPreparing(false);
+    const [first, ...rest] = prepared;
+    if (!first) {
+      setError(firstError);
+      return;
+    }
+    onSelect(first, rest);
   }
 
   const SourcesTitle = inline ? 'h1' : 'h2';
@@ -225,6 +236,7 @@ export default function ClosetPhotoPicker({
             ref={galleryInput}
             type="file"
             accept="image/*"
+            multiple
             aria-label="갤러리 사진"
             hidden
             onChange={handleFileChange}
@@ -244,6 +256,12 @@ export default function ClosetPhotoPicker({
                 주세요.
                 <br />
                 입은 사진은 하의 밑단까지 나오게 찍어 주세요.
+                {source === 'gallery' && (
+                  <>
+                    <br />
+                    불러오기는 {MAX_PHOTOS}장까지 한 번에 고를 수 있어요.
+                  </>
+                )}
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <Button variant="secondary" onClick={handleClose}>

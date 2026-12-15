@@ -119,8 +119,8 @@ export default function ClosetPage() {
     navigate({ pathname, search, hash }, { state: { registerOpen: true } });
   }
 
-  function handlePhotoSelected(file: File) {
-    selectPhoto(file);
+  function handlePhotoSelected(file: File, rest: File[]) {
+    selectPhoto(file, rest);
     // Replace the sheet entry so the registration history remains closet → add → review.
     const mock = searchParams.get('mock');
     const registrationSearch = mock ? new URLSearchParams({ mock }).toString() : '';
