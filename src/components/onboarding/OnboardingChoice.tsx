@@ -21,8 +21,9 @@ export default function OnboardingChoice({
   ...rest
 }: OnboardingChoiceProps) {
   const classes = [
-    'inline-flex items-center justify-center p-[10px] text-center text-subheading1-ko text-black whitespace-pre-line disabled:cursor-not-allowed disabled:opacity-40',
-    selected && 'drop-shadow-choice',
+    'inline-flex w-full items-center justify-center rounded-box border px-[10px] py-6 text-center text-subheading1-ko text-black whitespace-pre-line transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40',
+    /* 누를 수 있게 보이도록 테두리(Figma에는 없음). 선택되면 테두리를 지우고 Figma의 초록 빛만 */
+    selected ? 'border-transparent drop-shadow-choice' : 'border-gray',
     className,
   ]
     .filter(Boolean)
