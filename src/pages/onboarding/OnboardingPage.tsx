@@ -31,9 +31,19 @@ type Step = 'question' | 'primary' | 'secondary' | 'diagnose' | 'result';
 type Path = 'know' | 'find';
 
 /** 온보딩 상단: ‹ + 제목 (Figma 2순위 500:1825 기준, 제목 heading2-ko 28px) */
-function StepTitle({ title, onBack }: { title: string; onBack: () => void }) {
+function StepTitle({
+  title,
+  onBack,
+  sticky = false,
+}: {
+  title: string;
+  onBack: () => void;
+  sticky?: boolean;
+}) {
   return (
-    <div className="flex h-[var(--app-header-height,100px)] items-end">
+    <div
+      className={`flex h-[var(--app-header-height,100px)] items-end ${sticky ? 'sticky top-0 z-10 -mx-5 bg-white px-5' : ''}`}
+    >
       <div className="flex h-[52px] w-full min-w-0 items-center">
         <button
           type="button"
@@ -239,7 +249,7 @@ export default function OnboardingPage() {
     const canSubmit = picks.length >= DIAGNOSIS_MIN && picks.length <= DIAGNOSIS_MAX;
     return (
       <main className="flex min-h-dvh flex-col bg-white px-5">
-        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} />
+        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} sticky />
         <div className="mt-[20px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
           {diagnosisCards.map((card, index) => {
             const selected = picks.includes(card.id);
