@@ -20,7 +20,7 @@ function NavItemLink({ to, label, icon }: NavItem) {
     <NavLink
       to={to}
       aria-label={label}
-      className="relative flex h-[29px] w-[31px] items-center justify-center"
+      className="relative flex h-[29px] w-[31px] items-center justify-center before:absolute before:-inset-[8px] before:content-['']"
     >
       {({ isActive }) => (
         <>
