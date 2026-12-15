@@ -225,12 +225,13 @@ export class FollowWearError extends Error {
   }
 }
 
-/* 처리 중(queued·running)이면 1초마다 다시 확인, 20초가 넘으면 실패로 */
+/* 처리 중(queued·running)이면 1초마다 다시 확인. 요청부터 옷 사진 받기까지 모두 20초가 넘으면 실패로 */
 const MIMIC_POLL_MS = 1000;
-const MIMIC_POLL_LIMIT_MS = 20_000;
+const MIMIC_LIMIT_MS = 20_000;
 
 function waitFor(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
     const timer = setTimeout(resolve, ms);
     signal.addEventListener(
       'abort',
@@ -243,16 +244,29 @@ function waitFor(ms: number, signal: AbortSignal) {
   });
 }
 
-async function requestServerFollowWear(
+/**
+ * 제한 시간을 요청 전체에 건다. 응답이 멈춘 요청도 중단하고 바로 실패로 끝낸다 (PR #121 리뷰).
+ * 다른 화면이 먼저 시작한 옷 조회를 함께 기다릴 때는 그 요청을 중단할 수 없어서, 기다리는 것만 그만둔다
+ */
+function requestServerFollowWear(
+  postId: string,
+  options: FollowWearOptions,
+): Promise<FollowWearResult> {
+  const signal = AbortSignal.any([options.signal, AbortSignal.timeout(MIMIC_LIMIT_MS)]);
+  const stopped = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  return Promise.race([runServerFollowWear(postId, { ...options, signal }), stopped]);
+}
+
+async function runServerFollowWear(
   postId: string,
   options: FollowWearOptions,
 ): Promise<FollowWearResult> {
   const { userId, signal, idempotencyKey } = options;
   try {
     let job = await createMimicJob(postId, idempotencyKey, signal);
-    const started = Date.now();
     while (job.status === 'queued' || job.status === 'running') {
-      if (Date.now() - started > MIMIC_POLL_LIMIT_MS) throw new FollowWearError('failed');
       await waitFor(MIMIC_POLL_MS, signal);
       job = await getMimicJob(job.id, signal);
     }
