@@ -9,9 +9,11 @@ import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
 import { createIdempotencyKey } from '@/apis/client';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import { deleteRecord, getDayRecords, recordErrorMessage } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { addDays, parseDateKey, toDateKey } from '@/utils/calendarDate';
+import { renewRecordPhotos } from '@/utils/recordPhotos';
 
 /**
  * 일 상세 글: 첫 줄 "날씨 · 추구미", 다음 줄 메모 (Issue #97, 사용자 결정)
@@ -37,16 +39,19 @@ function DayRecords({
   records,
   initialId,
   onDeleted,
+  onPhotoError,
 }: {
   date: string;
   records: CalendarRecord[];
   initialId: string | null;
   /** 지운 기록 ID. 목록에서 빼고 남은 기록을 보여 준다 */
   onDeleted: (id: string) => void;
+  /** 사진을 못 불러온 기록 (주소가 만료됐으면 다시 받는다, Issue #110) */
+  onPhotoError: (record: CalendarRecord) => void;
 }) {
   const navigate = useNavigate();
-  /* 사진 주소가 만료·깨져 못 불러온 기록 (회색 칸으로, Issue #99) */
-  const [brokenIds, setBrokenIds] = useState<string[]>([]);
+  /* 만료·깨져 못 불러온 사진 주소 (회색 칸으로, Issue #99). 새 주소를 받으면 다시 보여 준다 (Issue #110) */
+  const [brokenUrls, setBrokenUrls] = useState<string[]>([]);
   /* 삭제 확인창: 지울 기록 ID와 중복 방지 키 (실패해서 다시 누르면 같은 키) */
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; key: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -105,11 +110,15 @@ function DayRecords({
       >
         {records.map((item, index) => (
           <div key={item.id} className="h-full w-full shrink-0 snap-center bg-gray/20">
-            {item.imageUrl && !brokenIds.includes(item.id) && (
+            {item.imageUrl && !brokenUrls.includes(item.imageUrl) && (
               <img
                 src={item.imageUrl}
                 alt={multiple ? `이날의 착장 ${index + 1}` : '이날의 착장'}
-                onError={() => setBrokenIds((ids) => [...ids, item.id])}
+                onError={() => {
+                  const url = item.imageUrl;
+                  if (url) setBrokenUrls((urls) => [...urls, url]);
+                  onPhotoError(item);
+                }}
                 className="h-full w-full object-cover"
               />
             )}
@@ -254,6 +263,18 @@ export default function CalendarDayPage() {
     };
   }, [current, date, records, failedDate]);
 
+  /* 사진 주소가 만료돼 깨졌으면 그날의 사진 주소만 새로 받는다 (Issue #110) */
+  const refreshPhotos = usePhotoRefresh();
+  function handlePhotoError(record: CalendarRecord) {
+    refreshPhotos(date, record.source?.photo?.expires_at, async (signal) => {
+      const fresh = await getDayRecords(date);
+      if (signal.aborted) return;
+      setRecords((prev) =>
+        prev[date] ? { ...prev, [date]: renewRecordPhotos(prev[date], fresh) } : prev,
+      );
+    });
+  }
+
   /* 지운 기록을 빼고, 남은 기록이 있으면 같은 자리(없으면 마지막) 기록을 보여 준다 */
   function handleDeleted(id: string) {
     const list = records[date] ?? [];
@@ -317,6 +338,7 @@ export default function CalendarDayPage() {
           records={dayRecords}
           initialId={initialId}
           onDeleted={handleDeleted}
+          onPhotoError={handlePhotoError}
         />
       )}
 

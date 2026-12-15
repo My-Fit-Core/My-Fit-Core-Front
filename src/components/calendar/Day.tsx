@@ -22,16 +22,29 @@ export type DayProps = {
   /** 화면 읽기용 이름 (예: '10월 13일, 기록 2건') */
   label: string;
   onClick: () => void;
+  /** 사진을 못 불러왔을 때 (주소가 만료됐으면 화면이 다시 받는다, Issue #110) */
+  onPhotoError?: (src: string) => void;
 };
 
 /** 사진이 없거나 주소가 만료·깨져 못 불러오면 회색 칸 (일 상세와 같게, PR #111 리뷰) */
-function Photo({ src, className }: { src?: string; className: string }) {
+function Photo({
+  src,
+  className,
+  onError,
+}: {
+  src?: string;
+  className: string;
+  onError?: (src: string) => void;
+}) {
   const [brokenSrc, setBrokenSrc] = useState<string>();
   return src && src !== brokenSrc ? (
     <img
       src={src}
       alt=""
-      onError={() => setBrokenSrc(src)}
+      onError={() => {
+        setBrokenSrc(src);
+        onError?.(src);
+      }}
       className={`object-cover ${className}`}
     />
   ) : (
@@ -49,7 +62,14 @@ function Photo({ src, className }: { src?: string; className: string }) {
  *   4건 이상이면 사진 아래 점(3건씩 묶음 수, 최대 4개, 보이는 최근 묶음만 채움)으로 더 있다는 것을 알린다
  *   겹친 사진 사이는 흰 테두리 1px로 나누고, 사진 없는 기록도 불투명한 회색 칸으로 겹친다
  */
-export default function Day({ day, photos = [], isToday = false, label, onClick }: DayProps) {
+export default function Day({
+  day,
+  photos = [],
+  isToday = false,
+  label,
+  onClick,
+  onPhotoError,
+}: DayProps) {
   /* 기록한 순서대로 오므로 뒤에서 3건 = 가장 최근 3건. 앞쪽(오래된 것)부터 그려서 최근 것이 위에 온다 */
   const stack = photos.slice(-DAY_STACK_MAX);
   const groupCount = Math.min(Math.ceil(photos.length / DAY_STACK_MAX), MAX_DOTS);
@@ -76,7 +96,7 @@ export default function Day({ day, photos = [], isToday = false, label, onClick 
       {stack.length > 0 && (
         <span className="relative self-start">
           {stack.length === 1 ? (
-            <Photo src={stack[0]} className="block h-[33px] w-[27px]" />
+            <Photo src={stack[0]} className="block h-[33px] w-[27px]" onError={onPhotoError} />
           ) : (
             <span className="relative block h-[33px] w-[27px]">
               {stack.map((src, i) => (
@@ -85,7 +105,7 @@ export default function Day({ day, photos = [], isToday = false, label, onClick 
                   className="absolute bg-white outline-1 outline-white"
                   style={{ left: i * STEP, top: i * STEP, ...card }}
                 >
-                  <Photo src={src} className="block size-full" />
+                  <Photo src={src} className="block size-full" onError={onPhotoError} />
                 </span>
               ))}
             </span>

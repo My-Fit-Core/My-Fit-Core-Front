@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Day from '@/components/calendar/Day';
 import Icon from '@/components/common/Icon';
+import { usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import { getMonthRecords } from '@/mocks/calendar';
 import type { CalendarRecord } from '@/types/calendar';
 import { getMonthCells, toDateKey } from '@/utils/calendarDate';
+import { renewRecordPhotos } from '@/utils/recordPhotos';
 
 /* Figma와 다른 점: 일요일 시작 (Figma는 월요일 시작) */
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -48,6 +50,7 @@ export default function CalendarPage() {
   /* 불러오지 못한 달 (Issue #99). 다시 시도하면 지운다 */
   const [failedMonth, setFailedMonth] = useState<string | null>(null);
   const failed = failedMonth === monthKey;
+  const refreshPhotos = usePhotoRefresh();
 
   useEffect(() => {
     if (recordsByMonth[monthKey] || failedMonth === monthKey) return;
@@ -63,6 +66,20 @@ export default function CalendarPage() {
       active = false;
     };
   }, [month, monthKey, recordsByMonth, failedMonth]);
+
+  /* 사진 주소가 만료돼 깨졌으면 그 달의 사진 주소만 새로 받는다 (Issue #110) */
+  function handlePhotoError(src: string) {
+    const broken = recordsByMonth[monthKey]?.find(({ imageUrl }) => imageUrl === src);
+    refreshPhotos(monthKey, broken?.source?.photo?.expires_at, async (signal) => {
+      const fresh = await getMonthRecords(month.year, month.index);
+      if (signal.aborted) return;
+      setRecordsByMonth((current) =>
+        current[monthKey]
+          ? { ...current, [monthKey]: renewRecordPhotos(current[monthKey], fresh) }
+          : current,
+      );
+    });
+  }
 
   function moveMonth(offset: number) {
     setMonth((current) => {
@@ -119,6 +136,7 @@ export default function CalendarPage() {
                 dayRecords.length ? `, 기록 ${dayRecords.length}건` : ''
               }`}
               onClick={() => navigate(`/calendar/${dateKey}`)}
+              onPhotoError={handlePhotoError}
             />
           );
         })}

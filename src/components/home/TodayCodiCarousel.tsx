@@ -34,6 +34,8 @@ export default function TodayCodiCarousel({
 }: TodayCodiCarouselProps) {
   const [index, setIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  /* 옷마다 못 불러온 사진 주소 (깨진 그림 대신 회색 칸, Issue #110) */
+  const [brokenUrls, setBrokenUrls] = useState<Record<string, string>>({});
   /* 메뉴를 여는 큰 카드 영역과 메뉴. 이 둘 바깥(오른쪽 아이템 칸 포함)을 누르면 메뉴를 닫는다 */
   const cardAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -167,8 +169,15 @@ export default function TodayCodiCarousel({
           const item = current?.items[i];
           return (
             <li key={item?.id ?? i} className="size-[72px] overflow-hidden rounded-codi bg-gray/10">
-              {item?.imageUrl && (
-                <img src={item.imageUrl} alt="" className="h-full w-full object-cover" />
+              {item?.imageUrl && item.imageUrl !== brokenUrls[item.id] && (
+                <img
+                  src={item.imageUrl}
+                  alt=""
+                  onError={() =>
+                    setBrokenUrls((urls) => ({ ...urls, [item.id]: item.imageUrl ?? '' }))
+                  }
+                  className="h-full w-full object-cover"
+                />
               )}
             </li>
           );

@@ -11,6 +11,8 @@ export type FeedItem = {
 export type FeedPost = {
   id: string;
   imageUrl?: string;
+  /** 서버 사진 주소의 만료 시각 (데모 예시는 없음, Issue #110) */
+  imageExpiresAt?: string;
   /** 사진 세로 ÷ 가로 (벽돌 배치 높이 계산용) */
   imageRatio: number;
   authorName: string;

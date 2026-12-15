@@ -128,6 +128,7 @@ function fromServerPost(post: FeedPostResponse, catalog: Aesthetic[] = []): Feed
   return {
     id: post.id,
     imageUrl: post.media[0]?.url,
+    imageExpiresAt: post.media[0]?.expires_at,
     imageRatio: DEFAULT_IMAGE_RATIO,
     authorName: post.author.display_name ?? '작성자',
     createdAt: post.created_at,
