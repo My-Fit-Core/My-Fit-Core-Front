@@ -39,7 +39,7 @@ export type RegionCode =
 export type WeatherLocation = { lat: number; lon: number } | { region: RegionCode };
 
 /** 내 옷장에 등록된 아이템 중 코디에 쓰인 것 */
-export type CodiItem = { id: string; imageUrl?: string };
+export type CodiItem = { id: string; imageUrl?: string; /** 이미지 대체 텍스트 */ name?: string };
 
 export type CodiRecommendation = {
   /** 코디 하나의 id (서버: outfits[].id) */
@@ -64,4 +64,6 @@ export type TodayRecommendations = {
   expiresAt: number;
   /** 서버 사용자 시간대의 다음 자정 (밀리초). 데모 예시는 Infinity */
   dayEndsAt: number;
+  /** 추천 0건일 때 서버가 알려 준 부족한 대분류 (missing_categories) */
+  missingCategories?: string[];
 };

@@ -169,6 +169,7 @@ type RecommendationSet = {
   id: string;
   status: 'ready' | 'insufficient_wardrobe';
   outfits: { id: string; garment_ids: string[] }[];
+  missing_categories?: string[];
   expires_at: string;
   target_date: string;
 };
@@ -364,7 +365,9 @@ export async function getTodayRecommendations(options: {
   const parsedExpiry = Date.parse(set.expires_at);
   const expiresAt = Number.isFinite(parsedExpiry) ? parsedExpiry : Infinity;
   const dayEndsAt = nextZonedMidnight(timeZone);
-  if (set.status !== 'ready') return { codis: [], expiresAt, dayEndsAt };
+  if (set.status !== 'ready') {
+    return { codis: [], expiresAt, dayEndsAt, missingCategories: set.missing_categories ?? [] };
+  }
 
   const { id: setId, target_date: targetDate } = set;
   const codis = await Promise.all(
@@ -377,7 +380,11 @@ export async function getTodayRecommendations(options: {
         id: outfit.id,
         setId,
         targetDate,
-        items: garments.map((item) => ({ id: item.id, imageUrl: item.imageUrl ?? undefined })),
+        items: garments.map((item) => ({
+          id: item.id,
+          imageUrl: item.imageUrl ?? undefined,
+          name: item.name,
+        })),
         garments,
         missingCount: found.length - garments.length,
       };
@@ -418,7 +425,7 @@ function getMockRecommendations(style: PursuitStyleId | undefined): Promise<Codi
       imageUrl: SAMPLE_CODI_IMAGES[(offset + i) % SAMPLE_CODI_IMAGES.length],
       items: Array.from({ length: Math.min(3, closet.length) }, (_, j) => {
         const item = closet[(offset + i + j) % closet.length];
-        return { id: item.id, imageUrl: item.imageUrl ?? undefined };
+        return { id: item.id, imageUrl: item.imageUrl ?? undefined, name: item.name };
       }),
     })),
   );
