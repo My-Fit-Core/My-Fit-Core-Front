@@ -1,3 +1,4 @@
+import { checkHome, home, testing, measurePhoto } from '@/comparison';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { readAiNoticeStatus } from '@/apis/profile';
@@ -62,6 +63,9 @@ function RegistrationPhoto() {
   const confirmPending = Boolean(garmentReview?.getSnapshot().confirm);
   const isChoosing = entryState?.chooseAnotherPhoto === true && !confirmPending;
   const photoUrl = photo?.previewUrl;
+  useEffect(() => {
+    if (home && photoUrl) void checkHome(true);
+  }, [photoUrl]);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticeError, setNoticeError] = useState('');
   const [noticePending, setNoticePending] = useState(false);
@@ -157,6 +161,15 @@ function RegistrationPhoto() {
       }
       signal.throwIfAborted();
       setNoticeOpen(false);
+      if (!photo) return;
+      if (home && !photo.task?.job && !(await checkHome())) {
+        setPhotoError(
+          'Home 4060을 사용할 수 없어요. 연결 상태와 시험 계정 권한을 확인해 주세요. 사진은 전송하지 않았어요.',
+        );
+        return;
+      }
+      signal.throwIfAborted();
+      if (testing && !photo.task?.job) measurePhoto(photo.file, live.signal);
       void server.run(openServerReview, retry, () => setNoticeOpen(true));
     } catch {
       if (signal.aborted) return;
@@ -363,6 +376,11 @@ function RegistrationPhoto() {
             </p>
           )}
           <div className="mt-auto grid gap-[13px] pt-8">
+            {home && status === 'preview' && (
+              <p className="text-caption-ko text-black/70">
+                이 사진은 팀의 Home 4060 PC에서 분석해요. 시험용 사진만 선택해 주세요.
+              </p>
+            )}
             {showAction && (
               <Button
                 state="selected"

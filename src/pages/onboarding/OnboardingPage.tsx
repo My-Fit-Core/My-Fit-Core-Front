@@ -33,7 +33,7 @@ type Path = 'know' | 'find';
 /** 온보딩 상단: ‹ + 제목 (Figma 2순위 500:1825 기준, 제목 heading2-ko 28px) */
 function StepTitle({ title, onBack }: { title: string; onBack: () => void }) {
   return (
-    <div className="flex h-[100px] items-end">
+    <div className="flex h-[var(--app-header-height,100px)] items-end">
       <div className="flex h-[52px] w-full min-w-0 items-center">
         <button
           type="button"

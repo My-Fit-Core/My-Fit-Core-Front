@@ -46,7 +46,7 @@ export default function Header() {
   }
 
   return (
-    <header className="flex h-[100px] items-end">
+    <header className="flex h-[var(--app-header-height,100px)] items-end">
       <div className="flex h-[52px] w-full min-w-0 items-center">
         {showBack && (
           <button
