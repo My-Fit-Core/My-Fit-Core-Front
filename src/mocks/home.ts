@@ -402,6 +402,24 @@ export async function getTodayRecommendations(options: {
 }
 
 /**
+ * 옷장 빈틈 (GET /closet/gaps, AI 빈틈 분석). 무엇이 없어서 추천이 막히는지 한국어 문장으로 받는다.
+ * 보조 안내라서 실패하면 빈 배열(안내를 숨긴다). 데모는 예시 한 줄
+ */
+export async function getClosetGaps(userId: string | undefined, signal: AbortSignal) {
+  if (!recommendationsFromServer) return ['하의를 한 벌 더 등록하면 코디가 2개에서 4개로 늘어요'];
+  if (!userId) return [];
+  try {
+    const { gaps } = await apiRequest<{ gaps: { message: string }[] }>('/closet/gaps', {
+      userId,
+      signal,
+    });
+    return gaps.map((gap) => gap.message);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * "오늘입기": 추천 코디를 착장 기록으로 바로 저장 (POST /recommendations/{id}/accept, Issue #108)
  * 저장 날짜(worn_on)는 세트의 target_date여야 한다 (명세, PR #109 리뷰).
  * 같은 날 다른 코디도 기록할 수 있고 같은 코디를 다시 저장하면 기존 기록을 돌려준다.
