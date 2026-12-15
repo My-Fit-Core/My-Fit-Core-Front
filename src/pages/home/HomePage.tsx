@@ -475,6 +475,11 @@ export default function HomePage() {
               ? storedRecommendation.missingCategories
               : undefined
           }
+          fewerThanRequested={
+            storedRecommendation && storedRecommendation !== 'error'
+              ? storedRecommendation.fewerThanRequested
+              : undefined
+          }
           onAddClothes={() => navigate('/closet/add')}
           onWearToday={(codi) => void handleWearToday(codi)}
           onStyleMore={setStyleMoreCodi}
