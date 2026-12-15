@@ -447,13 +447,15 @@ export default function HomePage() {
       <div
         role="group"
         aria-label="추천받을 스타일"
-        className="mt-[22px] flex gap-[20px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        /* 칩 위아래 8px씩 누르는 영역을 넓혀 44px로 (QA 홈 5). 가로 스크롤이 잘라내지 않게 같은 만큼 안쪽 여백 */
+        className="mt-[14px] -mb-[8px] flex gap-[20px] overflow-x-auto py-[8px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {styles.map((style) => (
           <StyleTag
             key={style.id}
             type="pill"
             state={selectedStyle?.id === style.id ? 'selected' : 'default'}
+            className="relative before:absolute before:-inset-y-[8px] before:inset-x-0 before:content-['']"
             onClick={() => setPickedId(style.id)}
           >
             {style.display_name}
@@ -468,6 +470,12 @@ export default function HomePage() {
           key={selectedStyle?.id}
           recommendations={recommendationEntry === 'error' ? null : recommendationEntry}
           notice={recommendationNotice}
+          missingCategories={
+            storedRecommendation && storedRecommendation !== 'error'
+              ? storedRecommendation.missingCategories
+              : undefined
+          }
+          onAddClothes={() => navigate('/closet/add')}
           onWearToday={(codi) => void handleWearToday(codi)}
           onStyleMore={setStyleMoreCodi}
         />

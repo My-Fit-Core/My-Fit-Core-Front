@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type UIEvent } from 'react';
 import CachedIcon from '@/assets/images/home/cached.svg?react';
 import EmoticonIcon from '@/assets/images/home/emoticon.svg?react';
+import Button from '@/components/common/Button';
 import OutfitCollage from '@/components/stylemixer/OutfitCollage';
+import { CLOTHING_CATEGORIES } from '@/constants/clothingCategories';
 import type { CodiRecommendation } from '@/types/home';
 
 export type TodayCodiCarouselProps = {
@@ -13,6 +15,10 @@ export type TodayCodiCarouselProps = {
   onStyleMore: (codi: CodiRecommendation) => void;
   /** 추천 대신 큰 카드에 띄우는 안내 (지역 고르기·다시 시도). 누르면 onPress */
   notice?: { title: string; caption: string; onPress: () => void };
+  /** 추천 0건일 때 부족한 대분류 (서버 missing_categories) */
+  missingCategories?: string[];
+  /** 추천 0건일 때 [옷 등록하러 가기] */
+  onAddClothes?: () => void;
 };
 
 /* 아이템 칸 수 (Figma 72×72 세 칸) */
@@ -31,6 +37,8 @@ export default function TodayCodiCarousel({
   onWearToday,
   onStyleMore,
   notice,
+  missingCategories = [],
+  onAddClothes,
 }: TodayCodiCarouselProps) {
   const [index, setIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -39,6 +47,12 @@ export default function TodayCodiCarousel({
   const menuRef = useRef<HTMLDivElement>(null);
   const list = notice ? [] : (recommendations ?? []);
   const current = list[index] ?? null;
+  const loading = !notice && recommendations === null;
+  const missingLabels = missingCategories.flatMap((category) =>
+    Object.hasOwn(CLOTHING_CATEGORIES, category)
+      ? [CLOTHING_CATEGORIES[category as keyof typeof CLOTHING_CATEGORIES].label]
+      : [],
+  );
 
   function handleScroll(event: UIEvent<HTMLDivElement>) {
     const { scrollLeft, clientWidth } = event.currentTarget;
@@ -88,14 +102,27 @@ export default function TodayCodiCarousel({
               <span className="text-caption-ko text-black/60">{notice.caption}</span>
             </button>
           ) : recommendations === null ? (
+            /* 5~8초 걸려서 빈 카드 대신 움직이는 스켈레톤과 문구 (QA 홈 1) */
             <div
-              aria-label="추천 코디 불러오는 중"
-              className="h-full w-full shrink-0 rounded-codi bg-gray/20"
-            />
+              role="status"
+              className="flex h-full w-full shrink-0 flex-col items-center justify-center gap-[8px] rounded-codi bg-gray/20 px-[16px] text-center motion-safe:animate-pulse"
+            >
+              <span className="text-body2-ko text-black">추천 코디를 만들고 있어요</span>
+              <span className="text-caption-ko text-black/60">잠시만 기다려 주세요</span>
+            </div>
           ) : list.length === 0 ? (
             <div className="flex h-full w-full shrink-0 flex-col items-center justify-center gap-[8px] rounded-codi bg-gray/20 px-[16px] text-center">
               <p className="text-body2-ko text-black">오늘 추천할 코디가 없어요</p>
-              <p className="text-caption-ko text-black/60">옷장에 옷을 더 등록해 보세요</p>
+              <p className="text-caption-ko text-black/60">
+                {missingLabels.length > 0
+                  ? `필요한 옷: ${missingLabels.join(', ')}`
+                  : '옷장에 옷을 더 등록해 보세요'}
+              </p>
+              {onAddClothes && (
+                <Button className="mt-[8px]" onClick={onAddClothes}>
+                  옷 등록하러 가기
+                </Button>
+              )}
             </div>
           ) : (
             list.map((codi, i) => (
@@ -166,9 +193,18 @@ export default function TodayCodiCarousel({
         {Array.from({ length: ITEM_SLOT_COUNT }, (_, i) => {
           const item = current?.items[i];
           return (
-            <li key={item?.id ?? i} className="size-[72px] overflow-hidden rounded-codi bg-gray/10">
+            <li
+              key={item?.id ?? i}
+              className={`size-[72px] overflow-hidden rounded-codi bg-gray/10 ${
+                loading ? 'motion-safe:animate-pulse' : ''
+              }`}
+            >
               {item?.imageUrl && (
-                <img src={item.imageUrl} alt="" className="h-full w-full object-cover" />
+                <img
+                  src={item.imageUrl}
+                  alt={item.name ?? '코디에 쓰인 옷'}
+                  className="h-full w-full object-cover"
+                />
               )}
             </li>
           );
