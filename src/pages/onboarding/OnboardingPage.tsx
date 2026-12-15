@@ -214,6 +214,7 @@ export default function OnboardingPage() {
           onBack={() => {
             if (!saving) setStep(isPrimary ? 'question' : 'primary');
           }}
+          small
         />
         <p className="mt-[10px] text-body2-ko text-black">
           {isPrimary
