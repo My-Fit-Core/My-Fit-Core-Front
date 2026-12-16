@@ -105,7 +105,13 @@ class Backend:
             assert req.method == "GET" and req.headers.get("authorization", "").startswith("Bearer ")
             self.calls["drafts"] += 1
             assert self.terminal in ("succeeded", "partial_failed")
-            return route.fulfill(json={"items": [garment_draft(self.batch)]})
+            draft = garment_draft(self.batch)
+            if self.scenario == "candidates":
+                draft["predicted_attributes"]["category_candidates"] = [
+                    {"category": "bottom", "subcategory": "midi_skirt", "score": 0.6},
+                    {"category": "bottom", "subcategory": "cargo_pants", "score": 0.3},
+                ]
+            return route.fulfill(json={"items": [draft]})
         names = {
             "/api/v1/garment-batches": "batch",
             f"/api/v1/garment-batches/{self.batch}": "read_batch",
@@ -376,6 +382,14 @@ def check_scenario(browser, scenario):
             assert be.calls["retry"] == (2 if scenario == "lost_retry" else 1)
         assert all(len(set(keys)) == 1 for keys in be.keys.values())
         assert len({keys[0] for keys in be.keys.values()}) == len(be.keys)
+        if scenario == "candidates":
+            page.get_by_role("button", name="카테고리 수정").first.click()
+            expect(page.get_by_text("AI 추천")).to_be_visible()
+            # Unknown subcategories (cargo_pants) are dropped; one tap applies a suggestion.
+            expect(button(page, "하의 > 카고 팬츠")).to_have_count(0)
+            button(page, "하의 > 미디스커트").click()
+            expect(page.get_by_text("AI 추천")).to_have_count(0)
+            expect(page.get_by_text("하의 > 미디스커트")).to_be_visible()
 
 
 def switch_account(page, user_id):
@@ -688,7 +702,7 @@ if __name__ == "__main__":
     formats.update(png_at_limit=("image/png", 2048), png_over_limit=("image/png", 2049))
     cases = sys.argv[1:] or ["running", "partial_failed", "expired", "lost_put", "lost_complete",
         "renew_race", "accepted_retry", "reselect", "lost_create", "lost_job", "failed", "cancelled", "last_attempt", "retry", "lost_retry",
-        "delay", "timeout", "switch", "401", "429", "503", "overlap", "demo", "profile", *CONSENT_CASES, *formats, "photo_prepare_race"]
+        "delay", "timeout", "switch", "candidates", "401", "429", "503", "overlap", "demo", "profile", *CONSENT_CASES, *formats, "photo_prepare_race"]
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for case in cases:

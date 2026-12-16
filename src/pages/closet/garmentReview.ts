@@ -50,6 +50,20 @@ export function draftReviewItem(server: GarmentDraft): DraftReviewItem {
   };
 }
 
+/** 검수 화면에 먼저 보여 줄 AI 후보. 프론트 분류표에 있는 것만 남긴다 */
+export function aiSuggestions(server: GarmentDraft): ClothingClassification[] {
+  const candidates = server.predicted_attributes.category_candidates;
+  if (!Array.isArray(candidates)) return [];
+  return candidates
+    .slice(0, 3)
+    .map(({ category, subcategory }) => {
+      const id = categoryOf(category);
+      const value = id && { category: id, subcategory };
+      return value && isClothingClassification(value) ? value : null;
+    })
+    .filter((value): value is ClothingClassification => value !== null);
+}
+
 export function reviewLabels({ server, classification }: DraftReviewItem) {
   const category = categoryOf(classification?.category ?? server.current_attributes.category);
   const categoryLabel = category ? CLOTHING_CATEGORIES[category].label : null;

@@ -22,6 +22,7 @@ import { demoLogin } from '@/services/auth';
 import type { ClothingClassification, ClothingItem, ClothingThickness } from '@/types/clothing';
 import {
   canSaveDraft,
+  aiSuggestions,
   draftReviewItem,
   editClassification,
   reviewLabels,
@@ -214,6 +215,7 @@ type ReviewCard = {
   categoryLabel: string;
   classification: ClothingClassification | null;
   thickness: ClothingThickness | null;
+  suggestions?: ClothingClassification[];
 };
 
 function ReviewContent({
@@ -302,6 +304,7 @@ function ReviewContent({
           mode="edit"
           open
           value={editingItem.classification}
+          suggestions={editingItem.suggestions}
           onApply={(classification) => onClassification(editingItem.id, classification)}
           onClose={() => setEditingId(null)}
         />
@@ -471,6 +474,7 @@ function ServerReviewForm({
         imageUrl: getSignedImageUrl(item.server.image),
         classification: item.classification,
         thickness: item.thickness,
+        suggestions: aiSuggestions(item.server),
       }))}
       locked={locked}
       canSave={!blocked && !conflict && (canSave || Boolean(state.confirm))}
