@@ -172,6 +172,8 @@ type RecommendationSet = {
   missing_categories?: string[];
   /** requested_count_not_reached = 요청한 3개보다 적게 만들어짐 */
   shortfall_reasons?: string[];
+  /** 추천을 만든 엔진. AI 하루 추천은 ai-server-daily-*, 예비 추천은 …:ai-fallback */
+  engine_version?: string;
   expires_at: string;
   target_date: string;
 };
@@ -308,7 +310,15 @@ async function getSavedRecommendation(
      * 서버 사용자 시간대 기준 오늘의 세트이고 아직 만료 전일 때만 다시 쓴다.
      * expires_at은 만든 시각 + 24시간이라 자정이 지나도 남아 있을 수 있다 (PR #109 리뷰)
      */
-    return set.target_date === today && Date.parse(set.expires_at) > Date.now() ? set : undefined;
+    /*
+     * AI 하루 추천으로 만든 세트만 다시 쓴다. 예비 추천(AI 실패·시간 초과)은 추구미마다 거의 같은 코디라
+     * 하루 종일 붙잡지 않고 다음에 다시 받는다 (12/16 사용자)
+     * ponytail: AI가 계속 실패하는 날엔 홈에 올 때마다 다시 기다린다(최대 10초). 실패 횟수 제한은 필요할 때
+     */
+    const fromAi = set.engine_version?.startsWith('ai-server-daily') ?? false;
+    return set.target_date === today && Date.parse(set.expires_at) > Date.now() && fromAi
+      ? set
+      : undefined;
   } catch (e) {
     /* 찾을 수 없으면(지워졌거나 다른 계정) 새로 받는다. 그 밖의 실패는 다시 시도 안내 */
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return undefined;
