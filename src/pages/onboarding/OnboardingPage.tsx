@@ -301,7 +301,17 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col bg-white px-5">
+    <main className="relative flex min-h-dvh flex-col bg-white px-5">
+      {/* 결과가 마음에 안 들면 코디를 다시 고른다 (고른 코디는 그대로). 제목 첫 줄 옆에 겹쳐 놓아 카드 세 줄이 한 화면에 들어가게 */}
+      <button
+        type="button"
+        aria-label="코디 다시 고르기"
+        disabled={saving}
+        onClick={() => setStep('diagnose')}
+        className="absolute top-[31px] left-[10px] flex size-[44px] items-center justify-center disabled:opacity-40"
+      >
+        <Icon name="prev" />
+      </button>
       <h1 className="mt-[32px] text-center text-heading2-ko text-black">
         당신의 추구미는
         <br />
