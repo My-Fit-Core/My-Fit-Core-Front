@@ -9,7 +9,7 @@ export default function FolderCreatePage() {
 
   return (
     <main>
-      <FolderCreateForm onCreated={() => navigate('/stylemixer', { replace: true })} />
+      <FolderCreateForm onSaved={() => navigate('/stylemixer', { replace: true })} />
     </main>
   );
 }
