@@ -237,16 +237,14 @@ function FeedPostDetail({
         >
           <LikeCount post={post} />
         </button>
-        {/* 따라입기는 옷장 API 연결 전이라 예시 게시물에서만 */}
-        {isMock && (
-          <button
-            type="button"
-            onClick={() => navigate(`/feed/${postId}/follow`)}
-            className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko text-black"
-          >
-            <FollowWearIcon aria-hidden="true" width={24} height={24} />내 옷장으로 따라입기
-          </button>
-        )}
+        {/* 따라입기: 로그인 상태는 POST /mimic-jobs (Issue #120) */}
+        <button
+          type="button"
+          onClick={() => navigate(`/feed/${postId}/follow`)}
+          className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko text-black"
+        >
+          <FollowWearIcon aria-hidden="true" width={24} height={24} />내 옷장으로 따라입기
+        </button>
       </div>
       {notice && <LoadingNotice message={notice} />}
 
