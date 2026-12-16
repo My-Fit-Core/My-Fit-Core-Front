@@ -1,3 +1,4 @@
+import { testing, stopMeasurement } from '@/comparison';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '@/apis/client';
 import { UPLOAD_URL_EXPIRED } from '@/apis/upload';
@@ -78,6 +79,7 @@ export function useGarmentAnalysis(
   );
 
   function stop() {
+    stopMeasurement();
     active.current?.abort();
     active.current = null;
     setView({ screen: 'preview' });
@@ -110,7 +112,7 @@ export function useGarmentAnalysis(
     });
     try {
       let job = await requestAnalysisJob(task, signal, retry);
-      let interval = 2000;
+      let interval = testing ? 1100 : 2000;
       while (job.status === 'queued' || job.status === 'running') {
         signal.throwIfAborted();
         setView({
@@ -120,7 +122,7 @@ export function useGarmentAnalysis(
         });
         await waitForPoll(interval, signal);
         job = await requestAnalysisJob(task, signal);
-        interval = Math.min(interval * 2, 10_000);
+        interval = testing ? Math.min(interval + 700, 4000) : Math.min(interval * 2, 10_000);
       }
       signal.throwIfAborted();
       if (job.status === 'succeeded' || job.status === 'partial_failed') {
@@ -132,9 +134,11 @@ export function useGarmentAnalysis(
           status: job.status,
         });
       } else {
+        stopMeasurement();
         setView(failureView(job));
       }
     } catch (error) {
+      stopMeasurement();
       if (lifetime.aborted) return;
       if (timeout.signal.aborted) {
         setView({

@@ -171,6 +171,9 @@ type RecommendationSet = {
   id: string;
   status: 'ready' | 'insufficient_wardrobe';
   outfits: { id: string; garment_ids: string[] }[];
+  missing_categories?: string[];
+  /** requested_count_not_reached = 요청한 3개보다 적게 만들어짐 */
+  shortfall_reasons?: string[];
   expires_at: string;
   target_date: string;
 };
@@ -365,7 +368,9 @@ export async function getTodayRecommendations(options: {
   const parsedExpiry = Date.parse(set.expires_at);
   const expiresAt = Number.isFinite(parsedExpiry) ? parsedExpiry : Infinity;
   const dayEndsAt = nextZonedMidnight(timeZone);
-  if (set.status !== 'ready') return { codis: [], expiresAt, dayEndsAt };
+  if (set.status !== 'ready') {
+    return { codis: [], expiresAt, dayEndsAt, missingCategories: set.missing_categories ?? [] };
+  }
 
   const { id: setId, target_date: targetDate } = set;
   const codis = await Promise.all(
@@ -378,13 +383,41 @@ export async function getTodayRecommendations(options: {
         id: outfit.id,
         setId,
         targetDate,
-        items: garments.map((item) => ({ id: item.id, imageUrl: item.imageUrl ?? undefined })),
+        items: garments.map((item) => ({
+          id: item.id,
+          imageUrl: item.imageUrl ?? undefined,
+          name: item.name,
+        })),
         garments,
         missingCount: found.length - garments.length,
       };
     }),
   );
-  return { codis, expiresAt, dayEndsAt };
+  return {
+    codis,
+    expiresAt,
+    dayEndsAt,
+    missingCategories: set.missing_categories ?? [],
+    fewerThanRequested: set.shortfall_reasons?.includes('requested_count_not_reached') ?? false,
+  };
+}
+
+/**
+ * 옷장 빈틈 (GET /closet/gaps, AI 빈틈 분석). 무엇이 없어서 추천이 막히는지 한국어 문장으로 받는다.
+ * 보조 안내라서 실패하면 빈 배열(안내를 숨긴다). 데모는 예시 한 줄
+ */
+export async function getClosetGaps(userId: string | undefined, signal: AbortSignal) {
+  if (!recommendationsFromServer) return ['하의를 한 벌 더 등록하면 코디가 2개에서 4개로 늘어요'];
+  if (!userId) return [];
+  try {
+    const { gaps } = await apiRequest<{ gaps: { message: string }[] }>('/closet/gaps', {
+      userId,
+      signal,
+    });
+    return gaps.map((gap) => gap.message);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -439,7 +472,7 @@ function getMockRecommendations(style: PursuitStyleId | undefined): Promise<Codi
       imageUrl: SAMPLE_CODI_IMAGES[(offset + i) % SAMPLE_CODI_IMAGES.length],
       items: Array.from({ length: Math.min(3, closet.length) }, (_, j) => {
         const item = closet[(offset + i + j) % closet.length];
-        return { id: item.id, imageUrl: item.imageUrl ?? undefined };
+        return { id: item.id, imageUrl: item.imageUrl ?? undefined, name: item.name };
       }),
     })),
   );

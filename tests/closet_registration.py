@@ -105,7 +105,13 @@ class Backend:
             assert req.method == "GET" and req.headers.get("authorization", "").startswith("Bearer ")
             self.calls["drafts"] += 1
             assert self.terminal in ("succeeded", "partial_failed")
-            return route.fulfill(json={"items": [garment_draft(self.batch)]})
+            draft = garment_draft(self.batch)
+            if self.scenario == "candidates":
+                draft["predicted_attributes"]["category_candidates"] = [
+                    {"category": "bottom", "subcategory": "midi_skirt", "score": 0.6},
+                    {"category": "bottom", "subcategory": "cargo_pants", "score": 0.3},
+                ]
+            return route.fulfill(json={"items": [draft]})
         names = {
             "/api/v1/garment-batches": "batch",
             f"/api/v1/garment-batches/{self.batch}": "read_batch",
@@ -376,6 +382,14 @@ def check_scenario(browser, scenario):
             assert be.calls["retry"] == (2 if scenario == "lost_retry" else 1)
         assert all(len(set(keys)) == 1 for keys in be.keys.values())
         assert len({keys[0] for keys in be.keys.values()}) == len(be.keys)
+        if scenario == "candidates":
+            page.get_by_role("button", name="카테고리 수정").first.click()
+            expect(page.get_by_text("AI 추천")).to_be_visible()
+            # Unknown subcategories (cargo_pants) are dropped; one tap applies a suggestion.
+            expect(button(page, "하의 > 카고 팬츠")).to_have_count(0)
+            button(page, "하의 > 미디스커트").click()
+            expect(page.get_by_text("AI 추천")).to_have_count(0)
+            expect(page.get_by_text("하의 > 미디스커트")).to_be_visible()
 
 
 def switch_account(page, user_id):
@@ -548,7 +562,7 @@ def demo_checks(browser):
             expect(page.get_by_role("heading", name=title)).to_be_visible()
 
 
-def check_photo_format(browser, mime):
+def check_photo_format(browser, mime, edge):
     be = Backend("photo_format")
     with mobile(browser, be) as page:
         page.goto(LIVE + "/closet/add")
@@ -556,14 +570,14 @@ def check_photo_format(browser, mime):
         if heif:
             data = heic_fixture()
         else:
-            # Generate real JPEG/WebP bytes without adding a test dependency.
-            encoded = page.evaluate("""type => {
+            # Generate image bytes in Chromium without adding a test dependency.
+            encoded = page.evaluate("""({type, edge}) => {
               const canvas = document.createElement('canvas');
-              canvas.width = 64;
-              canvas.height = 32;
-              canvas.getContext('2d').fillRect(0, 0, 64, 32);
+              canvas.width = edge;
+              canvas.height = edge / 2;
+              canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
               return canvas.toDataURL(type).split(',')[1];
-            }""", mime)
+            }""", {"type": mime, "edge": edge})
             data = base64.b64decode(encoded)
         choose(page, data, mime)
         analyze = button(page, "이 사진 분석하기")
@@ -574,9 +588,10 @@ def check_photo_format(browser, mime):
           return [image.naturalWidth, image.naturalHeight, blob.type,
                   Array.from(new Uint8Array(await blob.arrayBuffer()))];
         }""")
-        assert (width, height) == ((2048, 1024) if heif else (64, 32))
+        converts = heif or edge > 2048
+        assert (width, height) == ((2048, 1024) if converts else (edge, edge // 2))
         be.photo_type, be.photo_bytes = media_type, bytes(body)
-        if heif:
+        if converts:
             assert media_type == "image/jpeg" and be.photo_bytes.startswith(b"\xff\xd8\xff")
             assert be.photo_bytes != data
         else:
@@ -683,17 +698,18 @@ if __name__ == "__main__":
     import sys
     from shutil import which
 
-    formats = {extension: "image/" + extension for extension in ("jpeg", "webp", "heic", "heif")}
+    formats = {extension: ("image/" + extension, 64) for extension in ("jpeg", "webp", "heic", "heif")}
+    formats.update(png_at_limit=("image/png", 2048), png_over_limit=("image/png", 2049))
     cases = sys.argv[1:] or ["running", "partial_failed", "expired", "lost_put", "lost_complete",
         "renew_race", "accepted_retry", "reselect", "lost_create", "lost_job", "failed", "cancelled", "last_attempt", "retry", "lost_retry",
-        "delay", "timeout", "switch", "401", "429", "503", "overlap", "demo", "profile", *CONSENT_CASES, *formats, "photo_prepare_race"]
+        "delay", "timeout", "switch", "candidates", "401", "429", "503", "overlap", "demo", "profile", *CONSENT_CASES, *formats, "photo_prepare_race"]
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for case in cases:
             if case == "demo":
                 demo_checks(browser)
             elif case in formats:
-                check_photo_format(browser, formats[case])
+                check_photo_format(browser, *formats[case])
             elif case == "photo_prepare_race":
                 check_photo_prepare_race(browser)
             elif case == "profile":

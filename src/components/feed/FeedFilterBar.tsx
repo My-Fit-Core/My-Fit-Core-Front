@@ -40,19 +40,24 @@ function FilterRow({
 }) {
   return (
     <div className="flex items-center">
-      {/* 줄 앞 아이콘 = 이 줄 선택 초기화 (아이콘 24, 누르는 영역은 위아래로 넓힘) */}
+      {/*
+        줄 앞 아이콘 = 이 줄 선택 초기화 (아이콘 24, 누르는 영역은 위아래로 넓힘)
+        보이는 높이는 태그에 맞추고, 보이지 않는 영역만 왼쪽으로 10px 넓힌다 (QA 기타 5)
+        위아래는 두 줄이 붙어 있어 겹치고, 오른쪽은 첫 태그와 겹쳐서 그대로 둔다
+      */}
       <button
         type="button"
         aria-label={resetLabel}
         onClick={onReset}
-        className="-my-[5px] flex h-[34px] w-[24px] shrink-0 items-center justify-center"
+        className="relative -my-[5px] flex h-[34px] w-[24px] shrink-0 items-center justify-center before:absolute before:inset-y-0 before:right-0 before:-left-[10px] before:content-['']"
       >
         <Icon name={icon} />
       </button>
       <div
         role="group"
         aria-label={label}
-        className="-ml-[2px] flex min-w-0 -space-x-[9px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        /* 오른쪽 끝을 흐리게 해서 옆으로 더 있다는 걸 보인다. 끝 여백(pr)은 마지막 칩이 흐려지지 않게 */
+        className="-ml-[2px] flex min-w-0 flex-1 -space-x-[9px] overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </div>

@@ -31,9 +31,22 @@ type Step = 'question' | 'primary' | 'secondary' | 'diagnose' | 'result';
 type Path = 'know' | 'find';
 
 /** 온보딩 상단: ‹ + 제목 (Figma 2순위 500:1825 기준, 제목 heading2-ko 28px) */
-function StepTitle({ title, onBack }: { title: string; onBack: () => void }) {
+function StepTitle({
+  title,
+  onBack,
+  sticky = false,
+  small = false,
+}: {
+  title: string;
+  onBack: () => void;
+  sticky?: boolean;
+  /** 제목을 24px로 줄인다 (heading2-ko 28px보다 작게, 토큰 없음) */
+  small?: boolean;
+}) {
   return (
-    <div className="flex h-[100px] items-end">
+    <div
+      className={`flex h-[var(--app-header-height,100px)] items-end ${sticky ? 'sticky top-0 z-10 -mx-5 bg-white px-5' : ''}`}
+    >
       <div className="flex h-[52px] w-full min-w-0 items-center">
         <button
           type="button"
@@ -43,20 +56,31 @@ function StepTitle({ title, onBack }: { title: string; onBack: () => void }) {
         >
           <Icon name="prev" />
         </button>
-        <h1 className="min-w-0 text-heading2-ko text-black">{title}</h1>
+        <h1 className={`min-w-0 text-heading2-ko text-black ${small ? 'text-[24px]!' : ''}`}>
+          {title}
+        </h1>
       </div>
     </div>
   );
 }
 
 /** 화면 아래 버튼 자리 (Figma: 화면 아래에서 90 위) */
-function BottomAction({ children, sticky = false }: { children: ReactNode; sticky?: boolean }) {
+function BottomAction({
+  children,
+  sticky = false,
+  compact = false,
+}: {
+  children: ReactNode;
+  sticky?: boolean;
+  /** 아래 여백 90 대신 max(32, 안전 영역) */
+  compact?: boolean;
+}) {
   return (
     <div
       className={
         sticky
-          ? 'sticky bottom-0 -mx-5 mt-auto bg-white px-5 pt-4 pb-[90px]'
-          : 'mt-auto pt-4 pb-[90px]'
+          ? 'sticky bottom-0 -mx-5 mt-auto bg-white px-5 pt-4 pb-[max(32px,env(safe-area-inset-bottom))]'
+          : `mt-auto pt-4 ${compact ? 'pb-[max(32px,env(safe-area-inset-bottom))]' : 'pb-[90px]'}`
       }
     >
       {children}
@@ -199,6 +223,7 @@ export default function OnboardingPage() {
           onBack={() => {
             if (!saving) setStep(isPrimary ? 'question' : 'primary');
           }}
+          small
         />
         <p className="mt-[10px] text-body2-ko text-black">
           {isPrimary
@@ -239,7 +264,7 @@ export default function OnboardingPage() {
     const canSubmit = picks.length >= DIAGNOSIS_MIN && picks.length <= DIAGNOSIS_MAX;
     return (
       <main className="flex min-h-dvh flex-col bg-white px-5">
-        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} />
+        <StepTitle title="3~5장 선택해 주세요" onBack={() => setStep('question')} sticky small />
         <div className="mt-[20px] grid grid-cols-[repeat(3,91px)] justify-between gap-y-[23px]">
           {diagnosisCards.map((card, index) => {
             const selected = picks.includes(card.id);
@@ -277,7 +302,7 @@ export default function OnboardingPage() {
 
   return (
     <main className="flex min-h-dvh flex-col bg-white px-5">
-      <h1 className="mt-[65px] text-center text-heading2-ko text-black">
+      <h1 className="mt-[32px] text-center text-heading2-ko text-black">
         당신의 추구미는
         <br />
         {result ? PURSUIT_STYLES[result.primaryStyle] : ''} 입니다!!
@@ -296,14 +321,18 @@ export default function OnboardingPage() {
                     key={card.id}
                     label={`${PURSUIT_STYLES[style]} 코디 ${i + 1}`}
                     imageUrl={card.imageUrl}
-                    className="[&_img]:object-contain"
+                    /* 세 줄이 화면에 들어가게 카드 높이를 줄인다 (140~100). 392 = 카드 밖 높이 합(안내 문구 포함) */
+                    className="h-[max(100px,min(140px,calc((100dvh-392px)/3)))]! [&_img]:object-contain"
                   />
                 ))}
             </div>
           </section>
         ))}
-      <BottomAction>
+      <BottomAction compact>
         {saveError && <p role="alert">{saveError}</p>}
+        <p className="mb-2 text-center text-caption-ko text-black/60">
+          마이페이지에서 추구미를 변경할 수 있습니다
+        </p>
         <Button disabled={saving} onClick={finish}>
           시작하기
         </Button>

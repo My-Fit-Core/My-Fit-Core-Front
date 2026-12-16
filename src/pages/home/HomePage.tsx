@@ -9,9 +9,11 @@ import WeatherBar from '@/components/home/WeatherBar';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import AestheticsStatus from '@/components/mypage/AestheticsStatus';
 import { useAesthetics } from '@/hooks/useAesthetics';
+import { prepareFirstPages } from '@/apis/client';
 import { MyProfileContext } from '@/hooks/useMyProfile';
 import {
   REGIONS,
+  getClosetGaps,
   getTodayRecommendations,
   getTodayWeather,
   recommendationsFromServer,
@@ -108,8 +110,22 @@ export default function HomePage() {
   const code = selectedStyle?.code;
   const recommendationStyle =
     code && Object.hasOwn(PURSUIT_STYLES, code) ? (code as PursuitStyleId) : undefined;
-  const account = useContext(MyProfileContext)?.account;
+  const profileContext = useContext(MyProfileContext);
+  const account = profileContext?.account;
+  const accountSignal = profileContext?.signal;
   const userId = account?.id;
+  useEffect(() => {
+    if (userId && accountSignal) prepareFirstPages(userId, accountSignal);
+  }, [accountSignal, userId]);
+  /* 옷장 빈틈 (AI 빈틈 분석): 홈에 올 때마다 다시 받는다. 옷을 등록하고 돌아오면 바뀐다 */
+  const [gaps, setGaps] = useState<string[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void getClosetGaps(userId, controller.signal).then((list) => {
+      if (!controller.signal.aborted) setGaps(list);
+    });
+    return () => controller.abort();
+  }, [userId]);
   /* 추천의 "오늘"과 자정 갱신은 서버 프로필 시간대 기준 (PR #109 리뷰) */
   const timeZone = account?.timezone;
   /** 추천에 쓰는 위치 = 날씨를 받은 위치 (Issue #108). 모르면 undefined */
@@ -398,13 +414,15 @@ export default function HomePage() {
       <div
         role="group"
         aria-label="추천받을 스타일"
-        className="mt-[22px] flex gap-[20px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        /* 칩 위아래 8px씩 누르는 영역을 넓혀 44px로 (QA 홈 5). 가로 스크롤이 잘라내지 않게 같은 만큼 안쪽 여백 */
+        className="mt-[14px] -mb-[8px] flex gap-[20px] overflow-x-auto py-[8px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {styles.map((style) => (
           <StyleTag
             key={style.id}
             type="pill"
             state={selectedStyle?.id === style.id ? 'selected' : 'default'}
+            className="relative before:absolute before:-inset-y-[8px] before:inset-x-0 before:content-['']"
             onClick={() => setPickedId(style.id)}
           >
             {style.display_name}
@@ -419,10 +437,37 @@ export default function HomePage() {
           key={selectedStyle?.id}
           recommendations={recommendationEntry === 'error' ? null : recommendationEntry}
           notice={recommendationNotice}
+          missingCategories={
+            storedRecommendation && storedRecommendation !== 'error'
+              ? storedRecommendation.missingCategories
+              : undefined
+          }
+          fewerThanRequested={
+            storedRecommendation && storedRecommendation !== 'error'
+              ? storedRecommendation.fewerThanRequested
+              : undefined
+          }
+          onAddClothes={() => navigate('/closet/add')}
           onWearToday={handleWearToday}
           onStyleMore={setStyleMoreCodi}
         />
       </div>
+
+      {/* 옷장 빈틈: 무엇이 없어서 추천이 막히는지 (최대 2줄). 누르면 옷 등록. 아래 여백 = 하단 바(바닥에서 95)가 공통 여백(90)보다 높아 가리지 않게 */}
+      {gaps.length > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate('/closet/add')}
+          className="mt-[12px] mb-[16px] w-full rounded-codi bg-gray/10 px-[16px] py-[12px] text-left"
+        >
+          <span className="block text-caption-ko text-black/60">옷장 빈틈 · 눌러서 옷 등록</span>
+          {gaps.slice(0, 2).map((message) => (
+            <span key={message} className="mt-[4px] block text-caption-ko text-black">
+              {message}
+            </span>
+          ))}
+        </button>
+      )}
 
       {regionSheetOpen && (
         <RegionSheet

@@ -23,13 +23,18 @@ export const CLOTHING_CATEGORIES = {
       slacks: '슬랙스',
       shorts: '반바지',
       mini_skirt: '미니스커트',
+      midi_skirt: '미디스커트',
       long_skirt: '롱스커트',
     },
   },
   dress: {
     label: '원피스',
     supportsThickness: true,
-    subcategories: { mini_dress: '미니 원피스', long_dress: '롱 원피스' },
+    subcategories: {
+      mini_dress: '미니 원피스',
+      midi_dress: '미디 원피스',
+      long_dress: '롱 원피스',
+    },
   },
   outerwear: {
     label: '아우터',
