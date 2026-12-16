@@ -3,7 +3,7 @@ import type { ServerWeatherTag } from '@/utils/weatherTag';
 
 /*
  * 착용 기록(OOTD) API (Issue #99). 명세: Ootd · OotdPage · OotdPatch (운영 d42ad4d 기준)
- * 화면에서 쓰지 않는 값(옷 ID·날씨 스냅샷 등)은 타입에서 뺐다
+ * 화면에서 쓰지 않는 값(날씨 스냅샷 등)은 타입에서 뺐다
  */
 
 export type Ootd = {
@@ -18,6 +18,8 @@ export type Ootd = {
   aesthetic_id: string | null;
   /** 5분짜리 서명 주소. 사진이 없으면 null */
   photo: { url: string; expires_at: string } | null;
+  /** 이 기록에서 입은 옷. 사진만 있는 기록은 빈 배열. unavailable = 옷장에서 삭제된 옷 (Issue #164) */
+  item_snapshot: { garment_id: string; unavailable: boolean }[];
 };
 
 type OotdPage = { items: Ootd[]; next_cursor: string | null };
