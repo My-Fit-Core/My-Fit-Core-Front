@@ -255,6 +255,20 @@ export default function CalendarRecordPage() {
     }
   }
 
+  /* "네": 사진과 함께 기록의 추구미·날씨(Issue #117)와 입은 옷(Issue #164)을 올리기 화면에 미리 채운다 */
+  function goToPost(record: CalendarRecord) {
+    const itemIds = record.source
+      ? record.source.item_snapshot
+          .filter(({ unavailable }) => !unavailable)
+          .map(({ garment_id: id }) => id)
+      : /* 데모 모드의 오늘입기 */
+        fromHome?.items.map(({ id }) => id);
+    navigate('/feed/new', {
+      replace: true,
+      state: { photoUrl: record.imageUrl, style: record.style, weather: record.weather, itemIds },
+    });
+  }
+
   function goBackToDay() {
     navigate(dayPath, { replace: true });
   }
@@ -409,16 +423,7 @@ export default function CalendarRecordPage() {
           </div>
           {/* 두 버튼 사이 72 (Figma 654:4107) */}
           <div className="flex w-[303px] max-w-full justify-center gap-x-[72px]">
-            <Button
-              size="short"
-              onClick={() =>
-                navigate('/feed/new', {
-                  replace: true,
-                  /* 기록의 추구미·날씨도 넘겨 올리기 화면에 미리 선택 (Issue #117) */
-                  state: { photoUrl: saved.imageUrl, style: saved.style, weather: saved.weather },
-                })
-              }
-            >
+            <Button size="short" onClick={() => goToPost(saved)}>
               네
             </Button>
             <Button size="short" variant="secondary" onClick={() => setStep('done')}>

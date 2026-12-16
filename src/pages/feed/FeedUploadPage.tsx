@@ -28,12 +28,13 @@ const DONE_DELAY_MS = 3000;
 
 /**
  * 피드의 등록 방법 창에서 고른 사진, 또는 캘린더 기록 저장 후 "네"로 넘어올 때 함께 오는 사진·추구미·날씨
- * (캘린더에서 고른 추구미·날씨는 미리 선택, Issue #117)
+ * (캘린더에서 고른 추구미·날씨는 미리 선택, Issue #117. 그 기록에서 입은 옷도, Issue #164)
  */
 type UploadState = {
   photoUrl?: string;
   style?: PursuitStyleId | null;
   weather?: WeatherTagId | null;
+  itemIds?: string[];
 } | null;
 
 type Step = 'compose' | 'items' | 'done';
@@ -89,7 +90,9 @@ export default function FeedUploadPage() {
   const [weather, setWeather] = useState<WeatherTagId | null>(uploadState?.weather ?? null);
   const [caption, setCaption] = useState('');
   const [step, setStep] = useState<Step>('compose');
-  const [itemIds, setItemIds] = useState<string[]>([]);
+  /* 캘린더 기록에서 입은 옷: 미리 선택하고 목록 맨 앞에 둔다 (선택을 풀어도 자리는 그대로, Issue #164) */
+  const [wornIds] = useState(() => uploadState?.itemIds?.slice(0, MAX_ITEMS) ?? []);
+  const [itemIds, setItemIds] = useState<string[]>(wornIds);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   /* 올릴 사진 파일을 읽지 못함 → "사진 다시 고르기" (PR #119 리뷰) */
@@ -144,6 +147,7 @@ export default function FeedUploadPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const { status, hasNextPage, isLoadingMore, isRefreshing, loadMore } = closet;
   const listError = closet.error ?? closet.paginationError;
+  const wornNotLoaded = wornIds.some((id) => !closet.items.some((item) => item.id === id));
   const canLoadMore =
     step === 'items' &&
     status === 'success' &&
@@ -154,6 +158,11 @@ export default function FeedUploadPage() {
   useEffect(() => {
     const end = endRef.current;
     if (!canLoadMore || !end) return;
+    /* 입은 옷이 아직 받은 목록에 없으면 찾을 때까지 이어 받는다 */
+    if (wornNotLoaded) {
+      void loadMore();
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void loadMore();
@@ -162,7 +171,7 @@ export default function FeedUploadPage() {
     );
     observer.observe(end);
     return () => observer.disconnect();
-  }, [canLoadMore, loadMore]);
+  }, [canLoadMore, loadMore, wornNotLoaded]);
 
   /* 올리기 완료 화면: 3초 뒤 피드로 */
   useEffect(() => {
@@ -210,6 +219,11 @@ export default function FeedUploadPage() {
   const ownedIds = new Set(closet.items.map((item) => item.id));
   const picked =
     status === 'success' && !hasNextPage ? itemIds.filter((id) => ownedIds.has(id)) : itemIds;
+
+  const listItems = [
+    ...closet.items.filter(({ id }) => wornIds.includes(id)),
+    ...closet.items.filter(({ id }) => !wornIds.includes(id)),
+  ];
 
   function toggleItem(id: string) {
     setSaveError(null);
@@ -296,7 +310,7 @@ export default function FeedUploadPage() {
           {picked.length}개 선택됨{picked.length >= MAX_ITEMS && ` (최대 ${MAX_ITEMS}개)`}
         </p>
         <ul className="mt-[50px] grid grid-cols-2 gap-x-[15px] gap-y-[21px] px-[11px]">
-          {closet.items.map((item, i) => {
+          {listItems.map((item, i) => {
             const selected = picked.includes(item.id);
             return (
               <li key={item.id}>
