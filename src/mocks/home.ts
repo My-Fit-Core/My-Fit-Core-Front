@@ -432,22 +432,31 @@ export async function getTodayRecommendations(options: {
   };
 }
 
+/** 옷장 빈틈이 비어 있을 때 다시 묻기 전에 기다리는 시간 */
+const GAPS_RETRY_DELAY_MS = 3000;
+
 /**
  * 옷장 빈틈 (GET /closet/gaps, AI 빈틈 분석). 무엇이 없어서 추천이 막히는지 한국어 문장으로 받는다.
- * 보조 안내라서 실패하면 빈 배열(안내를 숨긴다). 데모는 예시 한 줄
+ * 보조 안내라서 실패하면 빈 배열(안내를 숨긴다). 데모는 예시 한 줄.
+ * 서버는 AI가 늦거나 실패해도 빈 목록을 주어 "빈틈 없음"과 구분할 수 없다. 그래서 비어 있으면 한 번만 다시 묻는다
  */
 export async function getClosetGaps(userId: string | undefined, signal: AbortSignal) {
   if (!recommendationsFromServer) return ['하의를 한 벌 더 등록하면 코디가 2개에서 4개로 늘어요'];
   if (!userId) return [];
-  try {
-    const { gaps } = await apiRequest<{ gaps: { message: string }[] }>('/closet/gaps', {
-      userId,
-      signal,
-    });
-    return gaps.map((gap) => gap.message);
-  } catch {
-    return [];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, GAPS_RETRY_DELAY_MS));
+    if (signal.aborted) return [];
+    try {
+      const { gaps } = await apiRequest<{ gaps: { message: string }[] }>('/closet/gaps', {
+        userId,
+        signal,
+      });
+      if (gaps.length > 0) return gaps.map((gap) => gap.message);
+    } catch {
+      /* 실패도 빈 목록과 같이 한 번만 다시 묻는다 */
+    }
   }
+  return [];
 }
 
 /**

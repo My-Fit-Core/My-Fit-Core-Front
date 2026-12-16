@@ -421,6 +421,16 @@ export default function HomePage() {
     });
   }
 
+  /*
+   * 안내가 겹치지 않게 하나만 보여 준다 (추천 카드 안내와 옷장 빈틈).
+   * 추천 0개: 큰 카드 안내만 / 1~2개: 옷장 빈틈만, 빈틈을 못 받았으면 카드 아래 한 줄
+   */
+  const hasNoCodi = !recommendationNotice && shownCodis?.length === 0;
+  const showGaps = gaps.length > 0 && !hasNoCodi;
+
+  /* 옷 등록 화면은 fromCloset이면 끝났을 때 들어온 화면(여기서는 홈)으로 돌아온다 */
+  const openGarmentAdd = () => navigate('/closet/add', { state: { fromCloset: true } });
+
   return (
     <main className="flex flex-col">
       <h1 className="sr-only">홈</h1>
@@ -465,21 +475,21 @@ export default function HomePage() {
               : undefined
           }
           fewerThanRequested={
-            storedRecommendation && storedRecommendation !== 'error'
+            !showGaps && storedRecommendation && storedRecommendation !== 'error'
               ? storedRecommendation.fewerThanRequested
               : undefined
           }
-          onAddClothes={() => navigate('/closet/add')}
+          onAddClothes={openGarmentAdd}
           onWearToday={handleWearToday}
           onStyleMore={setStyleMoreCodi}
         />
       </div>
 
       {/* 옷장 빈틈: 무엇이 없어서 추천이 막히는지 (최대 2줄). 누르면 옷 등록. 아래 여백 = 하단 바(바닥에서 95)가 공통 여백(90)보다 높아 가리지 않게 */}
-      {gaps.length > 0 && (
+      {showGaps && (
         <button
           type="button"
-          onClick={() => navigate('/closet/add')}
+          onClick={openGarmentAdd}
           className="mt-[12px] mb-[16px] w-full rounded-codi bg-gray/10 px-[16px] py-[12px] text-left"
         >
           <span className="block text-caption-ko text-black/60">옷장 빈틈 · 눌러서 옷 등록</span>
