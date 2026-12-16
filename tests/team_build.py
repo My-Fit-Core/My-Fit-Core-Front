@@ -28,9 +28,16 @@ class TeamBuildTest(unittest.TestCase):
                     (dist / 'index.html').write_bytes(entry)
                     (dist / 'assets/test.js').write_bytes(sha.encode())
                     files = deploy.assemble(site, sha)
-                    for path in ['/login', '/login?gpu=modal', '/login?gpu=home4060', '/compare/index.html']:
+                    for path in ['/login', '/login?gpu=modal', '/login?gpu=motion', '/compare/index.html']:
                         self.assertEqual(files[path], entry)
                     self.assertIn(b"new URL('/login', location.origin)", files['/team-front.js'])
+                    self.assertIn(b"show('motion')", files['/team-front.js'])
+                    tester = files['/team-front.js'].decode('utf-8')
+                    self.assertIn('앱 테스트 (Home)', tester)
+                    self.assertIn("set('view', 'home')", tester)
+                    self.assertNotIn('Home 4060', tester)
+                    self.assertNotIn(b'check-home4060', files['/team-front.js'])
+                    self.assertIn(b'dialog.showModal()', files['/team-front.js'])
                     self.assertEqual(files[asset], sha.encode())
                     self.assertEqual(files['/review-entry.js'].count(b'/team-react/'), 1)
                     self.assertIn(asset.encode(), files['/review-entry.js'])

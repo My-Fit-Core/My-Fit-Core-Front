@@ -1,4 +1,5 @@
-// 테스트 탭이 열린 동안만 대상 서버를 유지한다. 주소와 인증 키는 서버에서 결정한다.
+import '@/styles/teamMotion.css';
+// 같은 팀 테스트 빌드에서 모션을 선택한 프레임에만 적용한다.
 const entry = new URL(location.href);
 const gpu = entry.searchParams.get('gpu');
 export const testing =
@@ -6,8 +7,8 @@ export const testing =
   parent !== window &&
   !!window.frameElement &&
   (entry.pathname === '/login' || entry.pathname === '/compare/index.html') &&
-  (gpu === 'modal' || gpu === 'home4060');
-export const home = testing && gpu === 'home4060';
+  (gpu === 'modal' || gpu === 'motion');
+export const motion = testing && gpu === 'motion';
 const send = (event: object) => {
   if (testing) parent.postMessage({ type: 'mafico-compare', ...event }, location.origin);
 };
@@ -30,61 +31,6 @@ if (testing) {
     '/stylemixer',
   ];
   history.replaceState(null, '', start && allowed.includes(start) ? start : '/login');
-}
-
-export function comparisonPath(path: string) {
-  if (home && path === '/home4060-status') return '/api/home4060/status';
-  if (!home) return null;
-  if (/^\/(garment-batches\/[^/]+\/analysis-jobs|analysis-jobs\/[^/]+\/retry)$/.test(path))
-    return '/api/home4060' + path;
-  return null;
-}
-
-let pending: Promise<boolean> | undefined,
-  checkedAt = 0;
-export async function checkHome(refresh = false) {
-  if (!home) return true;
-  if (pending && (!checkedAt || (!refresh && performance.now() - checkedAt < 15000)))
-    return pending;
-  checkedAt = 0;
-  send({ state: '연결 확인 중' });
-  pending = (async () => {
-    let state = '연결 안 됨';
-    try {
-      const { apiRequest } = await import('./apis/client');
-      const result = await apiRequest<{ ready: boolean }>('/home4060-status', {
-        signal: AbortSignal.timeout(6000),
-      });
-      if (result?.ready === true) state = '분석 준비 완료';
-    } catch (err) {
-      const status = (err as { status?: number }).status;
-      if (status === 401) state = '로그인 필요';
-      if (status === 403) state = '테스터 권한 필요';
-      if (status === 503 || status === 404) state = '연결 설정 대기';
-    }
-    checkedAt = performance.now();
-    send({ state });
-    if (state !== '분석 준비 완료') pending = undefined;
-    return state === '분석 준비 완료';
-  })();
-  return pending;
-}
-if (home) {
-  addEventListener('message', (event) => {
-    if (
-      event.origin === location.origin &&
-      event.source === parent &&
-      event.data === 'check-home4060'
-    )
-      void checkHome(true);
-  });
-  addEventListener(
-    'load',
-    () => {
-      void checkHome();
-    },
-    { once: true },
-  );
 }
 
 // 원본은 창 밖으로 전달하지 않는다. 같은 파일의 측정값만 짝지어 보여 준다.

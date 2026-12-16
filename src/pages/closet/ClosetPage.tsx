@@ -1,3 +1,5 @@
+import { motion } from '@/comparison';
+import { Rack, ViewSwitch } from '@/components/closet/MotionRack';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/apis/client';
@@ -78,6 +80,13 @@ export default function ClosetPage() {
     retry,
   } = useClosetItems();
   const filter = getCategoryFilter(searchParams);
+  const slide = motion && searchParams.get('display') === 'slide';
+  function switchView(next: boolean) {
+    const params = new URLSearchParams(searchParams);
+    if (next) params.set('display', 'slide');
+    else params.delete('display');
+    setSearchParams(params, { replace: true });
+  }
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const filteredItems = items.filter(({ classification }) => matchesFilter(classification, filter));
   const listError = error ?? paginationError ?? refreshError;
@@ -145,13 +154,20 @@ export default function ClosetPage() {
         <ClosetEmptyState className="mt-[97px]" onRegister={openRegistration} />
       ) : (
         <>
-          <CategoryFilterTrigger
-            value={filter}
-            onOpen={() => setIsFilterOpen(true)}
-            showClosetIcon={false}
-            totalItemCount={totalCount}
-            className="mt-[27px]"
-          />
+          <div className="mt-[27px] flex items-center gap-2">
+            <CategoryFilterTrigger
+              value={filter}
+              onOpen={() => setIsFilterOpen(true)}
+              showClosetIcon={false}
+              totalItemCount={totalCount}
+              className={
+                motion
+                  ? 'flex-1 max-[365px]:px-2! max-[365px]:gap-1! max-[365px]:[&>span]:whitespace-normal! max-[365px]:[&>span]:break-keep'
+                  : 'flex-1'
+              }
+            />
+            {motion && <ViewSwitch slide={slide} change={switchView} />}
+          </div>
           <CategoryBottomSheet
             mode="filter"
             open={isFilterOpen}
@@ -164,7 +180,15 @@ export default function ClosetPage() {
               필터 결과 {filteredItems.length}벌, 옷장 전체 {totalCount}벌
             </p>
           )}
-          {filteredItems.length > 0 ? (
+          {filteredItems.length > 0 && slide ? (
+            <Rack
+              key={filterLabel}
+              items={filteredItems}
+              open={(id) =>
+                navigate('/closet/' + encodeURIComponent(id), { state: { fromCloset: true } })
+              }
+            />
+          ) : filteredItems.length > 0 ? (
             <ul aria-label="내 옷 목록" className="mt-[14px] grid grid-cols-2 gap-x-3 gap-y-[14px]">
               {filteredItems.map((item) => (
                 <li key={item.id} className="min-w-0">

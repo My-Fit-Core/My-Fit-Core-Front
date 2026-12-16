@@ -1,4 +1,4 @@
-import { comparisonPath, testing } from '@/comparison';
+import { testing } from '@/comparison';
 type AccessToken = string | { token: string; userId: string };
 /** 로그인 쪽에서 연결해 주는 함수. 세션이 없으면 null */
 export type AuthProvider = {
@@ -65,7 +65,11 @@ function clearFirstPages() {
   firstPages?.pages.clear();
 }
 
-export function prepareFirstPages(userId: string, signal: AbortSignal) {
+export function prepareFirstPages(
+  userId: string,
+  signal: AbortSignal,
+  onPhotos?: (urls: string[]) => void,
+) {
   if (!testing || signal.aborted) return;
   if (firstPages?.signal !== signal || firstPages.userId !== userId) {
     firstPages = { userId, signal, pages: new Map() };
@@ -98,13 +102,16 @@ export function prepareFirstPages(userId: string, signal: AbortSignal) {
     })
       .then((data) => {
         if (signal.aborted || firstPages?.signal !== signal || !firstPages.pages.has(path)) return;
+        const photos: string[] = [];
         for (const item of data.items.slice(0, count)) {
           const src = path === '/feed' ? item.media?.[0]?.url : item.image?.url;
           if (!src || !src.startsWith(import.meta.env.VITE_SUPABASE_URL + '/storage/')) continue;
           const image = new Image();
+          photos.push(src);
           image.fetchPriority = 'low';
           image.src = src;
         }
+        if (path === '/garments') onPhotos?.(photos);
       })
       .catch(() => {
         /* 미리 읽지 못하면 화면을 열 때 다시 요청한다. */
@@ -188,7 +195,7 @@ export async function sendRequest(url: string, init: RequestInit) {
  */
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true, idempotencyKey, signal } = options;
-  const url = comparisonPath(path) ?? buildUrl(path, options.query);
+  const url = buildUrl(path, options.query);
 
   const send = (access: AccessToken | null) => {
     if (
