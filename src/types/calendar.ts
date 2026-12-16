@@ -1,4 +1,4 @@
-import type { Ootd } from '@/apis/ootd';
+import type { Ootd, OotdPhotoCreate } from '@/apis/ootd';
 import type { MediaUploadTask } from '@/apis/upload';
 import type { PursuitStyleId } from '@/constants/pursuitStyles';
 import type { WeatherTagId } from '@/constants/weatherTags';
@@ -34,5 +34,25 @@ export type CalendarRecord = {
 export type CalendarRecordInput = Omit<CalendarRecord, 'id' | 'createdAt'> & {
   id?: string;
   /** 새로 고른 사진 파일 (서버에 올릴 때. 실패해서 다시 저장할 때는 같은 task를 넘긴다) */
-  photo?: { file: Blob; task: MediaUploadTask };
+  photo?: RecordPhoto;
+  /** 홈 "오늘입기"로 만드는 새 기록 (서버, Issue #116) */
+  wear?: WearRecommendation;
+  /** 사진만 있는 새 기록을 만드는 작업. 실패해서 다시 저장할 때는 같은 것을 넘긴다 (서버, Issue #116) */
+  creation?: RecordCreation;
 };
+
+export type RecordPhoto = {
+  file: Blob;
+  task: MediaUploadTask;
+  /** 오늘입기 코디로 만든 콜라주. 이미 사진이 있는 기록에는 덮어쓰지 않는다 */
+  isCollage?: boolean;
+};
+
+/** "오늘입기"로 고른 서버 추천 코디. 저장 날짜는 추천 날짜(target_date)와 같아야 한다 */
+export type WearRecommendation = { setId: string; outfitId: string; userId: string };
+
+/**
+ * 새 기록 요청. 결과를 모르는 채 실패하면 처음 보낸 키·본문·사진을 그대로 들고 있다가 다시 보낸다
+ * (기록이 두 건 생기지 않게)
+ */
+export type RecordCreation = { key: string; sent?: { body: OotdPhotoCreate; photo: Blob } };
