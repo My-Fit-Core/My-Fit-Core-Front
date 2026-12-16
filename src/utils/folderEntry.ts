@@ -14,6 +14,8 @@ export function findMyGarment(id: string): ClothingItem | undefined {
 }
 
 type OutfitParts = { garments: ClothingDisplayItem[]; missingCount: number };
+/** photosExpireAt: 이 코디가 지금 보여 주는 사진 주소들 중 가장 먼저 만료되는 시각 */
+type LoadedParts = OutfitParts & { photosExpireAt?: string };
 
 /**
  * 코디에 쓴 옷 (옷장에서 찾음)과, 옷장에서 삭제되어 볼 수 없는 옷의 개수 (데모 모드)
@@ -38,15 +40,16 @@ export function outfitParts(outfit: SavedOutfit): OutfitParts {
  * - 같은 옷을 여러 카드가 동시에 찾으면 요청은 한 번만
  * 홈 추천(#109)의 옷 기억과 비슷하다 → #109 병합 뒤 #110에서 하나로 합친다
  */
-const garmentCache = new Map<string, { item: ClothingDisplayItem | null; expires: number }>();
-const garmentRequests = new Map<string, Promise<ClothingDisplayItem | null>>();
+type CachedGarment = { item: ClothingDisplayItem | null; expires: number };
+const garmentCache = new Map<string, CachedGarment>();
+const garmentRequests = new Map<string, Promise<CachedGarment>>();
 
 /**
  * 내 옷 하나 (로그인 상태, 기억 사용). null = 옷장에서 삭제된 옷. 따라입기 찾음 화면도 쓴다 (Issue #120)
  * 요청을 여러 화면이 함께 쓰므로 화면·시간 제한 신호가 아니라 계정 신호를 넘긴다 (PR #121 리뷰)
  */
-export function loadMyGarment(id: string, userId: string, accountSignal: AbortSignal) {
-  return loadGarment(id, userId, accountSignal);
+export async function loadMyGarment(id: string, userId: string, accountSignal: AbortSignal) {
+  return (await loadGarment(id, userId, accountSignal)).item;
 }
 
 /**
@@ -60,25 +63,27 @@ export function forgetPendingGarments(ids: string[], userId: string) {
 function loadGarment(id: string, userId: string, signal: AbortSignal) {
   const key = `${userId}:${id}`;
   const cached = garmentCache.get(key);
-  if (cached && cached.expires > Date.now() + CLOCK_MARGIN_MS) return Promise.resolve(cached.item);
+  if (cached && cached.expires > Date.now() + CLOCK_MARGIN_MS) return Promise.resolve(cached);
   const running = garmentRequests.get(key);
   if (running) return running;
 
   const request = getGarment(id, { userId, signal })
-    .then((garment) => {
+    .then((garment): CachedGarment => {
       const item = toClothingDisplayItem({
         id: garment.id,
         ...garment.attributes,
         image: garment.image,
       });
       const expires = garment.image ? Date.parse(garment.image.expires_at) : Infinity;
-      garmentCache.set(key, { item, expires: Number.isFinite(expires) ? expires : Infinity });
-      return item;
+      const loaded = { item, expires: Number.isFinite(expires) ? expires : Infinity };
+      garmentCache.set(key, loaded);
+      return loaded;
     })
     .catch((error: unknown) => {
       if (error instanceof ApiError && error.status === 404) {
-        garmentCache.set(key, { item: null, expires: Infinity });
-        return null;
+        const deleted = { item: null, expires: Infinity };
+        garmentCache.set(key, deleted);
+        return deleted;
       }
       throw error;
     })
@@ -96,20 +101,27 @@ async function loadOutfitParts(
   unavailableIds: string[],
   userId: string,
   signal: AbortSignal,
-): Promise<OutfitParts> {
-  const items = await Promise.all(
+): Promise<LoadedParts> {
+  const found = await Promise.all(
     garmentIds.map((id) => (unavailableIds.includes(id) ? null : loadGarment(id, userId, signal))),
   );
-  const garments = items.filter((item) => item !== null);
-  return { garments, missingCount: items.length - garments.length };
+  const garments = found.flatMap((garment) => garment?.item ?? []);
+  const expiry = Math.min(...found.map((garment) => garment?.expires ?? Infinity));
+  return {
+    garments,
+    missingCount: found.length - garments.length,
+    photosExpireAt: Number.isFinite(expiry) ? new Date(expiry).toISOString() : undefined,
+  };
 }
 
-const NO_PARTS: OutfitParts = { garments: [], missingCount: 0 };
+const NO_PARTS: LoadedParts = { garments: [], missingCount: 0 };
 
 /**
  * 코디 그림에 쓸 옷 (폴더 카드·크게 보기)
  * - 데모 모드: 옷장 Mock에서 바로 찾는다
- * - 옷 사진을 못 불러오면 onImageError를 부른다: 주소가 만료된 옷만 새로 받는다 (Issue #110)
+ * - 옷 사진을 못 불러오면 onImageError를 부른다: 주소가 만료된 옷만 새로 받는다 (Issue #110).
+ *   만료는 기억해 둔 옷이 아니라 이 카드가 보여 주는 주소로 판단한다. 다른 카드가 먼저 새로 받아 두었으면
+ *   요청 없이 그 주소를 쓴다 (PR #160 리뷰)
  * - 로그인 상태: 옷을 받는 동안·받지 못하면 빈 그림(회색 칸). 삭제된 옷(404)은 "삭제된 옷" 자리 (Issue #112)
  */
 export function useOutfitParts(outfit: SavedOutfit): OutfitParts & { onImageError?: () => void } {
@@ -117,7 +129,7 @@ export function useOutfitParts(outfit: SavedOutfit): OutfitParts & { onImageErro
   const userId = account?.account.id;
   const signal = account?.signal;
   const { garment_ids: garmentIds, unavailable_garment_ids: unavailableIds } = outfit;
-  const [loaded, setLoaded] = useState<{ source: unknown[]; parts: OutfitParts } | null>(null);
+  const [loaded, setLoaded] = useState<{ source: unknown[]; parts: LoadedParts } | null>(null);
 
   useEffect(() => {
     if (!auth || !userId || !signal) return;
@@ -139,10 +151,7 @@ export function useOutfitParts(outfit: SavedOutfit): OutfitParts & { onImageErro
   const refreshPhotos = usePhotoRefresh();
   function onImageError() {
     if (!userId || !signal) return;
-    const expiries = garmentIds.map((id) => garmentCache.get(`${userId}:${id}`)?.expires);
-    const expiry = Math.min(...expiries.map((time) => time ?? Infinity));
-    if (!Number.isFinite(expiry)) return;
-    refreshPhotos(outfit.id, new Date(expiry).toISOString(), async (pageSignal) => {
+    refreshPhotos(outfit.id, loaded?.parts.photosExpireAt, async (pageSignal) => {
       const parts = await loadOutfitParts(garmentIds, unavailableIds, userId, signal);
       if (pageSignal.aborted) return;
       /* 그 사이 다른 코디·계정으로 바뀌었으면 넣지 않는다 */
@@ -162,7 +171,11 @@ export function useOutfitParts(outfit: SavedOutfit): OutfitParts & { onImageErro
     loadedUser === userId &&
     loadedIds === garmentIds &&
     loadedUnavailable === unavailableIds
-    ? { ...loaded.parts, onImageError }
+    ? {
+        garments: loaded.parts.garments,
+        missingCount: loaded.parts.missingCount,
+        onImageError,
+      }
     : NO_PARTS;
 }
 
