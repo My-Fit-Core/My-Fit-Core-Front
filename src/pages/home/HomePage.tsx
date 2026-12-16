@@ -1,3 +1,4 @@
+import { motion } from '@/comparison';
 import { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/apis/client';
@@ -116,8 +117,22 @@ export default function HomePage() {
   const account = profileContext?.account;
   const accountSignal = profileContext?.signal;
   const userId = account?.id;
+  const [rail, setRail] = useState<{ owner: string; photos: string[] }>();
   useEffect(() => {
-    if (userId && accountSignal) prepareFirstPages(userId, accountSignal);
+    let active = true;
+    if (userId && accountSignal)
+      prepareFirstPages(
+        userId,
+        accountSignal,
+        motion
+          ? (photos) => {
+              if (active) setRail({ owner: userId, photos });
+            }
+          : undefined,
+      );
+    return () => {
+      active = false;
+    };
   }, [accountSignal, userId]);
   /* 옷장 빈틈 (AI 빈틈 분석): 홈에 올 때마다 다시 받는다. 옷을 등록하고 돌아오면 바뀐다 */
   const [gaps, setGaps] = useState<string[]>([]);
@@ -465,6 +480,7 @@ export default function HomePage() {
       <h2 className="mt-[37px] text-subheading1-ko text-black">오늘의 AI 추천 코디</h2>
       <div className="mt-[8px]">
         <TodayCodiCarousel
+          railPhotos={motion && rail && rail.owner === userId ? rail.photos : undefined}
           key={selectedStyle?.id}
           recommendations={shownCodis}
           onPhotoError={handlePhotoError}

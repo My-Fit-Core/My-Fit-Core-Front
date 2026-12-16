@@ -1,3 +1,4 @@
+import { motion } from '@/comparison';
 import { useEffect, useRef, useState, type UIEvent } from 'react';
 import CachedIcon from '@/assets/images/home/cached.svg?react';
 import EmoticonIcon from '@/assets/images/home/emoticon.svg?react';
@@ -7,6 +8,7 @@ import { CLOTHING_CATEGORIES } from '@/constants/clothingCategories';
 import type { CodiRecommendation } from '@/types/home';
 
 export type TodayCodiCarouselProps = {
+  railPhotos?: string[];
   /** 추천 코디 (Figma 기준 3개). null = 불러오는 중, 빈 배열 = 추천 0건 (안내 문구) */
   recommendations: CodiRecommendation[] | null;
   /** "오늘입기": 캘린더 OOTD 등록으로 */
@@ -37,6 +39,7 @@ const ITEM_SLOT_COUNT = 3;
  * - 서버 추천(Issue #108)은 코디 전체 사진이 없어 큰 카드에 누끼 콜라주(OutfitCollage, 스타일믹서와 같음)
  */
 export default function TodayCodiCarousel({
+  railPhotos,
   recommendations,
   onWearToday,
   onStyleMore,
@@ -93,7 +96,10 @@ export default function TodayCodiCarousel({
 
   return (
     <div>
-      <div className="relative flex gap-[17px]">
+      <div
+        className="relative flex gap-[17px]"
+        data-motion={motion && current ? 'outfit' : undefined}
+      >
         {/* 큰 카드 (스와이프) */}
         <div ref={cardAreaRef} className="relative h-[368px] min-w-0 flex-1">
           <div
@@ -116,6 +122,30 @@ export default function TodayCodiCarousel({
                 role="status"
                 className="flex h-full w-full shrink-0 flex-col items-center justify-center gap-[8px] rounded-codi bg-gray/20 px-[16px] text-center motion-safe:animate-pulse"
               >
+                {railPhotos && railPhotos.length > 1 && (
+                  <div
+                    aria-hidden="true"
+                    className="motion-rail relative h-[192px] w-full overflow-hidden"
+                  >
+                    {Array.from({ length: 6 }, (_, i) => railPhotos[i % railPhotos.length]).map(
+                      (src, i) => (
+                        <img
+                          alt=""
+                          key={i}
+                          src={src}
+                          className="absolute inset-0 size-full object-contain"
+                          style={{
+                            animationDuration: '1.44s',
+                            animationDelay: -i * 0.24 + 's',
+                          }}
+                          onError={(e) => {
+                            e.currentTarget.hidden = true;
+                          }}
+                        />
+                      ),
+                    )}
+                  </div>
+                )}
                 <span className="text-body2-ko text-black">추천 코디를 만들고 있어요</span>
                 <span className="text-caption-ko text-black/60">잠시만 기다려 주세요</span>
               </div>

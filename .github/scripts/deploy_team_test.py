@@ -175,7 +175,7 @@ def assemble(package, sha):
     paths = ['team-front.js', 'review.css', 'review-entry.js', 'review.js', 'compare/index.html']
     expected = {'/' + name: (package / name).read_bytes() for name in paths}
     expected[asset] = (package / asset.lstrip('/')).read_bytes()
-    for path in ['/login', '/login?gpu=modal', '/login?gpu=home4060']:
+    for path in ['/login', '/login?gpu=modal', '/login?gpu=motion']:
         expected[path] = entry
     return expected
 

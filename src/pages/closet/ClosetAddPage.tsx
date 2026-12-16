@@ -1,4 +1,4 @@
-import { checkHome, home, testing, measurePhoto } from '@/comparison';
+import { motion, testing, measurePhoto } from '@/comparison';
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { readAiNoticeStatus } from '@/apis/profile';
@@ -81,9 +81,7 @@ function RegistrationPhoto() {
   const confirmPending = Boolean(garmentReview?.getSnapshot().confirm);
   const isChoosing = entryState?.chooseAnotherPhoto === true && !confirmPending;
   const photoUrl = photo?.previewUrl;
-  useEffect(() => {
-    if (home && photoUrl) void checkHome(true);
-  }, [photoUrl]);
+
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticeError, setNoticeError] = useState('');
   const [noticePending, setNoticePending] = useState(false);
@@ -224,13 +222,7 @@ function RegistrationPhoto() {
       signal.throwIfAborted();
       setNoticeOpen(false);
       if (!photo) return;
-      if (home && !photo.task?.job && !(await checkHome())) {
-        setPhotoError(
-          'Home 4060을 사용할 수 없어요. 연결 상태와 시험 계정 권한을 확인해 주세요. 사진은 전송하지 않았어요.',
-        );
-        return;
-      }
-      signal.throwIfAborted();
+
       if (testing && !photo.task?.job) measurePhoto(photo.file, live.signal);
       if (remainingPhotos > 0 && !analyzeAll) startAnalyzeAll();
       void server.run(openServerReview, retry, () => setNoticeOpen(true));
@@ -338,7 +330,13 @@ function RegistrationPhoto() {
           className="flex flex-1 flex-col items-center pt-[clamp(48px,calc(100dvh-654px),158px)] text-center"
           role="status"
         >
-          <img src={analyzingImage} alt="" width={214} height={214} />
+          {motion ? (
+            <div className="motion-scan relative size-[214px] overflow-hidden rounded-codi bg-gray/10">
+              <img src={photoUrl} alt="" className="size-full object-contain" />
+            </div>
+          ) : (
+            <img src={analyzingImage} alt="" width={214} height={214} />
+          )}
           <h1 ref={screenHeading} tabIndex={-1} className={`mt-9 ${headingClassName}`}>
             {server.view.screen === 'analyzing' ? server.view.label : 'AI가 옷을 분리하고 있어요'}
           </h1>
@@ -493,11 +491,6 @@ function RegistrationPhoto() {
             </p>
           )}
           <div className="mt-auto grid gap-[13px] pt-8">
-            {home && status === 'preview' && (
-              <p className="text-caption-ko text-black/70">
-                이 사진은 팀의 Home 4060 PC에서 분석해요. 시험용 사진만 선택해 주세요.
-              </p>
-            )}
             {showAction && (
               <Button
                 state="selected"

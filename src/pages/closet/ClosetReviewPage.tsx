@@ -1,3 +1,4 @@
+import { motion } from '@/comparison';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { getSignedImageUrl } from '@/apis/closet';
@@ -187,6 +188,7 @@ function DemoReviewForm({
         };
       })}
       locked={isSaving}
+      saving={isSaving}
       canSave={canSave && !isSaving}
       saveLabel={isSaving ? '저장중…' : '저장하기'}
       onSave={handleSave}
@@ -224,6 +226,7 @@ function ReviewContent({
   notice,
   items,
   locked,
+  saving,
   canSave,
   saveLabel,
   guidance,
@@ -239,6 +242,7 @@ function ReviewContent({
   notice?: ReactNode;
   items: ReviewCard[];
   locked: boolean;
+  saving: boolean;
   canSave: boolean;
   saveLabel: string;
   guidance: ReactNode;
@@ -270,7 +274,11 @@ function ReviewContent({
         disabled={locked}
         className="mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        <ul aria-label="검출 의류" className="grid grid-cols-2 items-start gap-x-3 gap-y-[14px]">
+        <ul
+          data-motion={motion ? (saving ? 'saving' : 'split') : undefined}
+          aria-label="검출 의류"
+          className="grid grid-cols-2 items-start gap-x-3 gap-y-[14px]"
+        >
           {items.map((item) => (
             <ClothingReviewCard
               key={item.id}
@@ -477,6 +485,7 @@ function ServerReviewForm({
         suggestions: aiSuggestions(item.server),
       }))}
       locked={locked}
+      saving={state.saving}
       canSave={!blocked && !conflict && (canSave || Boolean(state.confirm))}
       guidance={
         conflict ? (

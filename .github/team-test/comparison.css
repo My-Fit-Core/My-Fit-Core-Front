@@ -64,14 +64,6 @@
   padding: 8px 10px;
   font-variant-numeric: tabular-nums;
 }
-#gpu-status {
-  background: #fff5df;
-  color: #84571a;
-}
-#gpu-status[data-ready='true'] {
-  background: #dcfbe6;
-  color: #145233;
-}
 .gpu-dialog {
   box-sizing: border-box;
   margin: auto;
@@ -157,10 +149,6 @@
   .inspecting:not(.testing-front) .panels .mast {
     padding-right: 70px;
   }
-  .testing-front .compare-tools:has(#gpu-status:not([hidden])) {
-    width: 100%;
-    justify-content: space-between;
-  }
   .compare-tools button {
     font-size: 12px;
     padding: 7px 9px;
@@ -192,9 +180,6 @@
     height: 32px;
     font-size: 13px;
   }
-  .testing-front .compare-tools:has(#gpu-status:not([hidden])) {
-    width: auto;
-  }
   .testing-front .compare-tools {
     gap: 4px;
   }
@@ -203,20 +188,8 @@
     padding: 6px 8px;
     min-height: 32px;
   }
-  .testing-front #gpu-status {
-    max-width: 108px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
 }
-@media (max-width: 359px) {
-  .testing-front .panels .mast:has(#gpu-status:not([hidden])) {
-    flex-wrap: wrap;
-  }
-  .testing-front .compare-tools:has(#gpu-status:not([hidden])) {
-    width: 100%;
-  }
-}
+
 .testing-front.demo-compact .panels .mast {
   position: fixed;
   z-index: 20;
