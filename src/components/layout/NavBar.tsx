@@ -20,7 +20,7 @@ function NavItemLink({ to, label, icon }: NavItem) {
     <NavLink
       to={to}
       aria-label={label}
-      className="relative flex h-[29px] w-[31px] items-center justify-center"
+      className="relative flex h-[29px] w-[31px] items-center justify-center before:absolute before:-inset-[8px] before:content-['']"
     >
       {({ isActive }) => (
         <>
@@ -37,19 +37,23 @@ function NavItemLink({ to, label, icon }: NavItem) {
   );
 }
 
-/** CORE = 홈. 지름 24 원, 선택 안 됨 gray 10% + 회색 빛 / 선택됨 gray + 분홍 빛 */
+/**
+ * CORE = 홈. 지름 24 원. 선택 안 됨 gray(Figma의 gray 10%는 흰 바탕에 묻혀 안 보여서 바꿈, QA 홈 4)
+ * 선택됨 = 다른 탭처럼 검정 원 + 분홍 빛
+ */
 function CoreLink() {
   return (
     <NavLink
       to="/home"
       aria-label="홈"
-      className="flex h-[24px] w-[25px] items-center justify-center"
+      /* 보이는 크기는 그대로, 누르는 영역만 44px 넘게 넓힌다 (QA 홈 4) */
+      className="relative flex h-[24px] w-[25px] items-center justify-center before:absolute before:-inset-[10px] before:content-['']"
     >
       {({ isActive }) => (
         <span
           aria-hidden
           className={`flex size-[24px] items-center justify-center rounded-full font-en text-[8px] leading-none font-bold text-pink uppercase ${
-            isActive ? 'bg-gray shadow-core-selected drop-shadow-core' : 'bg-gray/10 shadow-core'
+            isActive ? 'bg-black shadow-core-selected drop-shadow-core' : 'bg-gray shadow-core'
           }`}
         >
           Core
@@ -68,7 +72,7 @@ export default function NavBar() {
   return (
     <nav
       aria-label="주요 메뉴"
-      className="fixed inset-x-5 bottom-[45px] z-10 flex h-[45px] items-center justify-evenly rounded-full border border-pink/40 bg-white shadow-navbar"
+      className="fixed inset-x-5 bottom-[45px] z-10 flex h-[50px] items-center justify-evenly rounded-full border border-pink/40 bg-white shadow-navbar"
     >
       {LEFT_ITEMS.map((item) => (
         <NavItemLink key={item.to} {...item} />

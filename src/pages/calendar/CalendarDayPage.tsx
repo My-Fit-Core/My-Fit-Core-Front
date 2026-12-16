@@ -308,6 +308,7 @@ export default function CalendarDayPage() {
     <main className="flex min-h-[calc(100dvh-190px)] flex-col items-center">
       <div className="mt-[53px]">
         <DayNavigator
+          month={current.getMonth() + 1}
           day={current.getDate()}
           onPrev={() => moveDay(-1)}
           onNext={() => moveDay(1)}

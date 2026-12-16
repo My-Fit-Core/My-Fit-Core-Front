@@ -47,9 +47,25 @@
   }
 }
 
-/* 테스트 메뉴 아래에는 휴대폰 상태 표시줄이 없다. 일반 앱의 높이는 유지한다. */
-html.team-test {
-  --app-header-height: calc(52px + env(safe-area-inset-top, 0px));
+/* 데스크톱 휴대폰 액자 (main.tsx). 크기는 Figma 프레임 375×812, 화면이 낮으면 줄인다 */
+body.desktop-frame {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background: color-mix(in srgb, var(--color-gray) 25%, var(--color-white));
+}
+#mapiko-desktop-frame {
+  width: 375px;
+  height: min(812px, 100dvh - 32px);
+  border: 0;
+  border-radius: 24px;
+  background: var(--color-white);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.12);
+}
+
+/* 브라우저 화면 위에는 휴대폰 상태 표시줄이 없다. Figma의 위 48 대신 16(노치 기기는 안전 영역)만 둔다. */
+html {
+  --app-header-height: calc(52px + max(16px, env(safe-area-inset-top, 0px)));
 }
 html.team-test .login-page {
   padding-block-start: max(env(safe-area-inset-top, 0px), clamp(28px, 8dvh, 64px));

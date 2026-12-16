@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useHeader } from '@/components/layout/HeaderContext';
 import { usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import EntryPreview from '@/components/stylemixer/EntryPreview';
 import FolderEntryCard from '@/components/stylemixer/FolderEntryCard';
 import LoadingNotice from '@/components/stylemixer/LoadingNotice';
-import { getFolderEntries, getOutfitFolder, peekFolderView } from '@/mocks/outfitFolders';
+import { unsavePost } from '@/mocks/feed';
+import {
+  deleteOutfitFolder,
+  deleteSavedOutfit,
+  getFolderEntries,
+  getOutfitFolder,
+  peekFolderView,
+  removePostFromFolders,
+} from '@/mocks/outfitFolders';
 import type { FolderEntry, OutfitFolder } from '@/types/stylemixer';
 
 type LoadState =
@@ -22,6 +31,7 @@ type LoadState =
 /**
  * 폴더 안 (Figma 649:5598 빈 폴더, 649:5685 항목 있음 + "코디 추가")
  * 항목은 최신순 2열, 카드 높이는 내용에 따라 다르다
+ * + 메뉴: 코디 추가 · 폴더 수정 · 폴더 삭제(한 번 더 확인). 항목 수정·삭제는 크게 보기에서 (Issue #128)
  * 서버는 항목을 나눠서 주므로, 목록 끝이 화면에 보이면 다음 묶음을 이어 받는다 (Issue #79)
  */
 export default function FolderDetailPage() {
@@ -48,17 +58,33 @@ export default function FolderDetailPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  /* 이 화면에서 지운 항목. 지우기 전에 보낸 조회가 늦게 와도 다시 보이지 않게 그릴 때 뺀다 (Issue #128) */
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
+  /* 폴더 삭제 확인 창 */
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
+  const deletingNow = useRef(false);
 
   useHeader({
     backTo: '/stylemixer',
-    /* 없는 폴더에는 코디를 추가할 수 없다 */
+    /* 없는 폴더에는 할 수 있는 일이 없다 */
     add:
       state.status === 'error'
         ? undefined
         : {
-            label: '코디 추가',
-            menu: true,
-            onClick: () => navigate(`/stylemixer/folders/${folderId}/pick`),
+            label: '폴더 메뉴',
+            menu: [
+              {
+                label: '코디 추가',
+                onClick: () => navigate(`/stylemixer/folders/${folderId}/pick`),
+              },
+              {
+                label: '폴더 수정',
+                onClick: () => navigate(`/stylemixer/folders/${folderId}/edit`),
+              },
+              { label: '폴더 삭제', onClick: () => setConfirmingDelete(true) },
+            ],
           },
   });
 
@@ -187,10 +213,55 @@ export default function FolderDetailPage() {
     return () => observer.disconnect();
   }, [folderId, nextCursor, loadingMore, moreError]);
 
+  async function handleDeleteFolder() {
+    if (deletingNow.current) return;
+    deletingNow.current = true;
+    setDeleting(true);
+    setDeleteError(undefined);
+    try {
+      await deleteOutfitFolder(folderId);
+      /* 지우는 동안 다른 화면으로 갔으면 그대로 둔다 */
+      if (currentFolder.current === folderId) navigate('/stylemixer', { replace: true });
+    } catch {
+      setDeleteError('폴더를 삭제하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      deletingNow.current = false;
+      setDeleting(false);
+    }
+  }
+
+  /** 코디 삭제 또는 게시물 저장 취소 (피드에서 📌를 끄는 것과 같다). 끝나면 크게 보기를 닫는다 */
+  async function handleRemoveEntry(entry: FolderEntry) {
+    if (entry.type === 'saved_outfit') await deleteSavedOutfit(entry.saved_outfit.id);
+    else {
+      await unsavePost(entry.post.post_id);
+      await removePostFromFolders(entry.post.post_id);
+    }
+    setRemovedIds((prev) => [...prev, entry.id]);
+    setPreviewId(null);
+  }
+
+  const deleteDialog = confirmingDelete && (
+    <ConfirmDialog
+      title="폴더를 삭제할까요?"
+      description="폴더 안의 코디도 더 이상 볼 수 없어요."
+      confirmLabel="삭제"
+      danger
+      error={deleteError}
+      isSubmitting={deleting}
+      onConfirm={handleDeleteFolder}
+      onCancel={() => {
+        setConfirmingDelete(false);
+        setDeleteError(undefined);
+      }}
+    />
+  );
+
   if (state.status === 'loading') {
     return (
       <main>
         <LoadingNotice message="폴더를 불러오고 있어요" />
+        {deleteDialog}
       </main>
     );
   }
@@ -202,13 +273,14 @@ export default function FolderDetailPage() {
     );
   }
 
-  const { folder, entries } = state;
+  const { folder } = state;
+  const entries = state.entries.filter((entry) => !removedIds.includes(entry.id));
   const preview = previewId ? (entries.find((e) => e.id === previewId) ?? null) : null;
   return (
     <main>
       <h1 className="mt-[37px] truncate text-body1-ko text-black">{folder.name}</h1>
 
-      {entries.length === 0 ? (
+      {entries.length === 0 && !nextCursor ? (
         /* 헤더와 NavBar 사이 가운데 (Issue #87) */
         <div className="pointer-events-none fixed inset-x-5 top-[100px] bottom-[90px] flex items-center justify-center">
           <p className="text-center text-caption-ko text-black/50">
@@ -243,11 +315,17 @@ export default function FolderDetailPage() {
 
       {preview && (
         <EntryPreview
+          key={preview.id}
           entry={preview}
           onClose={() => setPreviewId(null)}
+          onRepick={(outfit) =>
+            navigate(`/stylemixer/folders/${folderId}/pick`, { state: { editing: outfit } })
+          }
+          onRemove={handleRemoveEntry}
           onImageError={handleImageError}
         />
       )}
+      {deleteDialog}
     </main>
   );
 }

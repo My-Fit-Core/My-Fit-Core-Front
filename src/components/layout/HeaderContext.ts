@@ -16,12 +16,13 @@ export type HeaderRightAction = {
 } & ({ icon: IconName; variant?: never } | { icon?: never; variant: 'destructive-text' });
 
 export type HeaderAddAction = {
-  /** 화면 읽기용 이름. menu면 아래에 뜨는 버튼 글자 */
+  /** 화면 읽기용 이름 */
   label: string;
-  onClick: () => void;
-  /** true면 바로 실행하지 않고, 아래에 작은 버튼을 먼저 띄운다 */
-  menu?: boolean;
-};
+} & (
+  | { onClick: () => void; menu?: never }
+  /** 있으면 바로 실행하지 않고, 아래에 작은 버튼들을 먼저 띄운다 (위에서부터, Issue #128) */
+  | { menu: { label: string; onClick: () => void }[]; onClick?: never }
+);
 
 export type HeaderOptions = {
   type?: HeaderType;
@@ -67,7 +68,8 @@ export function useHeader(options: HeaderOptions): void {
   const rightLabel = options.right?.label;
   const rightVariant = options.right?.variant;
   const addLabel = options.add?.label;
-  const addMenu = options.add?.menu;
+  /* 메뉴는 글자가 바뀔 때만 다시 만든다 (배열은 그릴 때마다 새로 생기므로) */
+  const addMenu = options.add?.menu?.map((item) => item.label).join('\n');
 
   /* 화면이 그려지기 전에 적용해서 기본 헤더가 잠깐 보이는 깜빡임을 막는다 */
   useLayoutEffect(() => {
@@ -88,7 +90,15 @@ export function useHeader(options: HeaderOptions): void {
               }
             : undefined,
       add: addLabel
-        ? { label: addLabel, menu: addMenu, onClick: () => latest.current.add?.onClick() }
+        ? addMenu === undefined
+          ? { label: addLabel, onClick: () => latest.current.add?.onClick?.() }
+          : {
+              label: addLabel,
+              menu: addMenu.split('\n').map((label, index) => ({
+                label,
+                onClick: () => latest.current.add?.menu?.[index]?.onClick(),
+              })),
+            }
         : undefined,
     });
     return () => setOptions({});

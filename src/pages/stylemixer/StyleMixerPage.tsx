@@ -23,7 +23,10 @@ export default function StyleMixerPage() {
   const refreshPhotos = usePhotoRefresh();
 
   useHeader({
-    add: { label: '폴더 추가', menu: true, onClick: () => navigate('/stylemixer/folders/new') },
+    add: {
+      label: '폴더 추가',
+      menu: [{ label: '폴더 추가', onClick: () => navigate('/stylemixer/folders/new') }],
+    },
   });
 
   useEffect(() => {

@@ -1,8 +1,9 @@
-import { apiRequest } from '@/apis/client';
+import { ApiError, apiRequest } from '@/apis/client';
 import { uploadMedia, type MediaUploadTask } from '@/apis/upload';
 import { auth } from '@/services/auth';
 import { findMyGarment } from '@/utils/folderEntry';
 import type {
+  FolderChanges,
   FolderCreate,
   FolderEntry,
   FolderEntryPage,
@@ -354,6 +355,149 @@ export async function createOutfitFolder(
 }
 
 /**
+ * 바뀐 값만 보내고, 그 사이 다른 곳에서 먼저 바뀌어 버전이 다르면 최신 버전으로 **한 번 더** 보낸다.
+ * 이 화면에서 바꾸지 않은 값은 보내지 않으므로 다른 곳의 수정이 남고, 같은 값은 나중에 저장한 쪽이 남는다
+ * (캘린더 기록 수정과 같은 방식, Issue #128)
+ */
+async function patchLatest<T extends { version: number }>(
+  path: string,
+  version: number,
+  changes: object,
+): Promise<T> {
+  const send = (expected: number) =>
+    apiRequest<T>(path, { method: 'PATCH', body: { ...changes, expected_version: expected } });
+  try {
+    return await send(version);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'VERSION_CONFLICT') throw error;
+    const latest = await apiRequest<T>(path);
+    return send(latest.version);
+  }
+}
+
+/** 지우기. 이미 없으면(404) 지워진 것으로 본다 (응답을 못 받고 다시 눌렀을 때) */
+async function deleteIfExists(path: string): Promise<void> {
+  try {
+    await apiRequest<void>(path, { method: 'DELETE' });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+  }
+}
+
+/** PATCH /api/v1/outfit-folders/{folderId}: 바꾼 이름·대표 사진만 보낸다 (Issue #128) */
+export async function updateOutfitFolder(
+  folder: Pick<OutfitFolder, 'id' | 'version'>,
+  changes: FolderChanges,
+): Promise<OutfitFolder> {
+  const name = changes.name?.trim();
+  if (auth) {
+    const updated = await patchLatest<OutfitFolder>(
+      `/outfit-folders/${encodeURIComponent(folder.id)}`,
+      folder.version,
+      { ...changes, ...(name !== undefined && { name }) },
+    );
+    /* 안의 항목은 그대로라 남기고, 폴더 정보만 새 값으로. 먼저 보낸 조회의 옛 응답은 기억하지 않는다 */
+    cacheGeneration += 1;
+    cachedFolder.set(updated.id, updated);
+    if (cachedFolders) {
+      cachedFolders = {
+        items: cachedFolders.items.map((item) => (item.id === updated.id ? updated : item)),
+      };
+    }
+    return updated;
+  }
+  let record: FolderRecord;
+  try {
+    record = findFolder(folder.id);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  if (name !== undefined) {
+    if (!name) return Promise.reject(new Error('폴더 이름을 입력해 주세요'));
+    if (folders.some((f) => f !== record && f.name.toLowerCase() === name.toLowerCase())) {
+      return Promise.reject(new Error('같은 이름의 폴더가 있어요'));
+    }
+    record.name = name;
+  }
+  if (changes.cover_upload_id !== undefined) {
+    record.uploadedCoverUrl = changes.cover_upload_id
+      ? (uploads.get(changes.cover_upload_id) ?? null)
+      : null;
+  }
+  record.version += 1;
+  return delay(toFolder(record));
+}
+
+/**
+ * DELETE /api/v1/outfit-folders/{folderId} (Issue #128)
+ * 서버에는 코디·저장한 게시물이 남지만, 앱에서 코디를 볼 수 있는 곳은 폴더뿐이라 다시 볼 수 없다
+ */
+export async function deleteOutfitFolder(folderId: string): Promise<void> {
+  if (auth) {
+    await deleteIfExists(`/outfit-folders/${encodeURIComponent(folderId)}`);
+    cacheGeneration += 1;
+    cachedFolder.delete(folderId);
+    cachedEntries.delete(folderId);
+    if (cachedFolders) {
+      cachedFolders = { items: cachedFolders.items.filter((item) => item.id !== folderId) };
+    }
+    return;
+  }
+  const index = folders.findIndex((f) => f.id === folderId);
+  if (index >= 0) folders.splice(index, 1);
+  await delay(undefined);
+}
+
+/**
+ * PATCH /api/v1/saved-outfits/{id}: 코디의 옷 바꾸기. 제목은 첫 옷 이름으로 다시 만든다 (Issue #128)
+ * 추천으로 만든 코디는 옷이 추천과 달라지면 서버가 거절해서(409) 추천 연결을 함께 끊는다
+ */
+export async function updateSavedOutfit(
+  outfit: SavedOutfit,
+  changes: { title: string; garment_ids: string[] },
+): Promise<void> {
+  if (auth) {
+    await patchLatest<SavedOutfit>(
+      `/saved-outfits/${encodeURIComponent(outfit.id)}`,
+      outfit.version,
+      { ...changes, ...(outfit.source_recommendation_id && { source_recommendation_id: null }) },
+    );
+    forgetFolderCaches();
+    return;
+  }
+  for (const folder of folders) {
+    folder.entries = folder.entries.map((entry) =>
+      entry.type === 'saved_outfit' && entry.saved_outfit.id === outfit.id
+        ? {
+            ...entry,
+            saved_outfit: {
+              ...entry.saved_outfit,
+              ...changes,
+              version: entry.saved_outfit.version + 1,
+            },
+          }
+        : entry,
+    );
+  }
+  await delay(undefined);
+}
+
+/** DELETE /api/v1/saved-outfits/{id}: 코디 삭제. 들어 있던 폴더에서도 빠진다 (Issue #128) */
+export async function deleteSavedOutfit(outfitId: string): Promise<void> {
+  if (auth) {
+    await deleteIfExists(`/saved-outfits/${encodeURIComponent(outfitId)}`);
+    forgetFolderCaches();
+    return;
+  }
+  for (const folder of folders) {
+    folder.entries = folder.entries.filter(
+      (entry) => entry.type !== 'saved_outfit' || entry.saved_outfit.id !== outfitId,
+    );
+  }
+  await delay(undefined);
+}
+
+/**
  * GET /api/v1/outfit-folders/{folderId}/entries (최신순)
  * 서버는 여러 번 나눠서 준다: 다음 묶음은 받은 next_cursor를 넘긴다 (null이면 끝). Mock은 한 번에 전부
  */
@@ -378,12 +522,6 @@ export async function getFolderEntries(
     return Promise.reject(error);
   }
 }
-
-/**
- * 따라입기 코디를 저장할 수 있는지. 따라입기는 찾은 옷이 아직 예시 옷장 옷이라(POST /mimic-jobs 연결 전)
- * 로그인 상태에서는 저장하지 않고 안내만 보여 준다 (Issue #79). 따라입기 연결 때 없앤다
- */
-export const canSaveOutfits = !auth;
 
 /**
  * POST /api/v1/saved-outfits: 옷장 옷으로 코디를 만들고 folder_ids 폴더에 함께 넣는다 (Issue #112)

@@ -5,6 +5,8 @@ import type { WeatherTagId } from '@/constants/weatherTags';
 export type FeedItem = {
   id: string;
   imageUrl?: string;
+  /** 내 옷장 옷 이름 (따라입기 코디 제목용, 있을 때만) */
+  name?: string;
 };
 
 /** 피드 게시물 */
@@ -39,7 +41,15 @@ export type FeedFilter = {
 };
 
 /** 내 옷장으로 따라입기 결과 */
-export type FollowWearResult = { status: 'found'; items: FeedItem[] } | { status: 'not-found' };
+export type FollowWearResult =
+  | {
+      status: 'found';
+      /** 찾은 내 옷 (게시물 옷 순서) */
+      items: FeedItem[];
+      /** 서버 따라입기 작업 id (저장 때 source_mimic_job_id). 데모 모드는 없음 */
+      jobId?: string;
+    }
+  | { status: 'not-found' };
 
 /** 게시물 올리기 */
 export type NewFeedPost = {

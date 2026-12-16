@@ -156,7 +156,7 @@ export default function MyPage() {
             </h2>
             <Link
               to="/mypage/styles"
-              className="inline-flex shrink-0 items-center gap-1 text-body2-ko text-black"
+              className="-mr-2 inline-flex min-h-11 shrink-0 items-center gap-1 px-2 text-body2-ko text-black"
             >
               관리하기
               <Icon name="prev" size={12} className="shrink-0 rotate-180" />

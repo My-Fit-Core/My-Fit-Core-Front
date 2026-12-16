@@ -41,6 +41,22 @@ export function outfitParts(outfit: SavedOutfit): OutfitParts {
 const garmentCache = new Map<string, { item: ClothingDisplayItem | null; expires: number }>();
 const garmentRequests = new Map<string, Promise<ClothingDisplayItem | null>>();
 
+/**
+ * 내 옷 하나 (로그인 상태, 기억 사용). null = 옷장에서 삭제된 옷. 따라입기 찾음 화면도 쓴다 (Issue #120)
+ * 요청을 여러 화면이 함께 쓰므로 화면·시간 제한 신호가 아니라 계정 신호를 넘긴다 (PR #121 리뷰)
+ */
+export function loadMyGarment(id: string, userId: string, accountSignal: AbortSignal) {
+  return loadGarment(id, userId, accountSignal);
+}
+
+/**
+ * 아직 응답이 없는 옷 조회를 함께 쓰는 목록에서 뺀다. 다음에 찾으면 새로 요청한다 (PR #121 리뷰)
+ * 요청을 취소하지는 않아서 이미 기다리던 화면(폴더 등)은 그대로 결과를 받는다
+ */
+export function forgetPendingGarments(ids: string[], userId: string) {
+  ids.forEach((id) => garmentRequests.delete(`${userId}:${id}`));
+}
+
 function loadGarment(id: string, userId: string, signal: AbortSignal) {
   const key = `${userId}:${id}`;
   const cached = garmentCache.get(key);
@@ -66,7 +82,10 @@ function loadGarment(id: string, userId: string, signal: AbortSignal) {
       }
       throw error;
     })
-    .finally(() => garmentRequests.delete(key));
+    .finally(() => {
+      /* 그 사이 새로 보낸 요청은 지우지 않는다 */
+      if (garmentRequests.get(key) === request) garmentRequests.delete(key);
+    });
   garmentRequests.set(key, request);
   return request;
 }

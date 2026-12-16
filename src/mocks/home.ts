@@ -8,10 +8,12 @@ import sampleCodi7 from '@/assets/images/samples/outfit-07.jpg';
 import sampleCodi8 from '@/assets/images/samples/outfit-08.jpg';
 import { ApiError, apiRequest, createIdempotencyKey } from '@/apis/client';
 import { getGarment, toClothingDisplayItem } from '@/apis/closet';
+import type { Ootd } from '@/apis/ootd';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import { CLOCK_MARGIN_MS } from '@/hooks/usePhotoRefresh';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
+import type { WearRecommendation } from '@/types/calendar';
 import type { ClothingDisplayItem } from '@/types/clothing';
 import type {
   CodiRecommendation,
@@ -170,6 +172,11 @@ type RecommendationSet = {
   id: string;
   status: 'ready' | 'insufficient_wardrobe';
   outfits: { id: string; garment_ids: string[] }[];
+  missing_categories?: string[];
+  /** requested_count_not_reached = 요청한 3개보다 적게 만들어짐 */
+  shortfall_reasons?: string[];
+  /** 추천을 만든 엔진. AI 하루 추천은 ai-server-daily-*, 예비 추천은 …:ai-fallback */
+  engine_version?: string;
   expires_at: string;
   target_date: string;
 };
@@ -261,8 +268,9 @@ export function nextZonedMidnight(timeZone: string | undefined, now = new Date()
  * 같은 날·같은 추구미 추천을 다시 보여 주려고 기억해 두는 추천 세트 id (Issue #108 협의)
  * 날짜는 서버 사용자 시간대 기준 (PR #109 리뷰)
  */
+const RECOMMENDATION_PREFIX = 'mapiko.recommendation.';
 function recommendationStorageKey(userId: string, aestheticId: string | undefined, today: string) {
-  return `mapiko.recommendation.${userId}.${today}.${aestheticId ?? 'main'}`;
+  return `${RECOMMENDATION_PREFIX}${userId}.${today}.${aestheticId ?? 'main'}`;
 }
 
 function readStorage(key: string) {
@@ -306,7 +314,15 @@ async function getSavedRecommendation(
      * 서버 사용자 시간대 기준 오늘의 세트이고 아직 만료 전일 때만 다시 쓴다.
      * expires_at은 만든 시각 + 24시간이라 자정이 지나도 남아 있을 수 있다 (PR #109 리뷰)
      */
-    return set.target_date === today && Date.parse(set.expires_at) > Date.now() ? set : undefined;
+    /*
+     * AI 하루 추천으로 만든 세트만 다시 쓴다. 예비 추천(AI 실패·시간 초과)은 추구미마다 거의 같은 코디라
+     * 하루 종일 붙잡지 않고 다음에 다시 받는다 (12/16 사용자)
+     * ponytail: AI가 계속 실패하는 날엔 홈에 올 때마다 다시 기다린다(최대 10초). 실패 횟수 제한은 필요할 때
+     */
+    const fromAi = set.engine_version?.startsWith('ai-server-daily') ?? false;
+    return set.target_date === today && Date.parse(set.expires_at) > Date.now() && fromAi
+      ? set
+      : undefined;
   } catch (e) {
     /* 찾을 수 없으면(지워졌거나 다른 계정) 새로 받는다. 그 밖의 실패는 다시 시도 안내 */
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return undefined;
@@ -322,7 +338,11 @@ async function loadCodiGarments(garmentIds: string[], userId: string, signal: Ab
   const garments = found.filter((item) => item !== null);
   const expiry = Math.min(...garments.map(({ id }) => garmentCache.get(id)?.expires ?? Infinity));
   return {
-    items: garments.map((item) => ({ id: item.id, imageUrl: item.imageUrl ?? undefined })),
+    items: garments.map((item) => ({
+      id: item.id,
+      imageUrl: item.imageUrl ?? undefined,
+      name: item.name,
+    })),
     garments,
     missingCount: found.length - garments.length,
     photosExpireAt: Number.isFinite(expiry) ? new Date(expiry).toISOString() : undefined,
@@ -358,11 +378,9 @@ export async function getTodayRecommendations(options: {
   userId?: string;
   /** 서버 프로필의 사용자 시간대. 없으면 기기 시간대 */
   timeZone?: string;
-  /** true면 받아 둔 추천을 쓰지 않고 새로 만든다 (오늘입기가 409로 실패했을 때, PR #109 리뷰) */
-  fresh?: boolean;
   signal: AbortSignal;
 }): Promise<TodayRecommendations> {
-  const { aestheticId, location, userId, timeZone, fresh, signal } = options;
+  const { aestheticId, location, userId, timeZone, signal } = options;
   if (!recommendationsFromServer) {
     return {
       codis: await getMockRecommendations(options.style),
@@ -374,7 +392,7 @@ export async function getTodayRecommendations(options: {
 
   const today = zonedToday(timeZone);
   const key = recommendationStorageKey(userId, aestheticId, today);
-  let set = fresh ? undefined : await getSavedRecommendation(key, userId, today, signal);
+  let set = await getSavedRecommendation(key, userId, today, signal);
   if (!set) {
     set = await apiRequest<RecommendationSet>('/recommendations', {
       method: 'POST',
@@ -392,7 +410,9 @@ export async function getTodayRecommendations(options: {
   const parsedExpiry = Date.parse(set.expires_at);
   const expiresAt = Number.isFinite(parsedExpiry) ? parsedExpiry : Infinity;
   const dayEndsAt = nextZonedMidnight(timeZone);
-  if (set.status !== 'ready') return { codis: [], expiresAt, dayEndsAt };
+  if (set.status !== 'ready') {
+    return { codis: [], expiresAt, dayEndsAt, missingCategories: set.missing_categories ?? [] };
+  }
 
   const { id: setId, target_date: targetDate } = set;
   const codis = await Promise.all(
@@ -403,24 +423,68 @@ export async function getTodayRecommendations(options: {
       ...(await loadCodiGarments(outfit.garment_ids, userId, signal)),
     })),
   );
-  return { codis, expiresAt, dayEndsAt };
+  return {
+    codis,
+    expiresAt,
+    dayEndsAt,
+    missingCategories: set.missing_categories ?? [],
+    fewerThanRequested: set.shortfall_reasons?.includes('requested_count_not_reached') ?? false,
+  };
 }
 
 /**
- * "오늘입기": 추천 코디를 착장 기록으로 바로 저장 (POST /recommendations/{id}/accept, Issue #108)
+ * 옷장 빈틈 (GET /closet/gaps, AI 빈틈 분석). 무엇이 없어서 추천이 막히는지 한국어 문장으로 받는다.
+ * 보조 안내라서 실패하면 빈 배열(안내를 숨긴다). 데모는 예시 한 줄
+ */
+export async function getClosetGaps(userId: string | undefined, signal: AbortSignal) {
+  if (!recommendationsFromServer) return ['하의를 한 벌 더 등록하면 코디가 2개에서 4개로 늘어요'];
+  if (!userId) return [];
+  try {
+    const { gaps } = await apiRequest<{ gaps: { message: string }[] }>('/closet/gaps', {
+      userId,
+      signal,
+    });
+    return gaps.map((gap) => gap.message);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * "오늘입기": 추천 코디를 착장 기록으로 저장 (POST /recommendations/{id}/accept, Issue #108).
+ * 기록 화면에서 "저장"을 누를 때 부른다 (Issue #116).
  * 저장 날짜(worn_on)는 세트의 target_date여야 한다 (명세, PR #109 리뷰).
  * 같은 날 다른 코디도 기록할 수 있고 같은 코디를 다시 저장하면 기존 기록을 돌려준다.
- * 409 = 추천이 만료됐거나 추천에 쓴 옷이 삭제됨 등 → 화면은 새 추천을 받는다
+ * 409 = 추천이 만료됐거나 추천에 쓴 옷이 삭제됨 등 → 화면은 홈에서 다시 고르게 안내한다
  */
-export function wearRecommendationToday(
-  codi: CodiRecommendation & { setId: string; targetDate: string },
-  options: { userId: string; idempotencyKey: string },
+export function acceptRecommendation(
+  wear: WearRecommendation,
+  wornOn: string,
+  idempotencyKey: string,
 ) {
-  return apiRequest(`/recommendations/${encodeURIComponent(codi.setId)}/accept`, {
+  return apiRequest<Ootd>(`/recommendations/${encodeURIComponent(wear.setId)}/accept`, {
     method: 'POST',
-    body: { outfit_id: codi.id, worn_on: codi.targetDate },
-    ...options,
+    body: { outfit_id: wear.outfitId, worn_on: wornOn },
+    userId: wear.userId,
+    idempotencyKey,
   });
+}
+
+/** 못 쓰게 된 추천 세트를 잊는다. 홈에 돌아가면 새로 추천받는다 (PR #109 리뷰의 409 처리, Issue #116) */
+export function forgetRecommendationSet(setId: string) {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(RECOMMENDATION_PREFIX) && localStorage.getItem(key) === setId)
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    /* 저장소를 못 쓰면 기억해 둔 추천도 없다 */
+  }
+}
+
+/** 오늘입기 콜라주에 쓸 옷 정보. 사진 주소가 만료됐으면 새로 받는다. 삭제된 옷은 뺀다 (Issue #116) */
+export async function getOutfitGarments(ids: string[], userId: string, signal: AbortSignal) {
+  const found = await Promise.all(ids.map((id) => getRecommendedGarment(id, userId, signal)));
+  return found.filter((item) => item !== null);
 }
 
 /**
@@ -438,7 +502,7 @@ function getMockRecommendations(style: PursuitStyleId | undefined): Promise<Codi
       imageUrl: SAMPLE_CODI_IMAGES[(offset + i) % SAMPLE_CODI_IMAGES.length],
       items: Array.from({ length: Math.min(3, closet.length) }, (_, j) => {
         const item = closet[(offset + i + j) % closet.length];
-        return { id: item.id, imageUrl: item.imageUrl ?? undefined };
+        return { id: item.id, imageUrl: item.imageUrl ?? undefined, name: item.name };
       }),
     })),
   );

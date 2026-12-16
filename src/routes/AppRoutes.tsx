@@ -29,6 +29,7 @@ import SplashPage from '@/pages/splash/SplashPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import FolderCreatePage from '@/pages/stylemixer/FolderCreatePage';
 import FolderDetailPage from '@/pages/stylemixer/FolderDetailPage';
+import FolderEditPage from '@/pages/stylemixer/FolderEditPage';
 import OutfitPickPage from '@/pages/stylemixer/OutfitPickPage';
 import StyleMixerPage from '@/pages/stylemixer/StyleMixerPage';
 
@@ -92,6 +93,7 @@ export function AppRoutes() {
           <Route path="/stylemixer" element={<StyleMixerPage />} />
           <Route path="/stylemixer/folders/new" element={<FolderCreatePage />} />
           <Route path="/stylemixer/folders/:folderId" element={<FolderDetailPage />} />
+          <Route path="/stylemixer/folders/:folderId/edit" element={<FolderEditPage />} />
           <Route path="/feed" element={<FeedPage />} />
           <Route path="/feed/new" element={<FeedUploadPage />} />
           <Route path="/feed/:postId" element={<FeedPostPage />} />
