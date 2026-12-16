@@ -161,7 +161,7 @@ export function publishFeedPost(
   });
 }
 
-/** DELETE /feed/{id}: 공개하지 않고 그만둔 초안 지우기 */
+/** DELETE /feed/{id}: 내 게시물 지우기 (공개하지 않고 그만둔 초안 포함). 이미 지운 것을 다시 지워도 성공한다 */
 export function deleteFeedPost(postId: string) {
   return apiRequest<unknown>(`/feed/${encodeURIComponent(postId)}`, { method: 'DELETE' });
 }

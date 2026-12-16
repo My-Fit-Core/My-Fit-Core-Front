@@ -45,6 +45,8 @@ import { forgetPendingGarments, loadMyGarment } from '@/utils/folderEntry';
  */
 
 const MOCK_DELAY_MS = 300;
+/** 데모 모드에서 내가 올린 게시물의 작성자 이름 */
+const MY_MOCK_NAME = '나';
 /* 따라입기 매칭은 오래 걸리는 작업이라 로딩 화면이 보이게 길게 */
 const MATCH_DELAY_MS = 1500;
 
@@ -519,6 +521,16 @@ export function discardFeedDraft(task: FeedUploadTask) {
   deleteFeedPost(postId).catch(() => {});
 }
 
+/** 데모 모드에서 내가 올린 게시물인지 */
+export const isMyMockPost = (post: FeedPost) => post.authorName === MY_MOCK_NAME;
+
+/** 내가 올린 게시물 삭제 (데모 모드 Mock, Issue #162) */
+export function deleteMockFeedPost(postId: string): Promise<void> {
+  const index = posts.findIndex(({ id }) => id === postId);
+  if (index >= 0) posts.splice(index, 1);
+  return delay(undefined);
+}
+
 /** 게시물 올리기 (데모 모드 Mock) */
 export function createFeedPost(input: NewFeedPost): Promise<FeedPost> {
   const post: FeedPost = {
@@ -526,7 +538,7 @@ export function createFeedPost(input: NewFeedPost): Promise<FeedPost> {
     imageUrl: input.imageUrl,
     /* 올린 사진의 실제 세로/가로 비율. 못 읽었으면 기본 1.25 (PR #47 리뷰) */
     imageRatio: input.imageRatio ?? 1.25,
-    authorName: '나',
+    authorName: MY_MOCK_NAME,
     createdAt: new Date().toISOString(),
     style: input.style,
     weather: input.weather,

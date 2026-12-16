@@ -1,16 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '@/apis/client';
-import { fromServerWeatherTag, getFeedPost, type FeedPostResponse } from '@/apis/feedPosts';
+import {
+  deleteFeedPost,
+  fromServerWeatherTag,
+  getFeedPost,
+  type FeedPostResponse,
+} from '@/apis/feedPosts';
 import FollowWearIcon from '@/assets/images/feed/follow-wear.svg?react';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Icon from '@/components/common/Icon';
 import LoadingNotice from '@/components/stylemixer/LoadingNotice';
 import { getClothingCategoryLabel } from '@/constants/clothingCategories';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
 import { useAesthetics } from '@/hooks/useAesthetics';
+import { MyProfileContext } from '@/hooks/useMyProfile';
 import { earliestExpiry, usePhotoRefresh } from '@/hooks/usePhotoRefresh';
-import { getFeedPost as getMockFeedPost, setPostLiked } from '@/mocks/feed';
+import {
+  deleteMockFeedPost,
+  getFeedPost as getMockFeedPost,
+  isMyMockPost,
+  setPostLiked,
+} from '@/mocks/feed';
 import type { FeedItem } from '@/types/feed';
 
 function formatDate(createdAt: string): string {
@@ -21,6 +33,10 @@ function formatDate(createdAt: string): string {
 type DetailPost = {
   imageUrl?: string;
   authorName: string;
+  /** 서버 게시물의 작성자. 내 계정과 같으면 삭제할 수 있다 (Issue #162) */
+  authorId?: string;
+  /** 데모 모드에서 내가 올린 게시물 */
+  isMyMock?: boolean;
   createdAt: string;
   caption?: string;
   styleName?: string;
@@ -50,6 +66,7 @@ function projectPost(post: FeedPostResponse): Extract<DetailState, { status: 're
     post: {
       imageUrl: post.media[0]?.url,
       authorName: post.author.display_name ?? '작성자',
+      authorId: post.author.id,
       createdAt: post.created_at,
       caption: post.caption,
       weatherName: weather ? WEATHER_TAGS[weather] : undefined,
@@ -75,6 +92,8 @@ export default function FeedPostPage() {
   const { postId = '' } = useParams();
   const { state } = useLocation();
   const fromArchive = state?.archiveKind === 'likes' || state?.archiveKind === 'posts';
+  /* 삭제한 뒤 돌아갈 목록 (Issue #162) */
+  const listPath = fromArchive ? `/mypage/${state.archiveKind}` : '/feed';
   // 기존 피드 목업이 발급하는 ID만 목업에서 읽는다. 아카이브 진입은 항상 서버에서 조회한다.
   const isMock = !fromArchive && /^p\d+(?:-\d+)?$/.test(postId);
 
@@ -84,6 +103,7 @@ export default function FeedPostPage() {
       postId={postId}
       isMock={isMock}
       fromArchive={fromArchive}
+      listPath={listPath}
     />
   );
 }
@@ -92,12 +112,16 @@ function FeedPostDetail({
   postId,
   isMock,
   fromArchive,
+  listPath,
 }: {
   postId: string;
   isMock: boolean;
   fromArchive: boolean;
+  listPath: string;
 }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const myId = useContext(MyProfileContext)?.account.id;
   const [detail, setDetail] = useState<DetailState>({ status: 'loading' });
   const { items: aesthetics } = useAesthetics();
   const [attempt, setAttempt] = useState(0);
@@ -105,6 +129,19 @@ function FeedPostDetail({
   const refreshPhotos = usePhotoRefresh();
   /* 좋아요를 서버에 보내는 중 (연달아 누르면 무시) */
   const liking = useRef(false);
+  /* 삭제 확인 창 (Issue #162) */
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
+  const deletingNow = useRef(false);
+  /* 지우는 사이 다른 화면으로 갔으면 목록으로 끌고 가지 않는다 */
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
   /* 실패 안내는 잠깐 보였다가 사라진다 */
   useEffect(() => {
@@ -126,6 +163,7 @@ function FeedPostDetail({
                 status: 'ready',
                 post: {
                   ...post,
+                  isMyMock: isMyMockPost(post),
                   styleName: post.style ? PURSUIT_STYLES[post.style] : undefined,
                   weatherName: post.weather ? WEATHER_TAGS[post.weather] : undefined,
                 },
@@ -252,11 +290,35 @@ function FeedPostDetail({
     }
   }
 
+  const isMine = isMock
+    ? post.isMyMock === true
+    : post.authorId !== undefined && post.authorId === myId;
+
+  /* 삭제하면 보던 목록으로 간다. 목록은 열 때 새로 받으므로 지운 게시물이 빠져 있다 (Issue #162) */
+  async function handleDelete() {
+    if (deletingNow.current) return;
+    deletingNow.current = true;
+    setDeleting(true);
+    setDeleteError(undefined);
+    try {
+      await (isMock ? deleteMockFeedPost(postId) : deleteFeedPost(postId));
+    } catch (error) {
+      /* 404 = 이미 없는 게시물. 지운 것과 같다 */
+      if (!(error instanceof ApiError && error.status === 404)) {
+        deletingNow.current = false;
+        setDeleting(false);
+        setDeleteError('게시물을 삭제하지 못했어요. 다시 시도해 주세요.');
+        return;
+      }
+    }
+    if (onScreen.current) navigate(listPath, { replace: true });
+  }
+
   return (
     <main className="flex flex-col pb-[40px]">
       <PostImage key={post.imageUrl} imageUrl={post.imageUrl} onError={handlePhotoError} />
 
-      <div className="mt-[12px] flex items-center gap-[24px]">
+      <div className="mt-[12px] flex items-center gap-[24px] max-[359px]:gap-[12px]">
         <button
           type="button"
           onClick={toggleLike}
@@ -269,13 +331,39 @@ function FeedPostDetail({
         {/* 따라입기: 로그인 상태는 POST /mimic-jobs (Issue #120) */}
         <button
           type="button"
-          onClick={() => navigate(`/feed/${postId}/follow`)}
-          className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko text-black"
+          onClick={() => navigate(`/feed/${postId}/follow`, { state })}
+          className="-my-[10px] flex h-[44px] items-center gap-[2px] text-caption-ko whitespace-nowrap text-black"
         >
           <FollowWearIcon aria-hidden="true" width={24} height={24} />내 옷장으로 따라입기
         </button>
+        {/* 내가 올린 게시물만. 캘린더 "삭제"와 같은 아이콘 (Figma에 없음, Issue #162) */}
+        {isMine && (
+          <button
+            type="button"
+            onClick={() => setConfirmingDelete(true)}
+            className="-my-[10px] flex h-[44px] min-w-[44px] items-center gap-[2px] text-caption-ko whitespace-nowrap text-black"
+          >
+            <Icon name="delete" />
+            삭제
+          </button>
+        )}
       </div>
       {notice && <LoadingNotice message={notice} />}
+      {confirmingDelete && (
+        <ConfirmDialog
+          title="게시물을 삭제할까요?"
+          description="삭제한 게시물은 되돌릴 수 없어요."
+          confirmLabel="삭제"
+          danger
+          error={deleteError}
+          isSubmitting={deleting}
+          onConfirm={handleDelete}
+          onCancel={() => {
+            setConfirmingDelete(false);
+            setDeleteError(undefined);
+          }}
+        />
+      )}
 
       <div className="mt-[18px] flex items-baseline gap-[20px]">
         <p className="text-subheading2-ko text-black">{post.authorName}</p>

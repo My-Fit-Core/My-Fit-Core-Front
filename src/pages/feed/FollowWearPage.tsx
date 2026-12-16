@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, createIdempotencyKey } from '@/apis/client';
 import ArchiveStackIcon from '@/assets/images/feed/archive-stack.svg?react';
 import matchingMascot from '@/assets/images/feed/matching-mascot.png';
@@ -38,6 +38,8 @@ function saveErrorMessage(error: unknown) {
 export default function FollowWearPage() {
   const { postId = '' } = useParams();
   const navigate = useNavigate();
+  /* 게시물 상세가 어느 목록에서 열렸는지 (돌아갈 때 그대로 돌려준다, Issue #162) */
+  const { state } = useLocation();
   const account = useContext(MyProfileContext);
   const userId = account?.account.id;
   const accountSignal = account?.signal;
@@ -92,7 +94,7 @@ export default function FollowWearPage() {
     };
   }, [postId, results, failures, ready, userId, accountSignal]);
 
-  const backToPost = () => navigate(`/feed/${postId}`, { replace: true });
+  const backToPost = () => navigate(`/feed/${postId}`, { replace: true, state });
 
   function retry() {
     delete requestKeys.current[postId];
