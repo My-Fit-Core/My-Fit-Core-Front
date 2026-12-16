@@ -15,6 +15,8 @@ export type EntryPreviewProps = {
   onRepick: (outfit: SavedOutfit) => void;
   /** 코디 삭제 또는 게시물 저장 취소. 성공하면 부른 쪽이 크게 보기를 닫는다 */
   onRemove: (entry: FolderEntry) => Promise<void>;
+  /** 게시물 사진을 못 불러왔을 때 (Issue #110) */
+  onImageError?: (entry: FolderEntry) => void;
 };
 
 /**
@@ -30,7 +32,13 @@ export type EntryPreviewProps = {
  * - 키보드: 열리면 닫기 버튼으로 포커스, Tab은 창 안에서만, 닫히면 연 카드로 돌아간다.
  *   닫기 버튼은 키보드 포커스일 때만 보인다 (터치는 아무 곳이나 눌러 닫으니 화면 디자인 그대로)
  */
-export default function EntryPreview({ entry, onClose, onRepick, onRemove }: EntryPreviewProps) {
+export default function EntryPreview({
+  entry,
+  onClose,
+  onRepick,
+  onRemove,
+  onImageError,
+}: EntryPreviewProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -116,7 +124,10 @@ export default function EntryPreview({ entry, onClose, onRepick, onRemove }: Ent
               <img
                 src={photo.url}
                 alt=""
-                onError={() => setFailedUrl(photo.url)}
+                onError={() => {
+                  setFailedUrl(photo.url);
+                  onImageError?.(entry);
+                }}
                 className="block max-h-[calc(100dvh-108px)] max-w-[calc(100vw-40px)] object-contain"
               />
             ) : (

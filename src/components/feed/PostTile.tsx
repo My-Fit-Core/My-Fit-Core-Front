@@ -19,6 +19,8 @@ export type PostTileProps = {
   onSave: () => void;
   /** 사진을 읽었을 때 실제 세로 ÷ 가로 (서버 게시물은 비율을 몰라서, Issue #87) */
   onImageRatio?: (ratio: number) => void;
+  /** 사진을 못 불러왔을 때 (주소가 만료됐으면 피드가 다시 받는다, Issue #110) */
+  onImageError?: () => void;
 };
 
 const LABEL: Record<PostTileAction, string> = { like: '좋아요', save: '폴더에 저장하기' };
@@ -68,6 +70,7 @@ export default function PostTile({
   onLike,
   onSave,
   onImageRatio,
+  onImageError,
 }: PostTileProps) {
   /* 사진을 못 읽었으면(주소 만료 등) 회색 칸만 */
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -139,7 +142,10 @@ export default function PostTile({
               const { naturalWidth, naturalHeight } = e.currentTarget;
               if (naturalWidth > 0) onImageRatio?.(naturalHeight / naturalWidth);
             }}
-            onError={() => setFailedUrl(post.imageUrl ?? null)}
+            onError={() => {
+              setFailedUrl(post.imageUrl ?? null);
+              onImageError?.();
+            }}
             className="pointer-events-none size-full object-cover"
           />
         )}

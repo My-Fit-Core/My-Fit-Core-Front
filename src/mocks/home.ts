@@ -10,6 +10,7 @@ import { ApiError, apiRequest, createIdempotencyKey } from '@/apis/client';
 import { getGarment, toClothingDisplayItem } from '@/apis/closet';
 import type { Ootd } from '@/apis/ootd';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
+import { CLOCK_MARGIN_MS } from '@/hooks/usePhotoRefresh';
 import { getClosetItems } from '@/mocks/closetItems';
 import { auth } from '@/services/auth';
 import type { WearRecommendation } from '@/types/calendar';
@@ -192,7 +193,7 @@ const garmentCache = new Map<string, { item: ClothingDisplayItem | null; expires
  */
 async function getRecommendedGarment(id: string, userId: string, signal: AbortSignal) {
   const cached = garmentCache.get(id);
-  if (cached && cached.expires > Date.now()) return cached.item;
+  if (cached && cached.expires > Date.now() + CLOCK_MARGIN_MS) return cached.item;
   try {
     const garment = await getGarment(id, { userId, signal });
     const item = toClothingDisplayItem({
@@ -329,6 +330,37 @@ async function getSavedRecommendation(
   }
 }
 
+/** 추천 코디 하나의 옷 정보·사진. 사진 주소가 만료된 옷만 서버에서 다시 받는다 */
+async function loadCodiGarments(garmentIds: string[], userId: string, signal: AbortSignal) {
+  const found = await Promise.all(
+    garmentIds.map((garmentId) => getRecommendedGarment(garmentId, userId, signal)),
+  );
+  const garments = found.filter((item) => item !== null);
+  const expiry = Math.min(...garments.map(({ id }) => garmentCache.get(id)?.expires ?? Infinity));
+  return {
+    items: garments.map((item) => ({
+      id: item.id,
+      imageUrl: item.imageUrl ?? undefined,
+      name: item.name,
+    })),
+    garments,
+    missingCount: found.length - garments.length,
+    photosExpireAt: Number.isFinite(expiry) ? new Date(expiry).toISOString() : undefined,
+  };
+}
+
+/** 사진 주소가 만료된 추천 코디의 옷 사진을 새로 받는다. 추천은 그대로다 (Issue #110) */
+export async function renewCodiPhotos(
+  codi: CodiRecommendation,
+  userId: string,
+  signal: AbortSignal,
+): Promise<CodiRecommendation> {
+  if (!codi.garments) return codi;
+  const ids = codi.garments.map(({ id }) => id);
+  const fresh = await loadCodiGarments(ids, userId, signal);
+  return { ...codi, ...fresh, missingCount: (codi.missingCount ?? 0) + fresh.missingCount };
+}
+
 /**
  * 오늘의 추천 코디 (Issue #108)
  * 로그인 상태: 같은 날·같은 추구미로 받아 둔 추천이 있으면 GET으로 다시 보여 주고, 없으면 POST로 새로 받는다.
@@ -384,24 +416,12 @@ export async function getTodayRecommendations(options: {
 
   const { id: setId, target_date: targetDate } = set;
   const codis = await Promise.all(
-    set.outfits.map(async (outfit) => {
-      const found = await Promise.all(
-        outfit.garment_ids.map((garmentId) => getRecommendedGarment(garmentId, userId, signal)),
-      );
-      const garments = found.filter((item) => item !== null);
-      return {
-        id: outfit.id,
-        setId,
-        targetDate,
-        items: garments.map((item) => ({
-          id: item.id,
-          imageUrl: item.imageUrl ?? undefined,
-          name: item.name,
-        })),
-        garments,
-        missingCount: found.length - garments.length,
-      };
-    }),
+    set.outfits.map(async (outfit) => ({
+      id: outfit.id,
+      setId,
+      targetDate,
+      ...(await loadCodiGarments(outfit.garment_ids, userId, signal)),
+    })),
   );
   return {
     codis,

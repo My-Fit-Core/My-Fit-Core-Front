@@ -16,6 +16,8 @@ export type OutfitCollageProps = {
   missingCount?: number;
   /** 카드 크기 (예: aspect-square, h-full) */
   className: string;
+  /** 옷 사진을 못 불러왔을 때 (주소가 만료됐으면 화면이 다시 받는다, Issue #110) */
+  onImageError?: () => void;
 };
 
 /**
@@ -29,6 +31,7 @@ export default function OutfitCollage({
   garments,
   missingCount = 0,
   className,
+  onImageError,
 }: OutfitCollageProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   /* 안쪽 칸의 높이 ÷ 너비 (카드 모양마다 다르다: 정사각형·2:3·홈 카드) */
@@ -93,7 +96,10 @@ export default function OutfitCollage({
                       setRatios((prev) => ({ ...prev, [url]: naturalHeight / naturalWidth }));
                     }
                   }}
-                  onError={() => setFailedUrls((urls) => [...urls, url])}
+                  onError={() => {
+                    setFailedUrls((urls) => [...urls, url]);
+                    onImageError?.();
+                  }}
                   className="size-full object-contain"
                 />
               ) : (

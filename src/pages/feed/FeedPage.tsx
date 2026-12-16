@@ -7,10 +7,14 @@ import RegistrationSheet from '@/components/feed/RegistrationSheet';
 import Icon from '@/components/common/Icon';
 import LoadingNotice from '@/components/stylemixer/LoadingNotice';
 import { useAesthetics } from '@/hooks/useAesthetics';
+import { usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import { feedNeedsCatalog, getFeedPosts, setPostLiked, setPostSaved } from '@/mocks/feed';
 import { addPostToFolder, removePostFromFolders } from '@/mocks/outfitFolders';
 import type { FeedFilter, FeedPage as FeedPageData, FeedPost } from '@/types/feed';
 import type { OutfitFolder } from '@/types/stylemixer';
+
+/** 서버가 한 번에 주는 게시물 수 (GET /feed limit) */
+const PAGE_SIZE = 20;
 
 /** 좋아요·저장 실패 안내를 보여 주는 시간 */
 const NOTICE_MS = 2500;
@@ -271,6 +275,40 @@ export default function FeedPage() {
     }
   }
 
+  /*
+   * 사진 주소가 만료돼 깨졌으면 지금까지 받은 게시물의 사진 주소만 새로 받는다 (Issue #110).
+   * 목록·좋아요·보던 위치는 그대로 둔다. 처음부터 이어 받되 받은 게시물을 다 찾으면 멈춘다
+   */
+  const refreshPhotos = usePhotoRefresh();
+  function handleImageError(post: FeedPost) {
+    const missing = new Set(posts?.map(({ id }) => id));
+    refreshPhotos(JSON.stringify(filter), post.imageExpiresAt, async (signal) => {
+      let cursor: string | undefined;
+      /* 그 사이 새 게시물이 올라와 밀렸을 수 있어 한 묶음 더 본다 */
+      for (let left = Math.ceil(missing.size / PAGE_SIZE) + 1; left > 0; left -= 1) {
+        const page = await getFeedPosts(filter, { cursor, catalog, signal });
+        if (signal.aborted) return;
+        const fresh = new Map(page.items.map((item) => [item.id, item]));
+        setFeed((current) =>
+          current.status === 'ready'
+            ? {
+                ...current,
+                posts: current.posts.map((p) => {
+                  const match = fresh.get(p.id);
+                  return match
+                    ? { ...p, imageUrl: match.imageUrl, imageExpiresAt: match.imageExpiresAt }
+                    : p;
+                }),
+              }
+            : current,
+        );
+        page.items.forEach(({ id }) => missing.delete(id));
+        if (missing.size === 0 || !page.nextCursor) return;
+        cursor = page.nextCursor;
+      }
+    });
+  }
+
   const columns = splitColumns(posts ?? []);
 
   return (
@@ -344,6 +382,7 @@ export default function FeedPage() {
                 onLike={() => handleLike(post)}
                 onSave={() => handleSave(post)}
                 onImageRatio={(ratio) => handleImageRatio(post, ratio)}
+                onImageError={() => handleImageError(post)}
               />
             ))}
           </div>

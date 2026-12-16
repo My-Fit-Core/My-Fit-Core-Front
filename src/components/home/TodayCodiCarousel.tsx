@@ -21,6 +21,8 @@ export type TodayCodiCarouselProps = {
   fewerThanRequested?: boolean;
   /** 추천 0건일 때 [옷 등록하러 가기] */
   onAddClothes?: () => void;
+  /** 옷 사진을 못 불러왔을 때 (주소가 만료됐으면 홈이 다시 받는다, Issue #110) */
+  onPhotoError?: (codi: CodiRecommendation) => void;
 };
 
 /* 아이템 칸 수 (Figma 72×72 세 칸) */
@@ -42,9 +44,12 @@ export default function TodayCodiCarousel({
   missingCategories = [],
   fewerThanRequested = false,
   onAddClothes,
+  onPhotoError,
 }: TodayCodiCarouselProps) {
   const [index, setIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  /* 옷마다 못 불러온 사진 주소 (깨진 그림 대신 회색 칸, Issue #110) */
+  const [brokenUrls, setBrokenUrls] = useState<Record<string, string>>({});
   /* 메뉴를 여는 큰 카드 영역과 메뉴. 이 둘 바깥(오른쪽 아이템 칸 포함)을 누르면 메뉴를 닫는다 */
   const cardAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -154,6 +159,7 @@ export default function TodayCodiCarousel({
                         garments={codi.garments}
                         missingCount={codi.missingCount}
                         className="h-full"
+                        onImageError={() => onPhotoError?.(codi)}
                       />
                     )
                   )}
@@ -203,10 +209,14 @@ export default function TodayCodiCarousel({
                   loading ? 'motion-safe:animate-pulse' : ''
                 }`}
               >
-                {item?.imageUrl && (
+                {item?.imageUrl && item.imageUrl !== brokenUrls[item.id] && (
                   <img
                     src={item.imageUrl}
                     alt={item.name ?? '코디에 쓰인 옷'}
+                    onError={() => {
+                      setBrokenUrls((urls) => ({ ...urls, [item.id]: item.imageUrl ?? '' }));
+                      if (current) onPhotoError?.(current);
+                    }}
                     className="h-full w-full object-cover"
                   />
                 )}

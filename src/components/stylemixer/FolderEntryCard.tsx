@@ -12,6 +12,8 @@ export type FolderEntryCardProps = {
   entry: FolderEntry;
   /** 누르면 같은 화면에서 크게 보기 */
   onOpen: (entry: FolderEntry) => void;
+  /** 게시물 사진을 못 불러왔을 때 (주소가 만료됐으면 목록이 다시 받는다, Issue #110) */
+  onImageError?: (entry: FolderEntry) => void;
 };
 
 /** 작성자·게시일 한 줄. 긴 이름만 줄바꿈되고 날짜는 끊기지 않는다 (크게 보기에서도 사용) */
@@ -44,7 +46,7 @@ export function SavedOutfitCollage({
  * - 저장한 뒤 비공개로 바뀐 게시물: 같은 회색 3:4 상자에 "비공개 처리되었습니다"만 (Issue #79)
  * - 내가 만든 코디: 고른 옷 사진 묶음 (Figma에 없음, design-notes에 기록)
  */
-export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps) {
+export default function FolderEntryCard({ entry, onOpen, onImageError }: FolderEntryCardProps) {
   const post = entry.type === 'post' ? entry.post : undefined;
   const photo = post?.status === 'available' ? post.media[0] : undefined;
   /*
@@ -71,7 +73,10 @@ export default function FolderEntryCard({ entry, onOpen }: FolderEntryCardProps)
             <img
               src={photo.url}
               alt=""
-              onError={() => setFailedUrl(photo.url)}
+              onError={() => {
+                setFailedUrl(photo.url);
+                onImageError?.(entry);
+              }}
               className="block w-full"
             />
           ) : (

@@ -9,6 +9,7 @@ import { getClothingCategoryLabel } from '@/constants/clothingCategories';
 import { PURSUIT_STYLES } from '@/constants/pursuitStyles';
 import { WEATHER_TAGS } from '@/constants/weatherTags';
 import { useAesthetics } from '@/hooks/useAesthetics';
+import { earliestExpiry, usePhotoRefresh } from '@/hooks/usePhotoRefresh';
 import { getFeedPost as getMockFeedPost, setPostLiked } from '@/mocks/feed';
 import type { FeedItem } from '@/types/feed';
 
@@ -28,6 +29,8 @@ type DetailPost = {
   likeCount: number;
   liked: boolean;
   items: (FeedItem & { label?: string })[];
+  /** 게시물·옷 사진 중 가장 먼저 만료되는 시각 (데모 예시는 없음, Issue #110) */
+  photosExpireAt?: string;
 };
 
 type DetailState =
@@ -39,7 +42,7 @@ type DetailState =
 /** 좋아요 실패 안내를 보여 주는 시간 */
 const NOTICE_MS = 2500;
 
-function projectPost(post: FeedPostResponse): DetailState {
+function projectPost(post: FeedPostResponse): Extract<DetailState, { status: 'ready' }> {
   const weather = fromServerWeatherTag(post.weather_tag);
   return {
     status: 'ready',
@@ -59,6 +62,10 @@ function projectPost(post: FeedPostResponse): DetailState {
         imageUrl: image?.url,
         label: getClothingCategoryLabel(category),
       })),
+      photosExpireAt: earliestExpiry([
+        post.media[0],
+        ...post.linked_items.map(({ image }) => image),
+      ]),
     },
   };
 }
@@ -95,6 +102,7 @@ function FeedPostDetail({
   const { items: aesthetics } = useAesthetics();
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const refreshPhotos = usePhotoRefresh();
   /* 좋아요를 서버에 보내는 중 (연달아 누르면 무시) */
   const liking = useRef(false);
 
@@ -198,6 +206,27 @@ function FeedPostDetail({
     ? aesthetics?.find(({ id }) => id === aestheticId)?.display_name
     : post.styleName;
 
+  /* 사진 주소가 만료돼 깨졌으면 사진 주소만 새로 받는다. 좋아요·글은 그대로 (Issue #110) */
+  function handlePhotoError() {
+    refreshPhotos(postId, post.photosExpireAt, async (signal) => {
+      const { post: fresh } = projectPost(await getFeedPost(postId, signal));
+      if (signal.aborted) return;
+      setDetail((current) =>
+        current.status === 'ready'
+          ? {
+              ...current,
+              post: {
+                ...current.post,
+                imageUrl: fresh.imageUrl,
+                items: fresh.items,
+                photosExpireAt: fresh.photosExpireAt,
+              },
+            }
+          : current,
+      );
+    });
+  }
+
   function setLike(liked: boolean, likeCount: number) {
     setDetail((current) =>
       current.status === 'ready'
@@ -225,7 +254,7 @@ function FeedPostDetail({
 
   return (
     <main className="flex flex-col pb-[40px]">
-      <PostImage key={post.imageUrl} imageUrl={post.imageUrl} />
+      <PostImage key={post.imageUrl} imageUrl={post.imageUrl} onError={handlePhotoError} />
 
       <div className="mt-[12px] flex items-center gap-[24px]">
         <button
@@ -266,7 +295,12 @@ function FeedPostDetail({
           <p className="mt-[16px] text-caption-ko text-black">사용된 사용자 아이템:</p>
           <ul className="mt-[7px] grid grid-cols-2 gap-x-[63px] gap-y-[21px]">
             {post.items.map((item) => (
-              <LinkedItem key={item.id} imageUrl={item.imageUrl} label={item.label} />
+              <LinkedItem
+                key={item.id}
+                imageUrl={item.imageUrl}
+                label={item.label}
+                onError={handlePhotoError}
+              />
             ))}
           </ul>
         </>
@@ -276,16 +310,28 @@ function FeedPostDetail({
 }
 
 /** 사용된 아이템 한 칸: 사진이 있으면 사진, 없거나 못 불러오면 회색 칸 + 종류 (BE #63) */
-function LinkedItem({ imageUrl, label }: { imageUrl?: string; label?: string }) {
-  const [failed, setFailed] = useState(false);
+function LinkedItem({
+  imageUrl,
+  label,
+  onError,
+}: {
+  imageUrl?: string;
+  label?: string;
+  onError: () => void;
+}) {
+  /* 못 불러온 주소. 새 주소를 받으면 다시 보여 준다 (Issue #110) */
+  const [failedUrl, setFailedUrl] = useState<string>();
   return (
     <li className="flex h-[118px] items-center justify-center overflow-hidden rounded-codi bg-gray/20">
-      {imageUrl && !failed ? (
+      {imageUrl && imageUrl !== failedUrl ? (
         /* 옷 누끼 사진이 잘리지 않게 칸 안에 맞춰 넣는다 (사용자 확인, PR #119) */
         <img
           src={imageUrl}
           alt={label ?? ''}
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailedUrl(imageUrl);
+            onError();
+          }}
           className="size-full object-contain p-[8px]"
         />
       ) : (
@@ -295,7 +341,7 @@ function LinkedItem({ imageUrl, label }: { imageUrl?: string; label?: string }) 
   );
 }
 
-function PostImage({ imageUrl }: { imageUrl?: string }) {
+function PostImage({ imageUrl, onError }: { imageUrl?: string; onError: () => void }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="mt-[12px] flex h-[361px] items-center justify-center overflow-hidden rounded-codi bg-gray/20">
@@ -304,7 +350,10 @@ function PostImage({ imageUrl }: { imageUrl?: string }) {
           src={imageUrl}
           alt="게시물 사진"
           className="size-full object-cover"
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailed(true);
+            onError();
+          }}
         />
       ) : (
         <span className="text-caption-ko text-black">이미지 준비 중</span>
