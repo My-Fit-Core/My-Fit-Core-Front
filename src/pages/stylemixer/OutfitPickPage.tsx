@@ -10,19 +10,24 @@ import { useHeader } from '@/components/layout/HeaderContext';
 import LoadingNotice from '@/components/stylemixer/LoadingNotice';
 import { CLOTHING_CATEGORIES, type ClothingCategoryId } from '@/constants/clothingCategories';
 import { useClosetItems } from '@/hooks/useClosetItems';
-import { autoOutfitTitle, createSavedOutfit } from '@/mocks/outfitFolders';
+import { autoOutfitTitle, createSavedOutfit, updateSavedOutfit } from '@/mocks/outfitFolders';
+import type { SavedOutfit } from '@/types/stylemixer';
 
 /** 명세 SavedOutfitCreate.garment_ids 최대 10개 */
 const MAX_SELECT = 10;
 
 type Filter = 'all' | ClothingCategoryId;
 
-/** 홈 "나만의 스타일로 추가 스타일링"이 넘겨주는 미리 선택할 옷과 출발 화면 */
-type PickState = { preselectedIds?: string[]; from?: 'home' } | null;
+/**
+ * 홈 "나만의 스타일로 추가 스타일링"이 넘겨주는 미리 선택할 옷과 출발 화면,
+ * 또는 크게 보기 "옷 다시 고르기"가 넘겨주는 고칠 코디 (Issue #128)
+ */
+type PickState = { preselectedIds?: string[]; from?: 'home'; editing?: SavedOutfit } | null;
 
 /** 저장 실패 안내. 데모 모드는 Mock이 만든 문구를 그대로 */
 function saveErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'SAVED_OUTFIT_NOT_FOUND') return '이미 삭제된 코디예요.';
     return error.status === 429
       ? '요청이 많아요. 잠시 후 다시 시도해 주세요.'
       : '코디를 저장하지 못했어요. 다시 시도해 주세요.';
@@ -38,6 +43,7 @@ function saveErrorMessage(error: unknown) {
  * - 카테고리 칩: 전체 + 불러온 옷에 있는 대분류만 (공통 StyleTag pill)
  * - 옷 카드: 옷장 ClosetItemCard select 모드 (누른 순서대로 저장)
  * - 저장하기: 코디를 만들고 이 폴더에 함께 넣은 뒤 폴더 안으로 (NavBar 없음)
+ * - 크게 보기 "옷 다시 고르기"로 오면 그 코디의 옷이 미리 선택되어 있고, 저장하면 그 코디를 고친다 (Issue #128)
  * - 홈 "추가 스타일링"(폴더 고르기 → 여기)으로 오면 추천 코디의 옷이 미리 선택되어 있고, 뒤로 가기는 홈으로
  */
 export default function OutfitPickPage() {
@@ -46,6 +52,7 @@ export default function OutfitPickPage() {
   const location = useLocation();
   const folderPath = `/stylemixer/folders/${folderId}`;
   const pickState = location.state as PickState;
+  const editing = pickState?.editing;
 
   const {
     items,
@@ -62,7 +69,7 @@ export default function OutfitPickPage() {
   const [filter, setFilter] = useState<Filter>('all');
   /* 홈 "추가 스타일링"에서 오면 추천 코디의 옷이 미리 선택된 채로 시작 (최대 개수까지) */
   const [selected, setSelected] = useState<string[]>(() =>
-    [...new Set(pickState?.preselectedIds ?? [])].slice(0, MAX_SELECT),
+    [...new Set(editing?.garment_ids ?? pickState?.preselectedIds ?? [])].slice(0, MAX_SELECT),
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -148,28 +155,39 @@ export default function OutfitPickPage() {
     });
   }
 
+  /** 새 코디 만들기 */
+  async function createOutfit() {
+    const garments = picked.join(',');
+    if (saveRequest.current?.garments !== garments) {
+      saveRequest.current = {
+        key: createIdempotencyKey(),
+        garments,
+        body: { title: titleOfPicked(), garment_ids: picked, folder_ids: [folderId] },
+      };
+    }
+    const { key, body } = saveRequest.current;
+    await createSavedOutfit(body, key);
+  }
+
+  function titleOfPicked() {
+    const first = items.find((item) => item.id === picked[0]);
+    return autoOutfitTitle(first?.name, picked.length);
+  }
+
+  /** 코디 고치기. 옷이 그대로면 보내지 않는다 (Issue #128) */
+  async function updateOutfit(outfit: SavedOutfit) {
+    if (picked.join(',') === outfit.garment_ids.join(',')) return;
+    await updateSavedOutfit(outfit, { title: titleOfPicked(), garment_ids: picked });
+  }
+
   async function handleSave() {
     if (savingNow.current || picked.length === 0 || verifying) return;
     savingNow.current = true;
     setSaving(true);
     setSaveError(null);
 
-    const garments = picked.join(',');
-    if (saveRequest.current?.garments !== garments) {
-      const first = items.find((item) => item.id === picked[0]);
-      saveRequest.current = {
-        key: createIdempotencyKey(),
-        garments,
-        body: {
-          title: autoOutfitTitle(first?.name, picked.length),
-          garment_ids: picked,
-          folder_ids: [folderId],
-        },
-      };
-    }
-    const { key, body } = saveRequest.current;
     try {
-      await createSavedOutfit(body, key);
+      await (editing ? updateOutfit(editing) : createOutfit());
       if (!mounted.current) return;
       navigate(folderPath, { replace: true });
     } catch (e) {

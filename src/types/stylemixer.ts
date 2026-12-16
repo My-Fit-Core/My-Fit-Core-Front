@@ -46,6 +46,12 @@ export type FolderCreate = {
   cover_upload_id?: string | null;
 };
 
+/** PATCH /api/v1/outfit-folders/{folderId} 본문 중 바꾸는 값. cover_upload_id가 null이면 자동 대표 사진으로 (Issue #128) */
+export type FolderChanges = {
+  name?: string;
+  cover_upload_id?: string | null;
+};
+
 /** 옷장 옷으로 만든 코디 (GET /api/v1/saved-outfits/{id}) */
 export type SavedOutfit = {
   id: string;

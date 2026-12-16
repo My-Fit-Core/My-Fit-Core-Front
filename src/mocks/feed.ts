@@ -35,7 +35,7 @@ import type {
   FollowWearResult,
   NewFeedPost,
 } from '@/types/feed';
-import { loadMyGarment } from '@/utils/folderEntry';
+import { forgetPendingGarments, loadMyGarment } from '@/utils/folderEntry';
 
 /*
  * 소셜 피드
@@ -207,6 +207,17 @@ export async function setPostLiked<T extends LikeState>(post: T, liked: boolean)
 }
 
 /**
+ * 게시물 ID만으로 저장 끄기 (스타일믹서 폴더의 "저장 취소", Issue #128)
+ * 피드에서 📌를 끄는 것과 같은 요청. 폴더에서 빼는 일은 removePostFromFolders가 한다
+ */
+export async function unsavePost(postId: string): Promise<void> {
+  if (auth) return unsaveFeedPost(postId);
+  const stored = posts.find((p) => p.id === postId);
+  if (stored) stored.saved = false;
+  await delay(undefined);
+}
+
+/**
  * 저장 켜기/끄기
  * - 켜기: 서버는 폴더에 넣을 때(addPostToFolder) 함께 저장한다 → 여기서는 표시만 바꾼다
  * - 끄기: DELETE /feed/{postId}/save (모든 폴더에서 빠짐)
@@ -284,9 +295,12 @@ async function runServerFollowWear(
     if (job.status === 'no_match' || garmentIds.length === 0) return { status: 'not-found' };
 
     /* 사진·이름은 GET /garments/{id} (폴더 코디 그림과 같은 기억). 그 사이 삭제된 옷은 뺀다 */
+    /* 제한 시간이 지나거나 화면을 나가면 멈춘 옷 조회를 잊는다. "다시 시도"가 같은 요청을 또 기다리지 않게 (PR #121 리뷰) */
+    const forgetStuck = () => forgetPendingGarments(garmentIds, userId);
+    signal.addEventListener('abort', forgetStuck, { once: true });
     const garments = await Promise.all(
       garmentIds.map((id) => loadMyGarment(id, userId, accountSignal)),
-    );
+    ).finally(() => signal.removeEventListener('abort', forgetStuck));
     const items = garments.flatMap((item) =>
       item ? [{ id: item.id, imageUrl: item.imageUrl ?? undefined, name: item.name }] : [],
     );

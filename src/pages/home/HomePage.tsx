@@ -1,22 +1,22 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ApiError, createIdempotencyKey } from '@/apis/client';
+import { ApiError } from '@/apis/client';
 import StyleTag from '@/components/common/StyleTag';
 import FolderPicker from '@/components/feed/FolderPicker';
 import RegionSheet from '@/components/home/RegionSheet';
 import TodayCodiCarousel from '@/components/home/TodayCodiCarousel';
 import WeatherBar from '@/components/home/WeatherBar';
-import LoadingNotice from '@/components/stylemixer/LoadingNotice';
 import { PURSUIT_STYLES, type PursuitStyleId } from '@/constants/pursuitStyles';
 import AestheticsStatus from '@/components/mypage/AestheticsStatus';
 import { useAesthetics } from '@/hooks/useAesthetics';
+import { prepareFirstPages } from '@/apis/client';
 import { MyProfileContext } from '@/hooks/useMyProfile';
 import {
   REGIONS,
+  getClosetGaps,
   getTodayRecommendations,
   getTodayWeather,
   recommendationsFromServer,
-  wearRecommendationToday,
   weatherNeedsLocation,
 } from '@/mocks/home';
 import type {
@@ -31,9 +31,6 @@ import { toDateKey } from '@/utils/calendarDate';
 
 /** 직접 고른 날씨 지역을 기억하는 브라우저 저장소 이름 (Issue #83) */
 const REGION_STORAGE_KEY = 'mapiko.weatherRegion';
-
-/** "오늘입기" 실패 안내를 보여 주는 시간 (피드와 같음) */
-const NOTICE_MS = 2500;
 
 /** setTimeout이 받을 수 있는 가장 긴 대기 (약 24.8일) */
 const MAX_TIMER_DELAY = 2_147_483_647;
@@ -113,8 +110,22 @@ export default function HomePage() {
   const code = selectedStyle?.code;
   const recommendationStyle =
     code && Object.hasOwn(PURSUIT_STYLES, code) ? (code as PursuitStyleId) : undefined;
-  const account = useContext(MyProfileContext)?.account;
+  const profileContext = useContext(MyProfileContext);
+  const account = profileContext?.account;
+  const accountSignal = profileContext?.signal;
   const userId = account?.id;
+  useEffect(() => {
+    if (userId && accountSignal) prepareFirstPages(userId, accountSignal);
+  }, [accountSignal, userId]);
+  /* 옷장 빈틈 (AI 빈틈 분석): 홈에 올 때마다 다시 받는다. 옷을 등록하고 돌아오면 바뀐다 */
+  const [gaps, setGaps] = useState<string[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void getClosetGaps(userId, controller.signal).then((list) => {
+      if (!controller.signal.aborted) setGaps(list);
+    });
+    return () => controller.abort();
+  }, [userId]);
   /* 추천의 "오늘"과 자정 갱신은 서버 프로필 시간대 기준 (PR #109 리뷰) */
   const timeZone = account?.timezone;
   /** 추천에 쓰는 위치 = 날씨를 받은 위치 (Issue #108). 모르면 undefined */
@@ -127,8 +138,6 @@ export default function HomePage() {
   const [recommendations, setRecommendations] = useState<
     Record<string, TodayRecommendations | 'error'>
   >({});
-  /** 다음에 받을 때 받아 둔 추천을 쓰지 않고 새로 만들 키 (오늘입기 409 뒤, PR #109 리뷰) */
-  const freshKeys = useRef(new Set<string>());
   const recommendationKey = isLoadingAesthetics
     ? undefined
     : recommendationsFromServer
@@ -144,9 +153,6 @@ export default function HomePage() {
     : isLoadingAesthetics
       ? null
       : [];
-  /* "오늘입기" 저장 중 / 잠깐 보이는 안내 */
-  const [wearing, setWearing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -291,12 +297,10 @@ export default function HomePage() {
       location,
       userId,
       timeZone,
-      fresh: freshKeys.current.has(key),
       signal: controller.signal,
     })
       .then((data) => {
         if (controller.signal.aborted) return;
-        freshKeys.current.delete(key);
         /*
          * 최소 유지 시간은 서버 만료 시각에만 적용하고, 자정 제한은 그 뒤에 건다.
          * 그래야 23:59:40에 받은 추천도 자정에 바로 새로 받는다 (PR #109 리뷰)
@@ -356,45 +360,14 @@ export default function HomePage() {
     if (recommendationKey) forgetRecommendations(recommendationKey);
   }
 
-  /* 실패 안내는 잠깐 보였다가 사라진다 */
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   /*
-   * 오늘입기 (Issue #108): 로그인 상태면 이 코디를 추천 세트 날짜(target_date)의 기록으로 바로 저장하고
-   * 캘린더 그 날짜로. 데모 모드는 기록 화면으로 가서 코디 사진을 미리 채운다.
-   * 409 = 추천이 만료됐거나 추천에 쓴 옷이 삭제됨 등 → 받아 둔 추천을 버리고 새로 만든다 (PR #109 리뷰).
-   * 같은 날 다른 코디·같은 코디 다시 저장은 서버가 받아 주므로 "이미 있어요"는 안내하지 않는다
+   * 오늘입기 (Issue #116): 바로 저장하지 않고 기록 추가 화면으로 간다. 코디 사진이 채워져 있고
+   * 거기서 "저장"을 눌러야 기록이 생긴다. 날짜는 추천 세트의 날짜(target_date), 데모 모드는 오늘
    */
-  async function handleWearToday(codi: CodiRecommendation) {
-    const { setId, targetDate } = codi;
-    if (!setId || !targetDate || !userId) {
-      navigate(`/calendar/${toDateKey(new Date())}/edit`, { state: { wearToday: codi } });
-      return;
-    }
-    if (wearing) return;
-    const key = recommendationKey;
-    setWearing(true);
-    try {
-      await wearRecommendationToday(
-        { ...codi, setId, targetDate },
-        { userId, idempotencyKey: createIdempotencyKey() },
-      );
-      navigate(`/calendar/${targetDate}`);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && key) {
-        setNotice('새 추천을 받아 올게요. 다시 골라 주세요');
-        freshKeys.current.add(key);
-        forgetRecommendations(key);
-      } else {
-        setNotice('오늘 기록에 저장하지 못했어요');
-      }
-    } finally {
-      setWearing(false);
-    }
+  function handleWearToday(codi: CodiRecommendation) {
+    navigate(`/calendar/${codi.targetDate ?? toDateKey(new Date())}/edit`, {
+      state: { wearToday: codi },
+    });
   }
 
   /* 추천 대신 큰 카드에 띄우는 안내 */
@@ -441,13 +414,15 @@ export default function HomePage() {
       <div
         role="group"
         aria-label="추천받을 스타일"
-        className="mt-[22px] flex gap-[20px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        /* 칩 위아래 8px씩 누르는 영역을 넓혀 44px로 (QA 홈 5). 가로 스크롤이 잘라내지 않게 같은 만큼 안쪽 여백 */
+        className="mt-[14px] -mb-[8px] flex gap-[20px] overflow-x-auto py-[8px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {styles.map((style) => (
           <StyleTag
             key={style.id}
             type="pill"
             state={selectedStyle?.id === style.id ? 'selected' : 'default'}
+            className="relative before:absolute before:-inset-y-[8px] before:inset-x-0 before:content-['']"
             onClick={() => setPickedId(style.id)}
           >
             {style.display_name}
@@ -462,15 +437,36 @@ export default function HomePage() {
           key={selectedStyle?.id}
           recommendations={recommendationEntry === 'error' ? null : recommendationEntry}
           notice={recommendationNotice}
-          onWearToday={(codi) => void handleWearToday(codi)}
+          missingCategories={
+            storedRecommendation && storedRecommendation !== 'error'
+              ? storedRecommendation.missingCategories
+              : undefined
+          }
+          fewerThanRequested={
+            storedRecommendation && storedRecommendation !== 'error'
+              ? storedRecommendation.fewerThanRequested
+              : undefined
+          }
+          onAddClothes={() => navigate('/closet/add')}
+          onWearToday={handleWearToday}
           onStyleMore={setStyleMoreCodi}
         />
       </div>
 
-      {wearing ? (
-        <LoadingNotice message="오늘 기록에 저장하고 있어요" />
-      ) : (
-        notice && <LoadingNotice message={notice} />
+      {/* 옷장 빈틈: 무엇이 없어서 추천이 막히는지 (최대 2줄). 누르면 옷 등록. 아래 여백 = 하단 바(바닥에서 95)가 공통 여백(90)보다 높아 가리지 않게 */}
+      {gaps.length > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate('/closet/add')}
+          className="mt-[12px] mb-[16px] w-full rounded-codi bg-gray/10 px-[16px] py-[12px] text-left"
+        >
+          <span className="block text-caption-ko text-black/60">옷장 빈틈 · 눌러서 옷 등록</span>
+          {gaps.slice(0, 2).map((message) => (
+            <span key={message} className="mt-[4px] block text-caption-ko text-black">
+              {message}
+            </span>
+          ))}
+        </button>
       )}
 
       {regionSheetOpen && (

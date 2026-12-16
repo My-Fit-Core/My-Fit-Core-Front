@@ -48,6 +48,14 @@ export function loadMyGarment(id: string, userId: string, accountSignal: AbortSi
   return loadGarment(id, userId, accountSignal);
 }
 
+/**
+ * 아직 응답이 없는 옷 조회를 함께 쓰는 목록에서 뺀다. 다음에 찾으면 새로 요청한다 (PR #121 리뷰)
+ * 요청을 취소하지는 않아서 이미 기다리던 화면(폴더 등)은 그대로 결과를 받는다
+ */
+export function forgetPendingGarments(ids: string[], userId: string) {
+  ids.forEach((id) => garmentRequests.delete(`${userId}:${id}`));
+}
+
 function loadGarment(id: string, userId: string, signal: AbortSignal) {
   const key = `${userId}:${id}`;
   const cached = garmentCache.get(key);
@@ -73,7 +81,10 @@ function loadGarment(id: string, userId: string, signal: AbortSignal) {
       }
       throw error;
     })
-    .finally(() => garmentRequests.delete(key));
+    .finally(() => {
+      /* 그 사이 새로 보낸 요청은 지우지 않는다 */
+      if (garmentRequests.get(key) === request) garmentRequests.delete(key);
+    });
   garmentRequests.set(key, request);
   return request;
 }

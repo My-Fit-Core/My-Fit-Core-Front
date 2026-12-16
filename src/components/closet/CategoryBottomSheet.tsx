@@ -6,6 +6,7 @@ import CategoryRow from '@/components/closet/CategoryRow';
 import {
   CLOTHING_CATEGORIES,
   CLOTHING_CATEGORY_IDS,
+  getClothingSubcategoryLabel,
   isClothingClassification,
 } from '@/constants/clothingCategories';
 import type { ClothingCategoryId } from '@/constants/clothingCategories';
@@ -24,6 +25,8 @@ export type CategoryBottomSheetProps = BaseProps &
         mode: 'edit';
         value: ClothingClassification | null;
         onApply: (value: ClothingClassification) => void;
+        /** AI 후보. 누르면 바로 적용한다 */
+        suggestions?: ClothingClassification[];
       }
   );
 
@@ -160,6 +163,28 @@ function OpenCategoryBottomSheet(props: CategoryBottomSheetProps) {
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[20px] pb-[32px]"
       >
         <div className="flex flex-col gap-px">
+          {props.mode === 'edit' && Boolean(props.suggestions?.length) && (
+            <>
+              <p className="px-[14px] pt-2 pb-1 text-caption-ko text-black/60">AI 추천</p>
+              {props.suggestions?.map((suggestion) => (
+                <CategoryRow
+                  key={`${suggestion.category}/${suggestion.subcategory}`}
+                  label={`${CLOTHING_CATEGORIES[suggestion.category].label} > ${getClothingSubcategoryLabel(suggestion)}`}
+                  state={
+                    props.value?.category === suggestion.category &&
+                    props.value.subcategory === suggestion.subcategory
+                      ? 'selected'
+                      : 'default'
+                  }
+                  onClick={() => {
+                    props.onApply(suggestion);
+                    props.onClose();
+                  }}
+                />
+              ))}
+              <p className="px-[14px] pt-3 pb-1 text-caption-ko text-black/60">직접 고르기</p>
+            </>
+          )}
           {isTopLevel ? (
             <>
               {isFilter && (

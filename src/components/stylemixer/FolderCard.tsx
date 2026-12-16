@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { OutfitFolder } from '@/types/stylemixer';
-import OutfitCollage, { type CollageGarment } from './OutfitCollage';
+import type { CollageGarment } from '@/utils/collageLayout';
+import OutfitCollage from './OutfitCollage';
 
 export type FolderCardProps = {
   folder: OutfitFolder;
