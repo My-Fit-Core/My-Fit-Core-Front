@@ -1,3 +1,4 @@
+import { MotionPacking, MotionReviewCard } from '@/components/closet/MotionRegistration';
 import { motion } from '@/comparison';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -173,7 +174,9 @@ function DemoReviewForm({
       description={
         isSaving
           ? `선택한 ${items.length}벌을 내 옷장에 저장하고 있어요`
-          : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'
+          : motion
+            ? '사진을 눌러 저장할 옷을 고르고 이름을 눌러 분류를 바꾸세요.'
+            : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'
       }
       notice="시연용 Mock 분석 결과예요"
       items={items.map((item) => {
@@ -188,7 +191,6 @@ function DemoReviewForm({
         };
       })}
       locked={isSaving}
-      saving={isSaving}
       canSave={canSave && !isSaving}
       saveLabel={isSaving ? '저장중…' : '저장하기'}
       onSave={handleSave}
@@ -211,6 +213,7 @@ function DemoReviewForm({
 }
 
 type ReviewCard = {
+  excluded?: boolean;
   id: string;
   name: string;
   imageUrl: string | null;
@@ -226,7 +229,6 @@ function ReviewContent({
   notice,
   items,
   locked,
-  saving,
   canSave,
   saveLabel,
   guidance,
@@ -242,7 +244,6 @@ function ReviewContent({
   notice?: ReactNode;
   items: ReviewCard[];
   locked: boolean;
-  saving: boolean;
   canSave: boolean;
   saveLabel: string;
   guidance: ReactNode;
@@ -253,7 +254,28 @@ function ReviewContent({
   onChoosePhoto?: () => void;
   children?: ReactNode;
 }) {
+  const { photo } = useClosetRegistration();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const grid = useRef<HTMLUListElement>(null);
+  const [reveal, setReveal] = useState(
+    () => !motion || matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  useEffect(() => {
+    if (reveal || !grid.current) return;
+    let active = true;
+    const ready = () => {
+      if (active) setReveal(true);
+    };
+    const timer = window.setTimeout(ready, 1800);
+    const photos = Array.from(
+      grid.current.querySelectorAll<HTMLImageElement>('li img.motion-piece'),
+    );
+    void Promise.allSettled(photos.map((img) => img.decode())).then(ready);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [reveal]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingItem = items.find((item) => item.id === editingId);
 
@@ -272,25 +294,48 @@ function ReviewContent({
       </div>
       <fieldset
         disabled={locked}
-        className="mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+        className="relative mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
       >
+        {motion && photo && (
+          <img
+            className={
+              'pointer-events-none absolute inset-0 z-10 m-auto size-[214px] rounded-codi object-contain ' +
+              (reveal ? 'motion-origin' : '')
+            }
+            src={photo.previewUrl}
+            alt=""
+          />
+        )}
         <ul
-          data-motion={motion ? (saving ? 'saving' : 'split') : undefined}
+          ref={grid}
+          data-motion={motion && reveal ? 'split' : undefined}
+          style={reveal ? undefined : { visibility: 'hidden' }}
           aria-label="검출 의류"
           className="grid grid-cols-2 items-start gap-x-3 gap-y-[14px]"
         >
-          {items.map((item) => (
-            <ClothingReviewCard
-              key={item.id}
-              name={item.name}
-              imageUrl={item.imageUrl}
-              categoryLabel={item.categoryLabel}
-              thickness={item.thickness}
-              onExclude={() => onExclude(item.id)}
-              onEdit={() => setEditingId(item.id)}
-              onThicknessChange={(thickness) => onThickness(item.id, thickness)}
-            />
-          ))}
+          {items.map((item, i) =>
+            motion && !demoLogin ? (
+              <MotionReviewCard
+                key={item.id}
+                item={item}
+                order={i}
+                toggle={() => onExclude(item.id)}
+                edit={() => setEditingId(item.id)}
+                thickness={(v) => onThickness(item.id, v)}
+              />
+            ) : (
+              <ClothingReviewCard
+                key={item.id}
+                name={item.name}
+                imageUrl={item.imageUrl}
+                categoryLabel={item.categoryLabel}
+                thickness={item.thickness}
+                onExclude={() => onExclude(item.id)}
+                onEdit={() => setEditingId(item.id)}
+                onThicknessChange={(thickness) => onThickness(item.id, thickness)}
+              />
+            ),
+          )}
         </ul>
       </fieldset>
       <footer className="grid gap-2 pt-1">
@@ -299,7 +344,7 @@ function ReviewContent({
         </div>
         {onChoosePhoto && <Button onClick={onChoosePhoto}>다른 사진 선택</Button>}
         <Button
-          disabled={!canSave}
+          disabled={!canSave || !reveal}
           state={canSave ? 'selected' : 'default'}
           aria-pressed={undefined}
           onClick={onSave}
@@ -351,9 +396,24 @@ function ServerReviewForm({
   const [showExit, setShowExit] = useState(false);
   const finishing = useRef(false);
   const items = state.items?.filter((item) => !item.excluded) ?? [];
-  const blocked = state.saving || Boolean(state.retryAt);
+  const [packed, setPacked] = useState(false);
+  const packing =
+    motion &&
+    !!state.garmentIds &&
+    !packed &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const count = items.length;
+  useEffect(() => {
+    if (!packing) return;
+    const timer = window.setTimeout(
+      () => setPacked(true),
+      980 + Math.min(8, Math.max(0, count - 1)) * 170,
+    );
+    return () => clearTimeout(timer);
+  }, [packing, count]);
+  const blocked = packing || state.saving || Boolean(state.retryAt);
   const canSave = items.length > 0 && items.every(canSaveDraft);
-  const locked = state.saving || Boolean(state.confirm || state.patch || state.conflict);
+  const locked = packing || state.saving || Boolean(state.confirm || state.patch || state.conflict);
 
   function goBack() {
     if (fromCloset && addKey) navigate(-1);
@@ -377,20 +437,21 @@ function ServerReviewForm({
 
   useHeader({
     type: 'back-only',
-    showBack: !state.saving,
+    showBack: !packing && !state.saving,
     onBack: goBack,
-    right: state.saving
-      ? null
-      : {
-          icon: 'delete',
-          label: '검수 취소',
-          onClick: () => (state.confirm ? setShowExit(true) : finish()),
-        },
+    right:
+      packing || state.saving
+        ? null
+        : {
+            icon: 'delete',
+            label: '검수 취소',
+            onClick: () => (state.confirm ? setShowExit(true) : finish()),
+          },
   });
 
   // The IDs exist only after a validated initial response or replay.
   useEffect(() => {
-    if (!state.garmentIds || signal.aborted || finishing.current) return;
+    if (packing || !state.garmentIds || signal.aborted || finishing.current) return;
     finishing.current = true;
     completedRegistrationKeys.add(location.key);
     if (addKey) completedRegistrationKeys.add(addKey);
@@ -410,9 +471,20 @@ function ServerReviewForm({
     navigate,
     remainingPhotos,
     signal,
+    packing,
     state.garmentIds,
   ]);
 
+  if (packing)
+    return (
+      <MotionPacking
+        items={items.map((item) => ({
+          id: item.server.id,
+          name: reviewLabels(item).name,
+          imageUrl: getSignedImageUrl(item.server.image),
+        }))}
+      />
+    );
   if (!state.items) {
     return (
       <main className="mt-12 grid gap-4">
@@ -453,6 +525,27 @@ function ServerReviewForm({
     );
   }
 
+  function toggleSelection(id: string) {
+    if (!motion) {
+      edit(id, (item) => ({ ...item, excluded: true }));
+      return;
+    }
+    const current = session.getSnapshot();
+    if (
+      !current.items ||
+      current.saving ||
+      current.patch ||
+      current.conflict ||
+      current.confirm ||
+      current.garmentIds
+    )
+      return;
+    session.update({
+      items: current.items.map((item) =>
+        item.server.id === id ? { ...item, excluded: !item.excluded } : item,
+      ),
+    });
+  }
   const conflict = state.conflict;
   const saveLabel = state.saving ? '저장중…' : state.confirm ? '저장 결과 확인' : '저장하기';
 
@@ -466,7 +559,9 @@ function ServerReviewForm({
       description={
         state.saving && !conflict
           ? `선택한 ${items.length}벌을 내 옷장에 저장하고 있어요`
-          : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'
+          : motion
+            ? '사진을 눌러 저장할 옷을 고르고 이름을 눌러 분류를 바꾸세요.'
+            : '분류와 두께를 확인하고, 잘못 찾은 옷은 제외해 주세요'
       }
       notice={
         <>
@@ -476,8 +571,9 @@ function ServerReviewForm({
           {state.imageWarning && <p>일부 누끼 이미지를 다시 불러오지 못했어요.</p>}
         </>
       }
-      items={items.map((item) => ({
+      items={(motion ? state.items : items).map((item) => ({
         ...reviewLabels(item),
+        excluded: item.excluded,
         id: item.server.id,
         imageUrl: getSignedImageUrl(item.server.image),
         classification: item.classification,
@@ -485,7 +581,6 @@ function ServerReviewForm({
         suggestions: aiSuggestions(item.server),
       }))}
       locked={locked}
-      saving={state.saving}
       canSave={!blocked && !conflict && (canSave || Boolean(state.confirm))}
       guidance={
         conflict ? (
@@ -520,16 +615,20 @@ function ServerReviewForm({
         ) : state.patch ? (
           '이전 수정이 반영됐는지 확인한 뒤 저장해요.'
         ) : !items.length ? (
-          '저장할 옷이 없어요. 다른 사진을 선택하거나 검수를 종료해 주세요.'
+          motion ? (
+            '저장할 옷을 선택하세요.'
+          ) : (
+            '저장할 옷이 없어요. 다른 사진을 선택하거나 검수를 종료해 주세요.'
+          )
         ) : !canSave ? (
           '남은 옷의 카테고리를 선택해 주세요'
         ) : (
           '누락된 옷은 저장 후 다시 촬영할 수 있어요'
         )
       }
-      saveLabel={saveLabel}
+      saveLabel={motion && saveLabel === '저장하기' ? items.length + '벌 옷장에 저장' : saveLabel}
       onSave={() => void save()}
-      onExclude={(id) => edit(id, (item) => ({ ...item, excluded: true }))}
+      onExclude={toggleSelection}
       onClassification={(id, classification) =>
         edit(id, (item) => editClassification(item, classification))
       }

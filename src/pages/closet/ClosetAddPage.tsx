@@ -327,11 +327,15 @@ function RegistrationPhoto() {
         <ClosetPhotoPicker inline onSelect={handlePhotoSelected} />
       ) : status === 'analyzing' ? (
         <section
-          className="flex flex-1 flex-col items-center pt-[clamp(48px,calc(100dvh-654px),158px)] text-center"
+          className={
+            motion
+              ? 'flex flex-1 flex-col items-center pt-6 text-center'
+              : 'flex flex-1 flex-col items-center pt-[clamp(48px,calc(100dvh-654px),158px)] text-center'
+          }
           role="status"
         >
           {motion ? (
-            <div className="motion-scan relative size-[214px] overflow-hidden rounded-codi bg-gray/10">
+            <div className="motion-scan relative h-[clamp(200px,45dvh,400px)] w-full overflow-hidden rounded-codi border border-gray/30 bg-white">
               <img src={photoUrl} alt="" className="size-full object-contain" />
             </div>
           ) : (
@@ -354,7 +358,13 @@ function RegistrationPhoto() {
               </span>
             ))}
           </div>
-          <p className="mt-[clamp(32px,calc(100dvh-706px),106px)] text-caption-ko text-black/60">
+          <p
+            className={
+              motion
+                ? 'mt-6 text-caption-ko text-black/60'
+                : 'mt-[clamp(32px,calc(100dvh-706px),106px)] text-caption-ko text-black/60'
+            }
+          >
             분석이 끝나면 결과를 확인할 수 있어요
           </p>
         </section>

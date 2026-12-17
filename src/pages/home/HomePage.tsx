@@ -447,7 +447,7 @@ export default function HomePage() {
   const openGarmentAdd = () => navigate('/closet/add', { state: { fromCloset: true } });
 
   return (
-    <main className="flex flex-col">
+    <main className={motion ? 'motion-home flex flex-col' : 'flex flex-col'}>
       <h1 className="sr-only">홈</h1>
       <WeatherBar
         weather={weatherState.status === 'ready' ? weatherState.weather : null}
@@ -506,7 +506,11 @@ export default function HomePage() {
         <button
           type="button"
           onClick={openGarmentAdd}
-          className="mt-[12px] mb-[16px] w-full rounded-codi bg-gray/10 px-[16px] py-[12px] text-left"
+          className={
+            motion
+              ? 'mt-1 mb-3 w-full rounded-codi bg-gray/10 px-3 py-2 text-left'
+              : 'mt-[12px] mb-[16px] w-full rounded-codi bg-gray/10 px-[16px] py-[12px] text-left'
+          }
         >
           <span className="block text-caption-ko text-black/60">옷장 빈틈 · 눌러서 옷 등록</span>
           {gaps.slice(0, 2).map((message) => (

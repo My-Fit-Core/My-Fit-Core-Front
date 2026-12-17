@@ -32,10 +32,12 @@ function ClothingDetailInfoRow({ label, children }: { label: string; children: R
   );
 }
 
-function ClothingDetail({
+export function ClothingDetail({
+  actionsOnly = false,
   item,
   returnToList,
 }: {
+  actionsOnly?: boolean;
   item: ClothingDisplayItem;
   returnToList: () => void;
 }) {
@@ -54,7 +56,10 @@ function ClothingDetail({
     if (deleting.current) return;
     if (demoLogin) {
       deleting.current = deleteClosetItem(item.id);
-      if (deleting.current) returnToList();
+      if (deleting.current) {
+        if (actionsOnly) setIsDialogOpen(false);
+        returnToList();
+      }
       return;
     }
 
@@ -72,6 +77,7 @@ function ClothingDetail({
       await deleteGarment(item.id, { ...options, idempotencyKey: attempt.key });
       options.signal.throwIfAborted();
       confirmed = true;
+      if (actionsOnly) setIsDialogOpen(false);
       returnToList();
     } catch (error) {
       if (options.signal.aborted) return;
@@ -93,6 +99,41 @@ function ClothingDetail({
     }
   }
 
+  const dialog = isDialogOpen && (
+    <DeleteClothingDialog
+      pending={isDeleting}
+      error={deleteError}
+      onClose={() => {
+        if (!deleting.current) setIsDialogOpen(false);
+      }}
+      onDelete={handleDelete}
+    />
+  );
+  // Home의 정보 패널에서도 같은 삭제 확인과 오류 처리를 쓴다.
+  if (actionsOnly)
+    return (
+      <>
+        <button
+          type="button"
+          className="min-h-9 px-2 text-caption-ko"
+          onClick={() =>
+            navigate('/closet/' + encodeURIComponent(item.id) + '/edit', {
+              state: { fromDetail: true },
+            })
+          }
+        >
+          수정
+        </button>
+        <button
+          type="button"
+          className="min-h-9 px-2 text-caption-ko text-black/60"
+          onClick={() => setIsDialogOpen(true)}
+        >
+          삭제
+        </button>
+        {dialog}
+      </>
+    );
   return (
     <ClosetItemScreen
       header={{
@@ -143,16 +184,7 @@ function ClothingDetail({
           수정하기
         </Button>
       </div>
-      {isDialogOpen && (
-        <DeleteClothingDialog
-          pending={isDeleting}
-          error={deleteError}
-          onClose={() => {
-            if (!deleting.current) setIsDialogOpen(false);
-          }}
-          onDelete={handleDelete}
-        />
-      )}
+      {dialog}
     </ClosetItemScreen>
   );
 }

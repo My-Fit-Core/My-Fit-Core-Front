@@ -1,94 +1,177 @@
-/* 기존 화면 안에서만 움직인다. 동작 줄이기를 쓰면 즉시 결과를 보여 준다. */
+.motion-wardrobe {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: clamp(374px, calc(100dvh - 335px), 636px);
+  overflow: hidden;
+}
+.motion-hangers {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid color-mix(in srgb, var(--color-gray) 45%, transparent);
+  background: radial-gradient(
+    ellipse,
+    color-mix(in srgb, var(--color-pink) 32%, var(--color-white)),
+    var(--color-white) 88%
+  );
+  border-radius: var(--radius-codi);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.motion-hangers:active {
+  cursor: grabbing;
+}
+.motion-sheet {
+  --sheet-height: clamp(184px, 25dvh, 216px);
+  position: relative;
+  flex: none;
+  height: var(--sheet-height);
+  border-radius: var(--radius-codi);
+  padding: 2px 16px 12px;
+  background: color-mix(in srgb, var(--color-gray) 12%, var(--color-white));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.motion-scan::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    transparent 78%,
+    color-mix(in srgb, var(--color-green) 64%, transparent) 99%,
+    var(--color-white)
+  );
+  border-bottom: 2px solid var(--color-green);
+}
 @media (prefers-reduced-motion: no-preference) {
+  .motion-sheet {
+    animation: team-unfold 0.32s cubic-bezier(0.22, 0.76, 0.18, 1) both;
+  }
   .motion-scan::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(transparent 55%, rgb(143 229 172 / 42%) 98%, white);
-    border-bottom: 2px solid #a0e7ad;
-    animation: team-sweep 1.65s ease-in-out infinite alternate;
+    animation: team-sweep 1.8s ease-in-out infinite alternate;
   }
-  [data-motion='split'] > li > img,
-  .motion-details {
-    animation: team-arrive 430ms cubic-bezier(0.2, 0.82, 0.25, 1.18) backwards;
+  .motion-origin {
+    animation: team-source 0.55s forwards;
   }
-  [data-motion='split'] > li:nth-child(2n) > img {
-    animation-delay: 90ms;
+  [data-motion='split'] > li {
+    --sx: 48%;
+    --turn: -13deg;
+    --sy: 125px;
   }
-  [data-motion='split'] > li:nth-child(n + 3) > img {
-    animation-delay: 160ms;
+  [data-motion='split'] > li:nth-child(even) {
+    --sx: -48%;
+    --turn: 10deg;
   }
-  [data-motion='saving'] > li > img {
-    animation: team-stow 0.42s ease-out;
+  [data-motion='split'] > li:nth-child(n + 3) {
+    --sy: -106px;
   }
-  .motion-rail img {
-    opacity: 0;
-    animation: team-spin linear infinite;
+  [data-motion='split'] .motion-piece {
+    animation: team-lift 0.7s cubic-bezier(0.18, 0.74, 0.21, 1.08) backwards;
+    transition: opacity 0.2s;
   }
-  [data-motion='outfit'] button[aria-label^='추천 코디'] img {
-    animation: team-arrive 480ms cubic-bezier(0.2, 0.82, 0.25, 1.18) backwards;
-  }
-  [data-motion='outfit'] > ul li img {
-    animation: team-slot 0.34s ease-out backwards;
-  }
-  [data-motion='outfit'] > ul li:nth-child(2) img {
-    animation-delay: 0.13s;
-  }
-  [data-motion='outfit'] > ul li:nth-child(3) img {
-    animation-delay: 0.26s;
+  .motion-shelf img {
+    animation: team-pack 0.58s cubic-bezier(0.22, 0.82, 0.3, 1.12) backwards;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .motion-rail {
+  .motion-origin,
+  .motion-scan::after {
     display: none;
+  }
+}
+@keyframes team-unfold {
+  from {
+    height: 0;
+    opacity: 0;
+    padding-block: 0;
+  }
+  to {
+    height: var(--sheet-height);
+    opacity: 1;
   }
 }
 @keyframes team-sweep {
   from {
-    transform: translateY(-94%);
+    transform: translateY(-96%);
   }
   to {
     transform: translateY(0);
   }
 }
-@keyframes team-arrive {
-  from {
-    opacity: 0.3;
-    transform: translateY(24px) scale(0.65) rotate(-7deg);
-  }
-  to {
+@keyframes team-source {
+  0%,
+  20% {
     opacity: 1;
-    transform: none;
   }
-}
-@keyframes team-stow {
-  50% {
-    opacity: 0.3;
-    transform: translateY(40%) scale(0.5);
-  }
-}
-@keyframes team-spin {
-  0% {
-    opacity: 0;
-    transform: translateX(75%) scale(0.68) rotate(8deg);
-  }
-  10% {
-    opacity: 1;
-    transform: none;
-  }
-  20%,
   100% {
     opacity: 0;
-    transform: translateX(-75%) scale(0.68) rotate(-8deg);
+    transform: scale(0.85);
+    visibility: hidden;
   }
 }
-@keyframes team-slot {
-  from {
-    opacity: 0.2;
-    transform: translateY(-80%) scale(0.72);
+@keyframes team-lift {
+  0% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) rotate(var(--turn)) scale(0.65);
   }
-  to {
+  35% {
     opacity: 1;
+    transform: translate(calc(var(--sx) * 0.4), calc(var(--sy) * 0.42)) rotate(var(--turn))
+      scale(1.17);
+    filter: drop-shadow(0 14px 12px color-mix(in srgb, var(--color-black) 15%, transparent));
+  }
+  85% {
+    transform: scale(0.96);
+  }
+  100% {
     transform: none;
   }
+}
+@keyframes team-pack {
+  from {
+    opacity: 0;
+    transform: translateY(-70px) scale(1.15) rotate(-9deg);
+  }
+  42% {
+    opacity: 1;
+    transform: translateY(-26px) scale(0.6);
+  }
+  85% {
+    transform: scale(1.06);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* 상단과 하단 메뉴 사이에서만 스크롤한다. 짧은 화면도 등록 버튼에 닿을 수 있다. */
+.motion-home {
+  max-height: calc(100dvh - var(--app-header-height, 100px) - 103px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.motion-home > * {
+  flex-shrink: 0;
+}
+.motion-home > p {
+  margin-top: 10px;
+}
+.motion-home > [aria-label='추천받을 스타일'] {
+  margin-top: 4px;
+}
+.motion-home > h2 {
+  margin-top: 12px;
+}
+.motion-home > :nth-child(2) {
+  margin-top: 4px;
+}
+.motion-canvas {
+  max-width: clamp(280px, calc(100dvh - 499px), 390px);
+}
+.motion-wardrobe [hidden] {
+  display: none;
 }
