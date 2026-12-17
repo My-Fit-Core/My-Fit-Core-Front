@@ -83,7 +83,7 @@ export const CLOTHING_CATEGORIES = {
   accessory: {
     label: '액세서리',
     supportsThickness: false,
-    subcategories: { scarf: '스카프·머플러', jewelry: '주얼리' },
+    subcategories: { scarf: '스카프·머플러' },
   },
 } as const;
 
