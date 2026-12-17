@@ -45,12 +45,19 @@ export function measurePhoto(file: File, signal: AbortSignal) {
     .then((b) => crypto.subtle.digest('SHA-256', b))
     .then((b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join(''))
     .catch(() => null);
-  const selector = '[aria-label="검출 의류"] li > img';
+  // Home은 사진을 선택 버튼 안에 둔다. 검수 목록을 공개한 뒤에만 측정한다.
+  const selector = motion
+    ? '[aria-label="검출 의류"][data-motion="split"] img.motion-piece'
+    : '[aria-label="검출 의류"] li > img';
   let frame = 0;
   const seen = () => {
     if (stopped || signal.aborted) return;
     const img = Array.from(document.querySelectorAll<HTMLImageElement>(selector)).find(
-      (item) => item.complete && item.naturalWidth && item.getClientRects().length,
+      (item) =>
+        item.complete &&
+        item.naturalWidth &&
+        item.getClientRects().length &&
+        (!motion || Number(getComputedStyle(item).opacity) > 0),
     );
     if (!img) {
       frame = requestAnimationFrame(seen);
